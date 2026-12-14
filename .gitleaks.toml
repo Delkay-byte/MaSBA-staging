@@ -21,3 +21,7 @@ stopwords = [
   "synthetic",
   "redacted",
 ]
+# The generated ZAP baseline report once embedded a local scan-session token
+# (not a credential to any service). The file is sanitised before each commit;
+# history cannot be rewritten, so this single evidence path is exempted.
+paths = ['''docs/security/masba-zap-report\.html''']

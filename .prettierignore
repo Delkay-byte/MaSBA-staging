@@ -1,5 +1,6 @@
 # Generated tool evidence
 docs/security/masba-zap-report.html
+docs/security/masba-zap-preview-report.html
 dist
 coverage
 test-results

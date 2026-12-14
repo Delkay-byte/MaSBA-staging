@@ -1,9 +1,9 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Route, Routes, Link } from 'react-router-dom';
 import { FileQuestion } from 'lucide-react';
-import { WorkspaceProvider, useWorkspaceState, useWorkspaceStore } from './app/WorkspaceContext';
-import { ToastProvider, useToast } from './app/ToastProvider';
-import { AppLockProvider, useAppLock } from './app/AppLockContext';
+import { WorkspaceProvider } from './app/WorkspaceContext';
+import { ToastProvider } from './app/ToastProvider';
+import { AppLockProvider } from './app/AppLockContext';
 import { LockScreen } from './app/LockScreen';
 import { DataVaultScreen } from './app/DataVaultScreen';
 import { SyncProvider } from './offline/SyncContext';
@@ -12,7 +12,6 @@ import { WelcomeScreen } from './app/WelcomeScreen';
 import { WorkspaceStore } from './data/store';
 import { LocalRepository } from './data/localRepository';
 import { promptGoogleIdentity } from './cloud/googleIdentity';
-import { useSync } from './offline/SyncContext';
 import { OverviewPage } from './pages/OverviewPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { LearnersPage } from './pages/LearnersPage';
@@ -25,11 +24,13 @@ import { ArchivesPage } from './pages/ArchivesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { Brand } from './components/Logo';
 import { EmptyState, Skeleton } from './components/ui';
-
+import { useWorkspaceState, useWorkspaceStore } from './app/hooks';
+import { useToast } from './app/hooks';
+import { useAppLock } from './app/hooks';
+import { useSync } from './app/hooks';
 const ImportPage = lazy(() =>
   import('./pages/ImportPage').then((module) => ({ default: module.ImportPage })),
 );
-
 function Splash() {
   return (
     <div className="auth-panel" style={{ minHeight: '100vh' }}>
@@ -42,7 +43,6 @@ function Splash() {
     </div>
   );
 }
-
 function NotFound() {
   return (
     <EmptyState
@@ -57,14 +57,12 @@ function NotFound() {
     />
   );
 }
-
 function AppRoutes() {
   const state = useWorkspaceState();
   const toast = useToast();
   const lock = useAppLock();
   const sync = useSync();
   const store = useWorkspaceStore();
-
   // A locked vault makes the first load fail. Retry only after a real unlock.
   useEffect(() => {
     if (lock.dataUnlocked && state.status === 'error') void store.init();
@@ -76,7 +74,6 @@ function AppRoutes() {
       return false;
     }
   });
-
   const reconnect = async () => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId) {
@@ -91,13 +88,9 @@ function AppRoutes() {
       toast(error instanceof Error ? error.message : 'Could not sign in to cloud sync.', 'error');
     }
   };
-
   if (!state.loaded || !lock.loaded) return <Splash />;
-
   if (!lock.dataUnlocked) return <DataVaultScreen />;
-
   if (lock.locked) return <LockScreen />;
-
   if (!entered && state.workspace.classes.length === 0) {
     return (
       <WelcomeScreen
@@ -112,7 +105,6 @@ function AppRoutes() {
       />
     );
   }
-
   return (
     <Routes>
       <Route element={<AppShell onReconnect={reconnect} />}>
@@ -145,7 +137,6 @@ function AppRoutes() {
     </Routes>
   );
 }
-
 export default function App() {
   const [store] = useState(() => new WorkspaceStore(new LocalRepository(), new LocalRepository()));
   useEffect(() => {

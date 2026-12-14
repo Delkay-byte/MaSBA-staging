@@ -40,6 +40,40 @@ function subjectSheet(subject: string, rows: (string | number | null)[][]): XLSX
   ]);
 }
 
+/**
+ * Large synthetic class with long names, for print-layout checks.
+ * Names are invented; no real learner data is used.
+ */
+export function createLargeSyntheticWorkbook(count = 40): string {
+  const directory = path.join(process.cwd(), 'test-results', 'fixtures');
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, 'synthetic-large-class.xlsx');
+  const names = Array.from(
+    { length: count },
+    (_, index) =>
+      `SYNTHETIC ${['ABOAGYE', 'MENSAH', 'OWUSU', 'ASANTE'][index % 4]} ${['KWABENA', 'ADWOA', 'KOFI', 'EFUA'][index % 4]} LONG-NAME-${index + 1}`,
+  );
+  const workbook = XLSX.utils.book_new();
+  const rows = (offset: number) =>
+    names.map((name, index) => [
+      name,
+      ((index + offset) % 20) + 0.5,
+      (index % 10) + 0.25,
+      (index % 9) + 0.5,
+      (index % 8) + 0.75,
+      null,
+      Math.min(100, 30 + index * 1.5),
+      null,
+      null,
+      null,
+    ]);
+  XLSX.utils.book_append_sheet(workbook, subjectSheet('ENGLISH LANGUAGE', rows(1)), 'ENGLISH');
+  XLSX.utils.book_append_sheet(workbook, subjectSheet('MATHEMATICS', rows(3)), 'MATHS');
+  const bytes = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  fs.writeFileSync(file, bytes);
+  return file;
+}
+
 /** Creates a workbook with no real learner data, for automated tests only. */
 export function createSyntheticWorkbook(): string {
   const directory = path.join(process.cwd(), 'test-results', 'fixtures');

@@ -3,7 +3,7 @@ env:
     - excludePaths: []
       name: baseline
       urls:
-        - http://host.docker.internal:5173
+        - http://host.docker.internal:4173
   parameters:
     failOnError: true
     progressToStdout: false
@@ -14,11 +14,11 @@ jobs:
     type: passiveScan-config
   - parameters:
       maxDuration: 1
-      url: http://host.docker.internal:5173
+      url: http://host.docker.internal:4173
     type: spider
   - parameters:
       maxDuration: 1
-      url: http://host.docker.internal:5173
+      url: http://host.docker.internal:4173
     type: spiderClient
   - parameters:
       maxDuration: 0
@@ -31,7 +31,7 @@ jobs:
   - parameters:
       reportDescription: ''
       reportDir: /zap/wrk/
-      reportFile: masba-zap-report.html
+      reportFile: masba-zap-preview-report.html
       reportTitle: ZAP Scanning Report
       template: traditional-html
     type: report

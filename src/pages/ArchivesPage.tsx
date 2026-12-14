@@ -13,8 +13,6 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import { createBackup, inspectBackup, type RestorePreview } from '../domain/backup';
 import { replaceWorkspace } from '../data/actions';
 import { downloadTextFile, safeFilename } from '../domain/csv';
@@ -34,6 +32,8 @@ import {
   uploadBackup,
   type DriveBackupFile,
 } from '../cloud/driveBackup';
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 
 export function ArchivesPage() {
   const state = useWorkspaceState();
@@ -49,11 +49,9 @@ export function ArchivesPage() {
   const [driveConnected, setDriveConnected] = useState(driveBackupConnected());
   const [driveFiles, setDriveFiles] = useState<DriveBackupFile[]>([]);
   const [driveBusy, setDriveBusy] = useState(false);
-
   useEffect(() => {
     void store.readRecovery().then((value) => setRecovery(value ?? null));
   }, [store]);
-
   const refreshDrive = async () => {
     try {
       setDriveFiles(await listBackups());
@@ -63,15 +61,12 @@ export function ArchivesPage() {
       toast(error instanceof Error ? error.message : 'Could not list Drive backups.', 'error');
     }
   };
-
   useEffect(() => {
     if (driveBackupConnected()) void refreshDrive();
     // Run once on mount; token state is in memory.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
   const activeClassId = workspace.settings.activeClassId ?? workspace.classes[0]?.id ?? null;
-
   const downloadBackup = async () => {
     const backup = await createBackup(workspace);
     downloadTextFile(
@@ -81,7 +76,6 @@ export function ArchivesPage() {
     );
     toast('Full backup downloaded. Keep it somewhere private.', 'success');
   };
-
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     try {
@@ -93,7 +87,6 @@ export function ArchivesPage() {
       toast('That file is not valid JSON. Choose a MaSBA backup.', 'error');
     }
   };
-
   const confirmRestore = async () => {
     if (!preview?.workspace) return;
     setBusy(true);
@@ -108,7 +101,6 @@ export function ArchivesPage() {
       setBusy(false);
     }
   };
-
   const confirmRecovery = async () => {
     if (!recovery) return;
     setBusy(true);
@@ -124,7 +116,6 @@ export function ArchivesPage() {
       setBusy(false);
     }
   };
-
   const openClass = (classId: string) => {
     const cls = workspace.classes.find((c) => c.id === classId);
     const term = workspace.terms.find((t) => t.id === cls?.termId);
@@ -139,7 +130,6 @@ export function ArchivesPage() {
     }));
     toast('Class opened in the workspace.', 'success');
   };
-
   return (
     <>
       <PageHeader
@@ -166,7 +156,6 @@ export function ArchivesPage() {
           </>
         }
       />
-
       <div className="grid grid-3">
         <Card>
           <CardHead title="Class results CSV" subtitle="One row per learner, all subjects." />
@@ -235,7 +224,6 @@ export function ArchivesPage() {
           </button>
         </Card>
       </div>
-
       <Card className="mt-4">
         <CardHead
           title="Google Drive backups"
@@ -383,7 +371,6 @@ export function ArchivesPage() {
           </div>
         )}
       </Card>
-
       {recovery ? (
         <Card className="mt-4">
           <CardHead
@@ -402,7 +389,6 @@ export function ArchivesPage() {
           </div>
         </Card>
       ) : null}
-
       <Card className="mt-4">
         <CardHead
           title="All records by term"
@@ -451,7 +437,6 @@ export function ArchivesPage() {
           </div>
         )}
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Bulk export"
@@ -471,7 +456,6 @@ export function ArchivesPage() {
           <FileJson size={15} /> Export all subject marks
         </button>
       </Card>
-
       <Modal
         open={preview !== null}
         title="Review backup before restoring"
@@ -544,7 +528,6 @@ export function ArchivesPage() {
           </div>
         ) : null}
       </Modal>
-
       <Modal
         open={recoveryConfirm}
         title="Restore recovery copy"

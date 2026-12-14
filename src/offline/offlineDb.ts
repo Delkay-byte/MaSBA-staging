@@ -3,6 +3,8 @@ import { decryptString, encryptString, getVaultKey, isEncrypted, VaultLockedErro
 import type {
   AppLockRecord,
   VaultRecord,
+  CollabOperation,
+  CollabOutboxRecord,
   OutboxOperation,
   OutboxStatus,
   SyncConflict,
@@ -22,10 +24,19 @@ interface MasbaOfflineDB extends DBSchema {
     indexes: { 'by-resolved': string };
   };
   security: { key: string; value: AppLockRecord | VaultRecord };
+  collabOutbox: {
+    key: string;
+    value: CollabOutboxRow;
+    indexes: { 'by-status': string; 'by-created': string };
+  };
+}
+
+interface CollabOutboxRow extends Omit<CollabOutboxRecord, 'payload'> {
+  payloadJson: string;
 }
 
 const DB_NAME = 'masba-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function db() {
   return openDB<MasbaOfflineDB>(DB_NAME, DB_VERSION, {
@@ -45,6 +56,11 @@ function db() {
       if (!database.objectStoreNames.contains('security')) {
         database.createObjectStore('security', { keyPath: 'key' });
       }
+      if (!database.objectStoreNames.contains('collabOutbox')) {
+        const collab = database.createObjectStore('collabOutbox', { keyPath: 'operationId' });
+        collab.createIndex('by-status', 'status');
+        collab.createIndex('by-created', 'createdAt');
+      }
     },
   });
 }
@@ -53,11 +69,13 @@ function newClientId(): string {
   return `device_${crypto.randomUUID()}`;
 }
 
-type SensitiveField = 'workspaceJson' | 'localWorkspaceJson' | 'serverWorkspaceJson';
+type SensitiveField =
+  'workspaceJson' | 'localWorkspaceJson' | 'serverWorkspaceJson' | 'payloadJson';
 const SENSITIVE_FIELDS: SensitiveField[] = [
   'workspaceJson',
   'localWorkspaceJson',
   'serverWorkspaceJson',
+  'payloadJson',
 ];
 
 async function seal<T extends object>(row: T): Promise<T> {
@@ -69,7 +87,10 @@ async function seal<T extends object>(row: T): Promise<T> {
   return next as T;
 }
 
-async function unseal<T extends object>(row: T, store: 'outbox' | 'conflicts'): Promise<T> {
+async function unseal<T extends object>(
+  row: T,
+  store: 'outbox' | 'conflicts' | 'collabOutbox',
+): Promise<T> {
   const next = { ...row } as Record<string, unknown>;
   let migrate = false;
   for (const field of SENSITIVE_FIELDS) {
@@ -84,7 +105,10 @@ async function unseal<T extends object>(row: T, store: 'outbox' | 'conflicts'): 
   }
   if (migrate) {
     const database = await db();
-    await database.put(store, (await seal(next)) as unknown as OutboxOperation & SyncConflict);
+    await database.put(
+      store,
+      (await seal(next)) as unknown as OutboxOperation & SyncConflict & CollabOutboxRow,
+    );
   }
   return next as T;
 }
@@ -205,6 +229,78 @@ export async function deleteVault(): Promise<void> {
   await (await db()).delete('security', 'vault');
 }
 
+function toCollabRecord(row: CollabOutboxRow): CollabOutboxRecord {
+  const { payloadJson, ...rest } = row;
+  return { ...rest, payload: JSON.parse(payloadJson) as CollabOperation };
+}
+
+export async function enqueueCollabOperation(record: CollabOutboxRecord): Promise<void> {
+  const { payload, ...rest } = record;
+  const row: CollabOutboxRow = { ...rest, payloadJson: JSON.stringify(payload) };
+  await (await db()).put('collabOutbox', await seal(row));
+}
+
+export async function listCollabOperations(status?: OutboxStatus): Promise<CollabOutboxRecord[]> {
+  const database = await db();
+  const rows = status
+    ? await database.getAllFromIndex('collabOutbox', 'by-status', status)
+    : await database.getAll('collabOutbox');
+  const plain = await Promise.all(rows.map((row) => unseal(row, 'collabOutbox')));
+  return plain.map(toCollabRecord).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function updateCollabOperation(
+  operationId: string,
+  patch: Partial<Omit<CollabOutboxRecord, 'operationId' | 'payload'>>,
+): Promise<CollabOutboxRecord | null> {
+  const database = await db();
+  const stored = await database.get('collabOutbox', operationId);
+  if (!stored) return null;
+  const existing = toCollabRecord(await unseal(stored, 'collabOutbox'));
+  const next: CollabOutboxRecord = {
+    ...existing,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  const { payload, ...rest } = next;
+  await database.put(
+    'collabOutbox',
+    await seal({ ...rest, payloadJson: JSON.stringify(payload) } as CollabOutboxRow),
+  );
+  return next;
+}
+
+/** Rewrites a queued mark operation to start from a newly acknowledged value. */
+export async function rebaseCollabMark(
+  operationId: string,
+  baseValue: number | null,
+): Promise<void> {
+  const database = await db();
+  const stored = await database.get('collabOutbox', operationId);
+  if (!stored) return;
+  const existing = toCollabRecord(await unseal(stored, 'collabOutbox'));
+  if (existing.payload.entityType !== 'mark') return;
+  existing.payload.baseValue = baseValue;
+  const { payload, ...rest } = existing;
+  await database.put(
+    'collabOutbox',
+    await seal({
+      ...rest,
+      updatedAt: new Date().toISOString(),
+      payloadJson: JSON.stringify(payload),
+    } as CollabOutboxRow),
+  );
+}
+
+export async function deleteCollabOperation(operationId: string): Promise<void> {
+  await (await db()).delete('collabOutbox', operationId);
+}
+
+export async function countCollabPending(): Promise<number> {
+  const rows = await listCollabOperations();
+  return rows.filter((row) => row.status !== 'conflict' && row.status !== 'rejected').length;
+}
+
 export async function clearOfflineData(): Promise<void> {
   const database = await db();
   await Promise.all([
@@ -212,5 +308,6 @@ export async function clearOfflineData(): Promise<void> {
     database.clear('conflicts'),
     database.clear('meta'),
     database.clear('security'),
+    database.clear('collabOutbox'),
   ]);
 }

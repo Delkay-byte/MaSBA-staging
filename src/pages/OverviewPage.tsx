@@ -15,7 +15,6 @@ import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Progress } from '../components/ui';
 import { BarChart, Donut } from '../components/charts';
 import { useActiveContext } from '../app/selectors';
-import { useWorkspaceState } from '../app/WorkspaceContext';
 import {
   computeOverallResults,
   computeSubjectResults,
@@ -24,12 +23,11 @@ import {
 } from '../domain/assessment';
 import { formatDateTime, formatNumber, formatPercent } from '../lib/format';
 import { scoreDistribution } from '../domain/assessment';
-
+import { useWorkspaceState } from '../app/hooks';
 export function OverviewPage() {
   const state = useWorkspaceState();
   const { workspace } = state;
   const context = useActiveContext();
-
   if (!context.cls) {
     return (
       <>
@@ -55,7 +53,6 @@ export function OverviewPage() {
       </>
     );
   }
-
   const classId = context.cls.id;
   const overall = computeOverallResults(workspace, classId);
   const subjectSummaries = context.subjects.map((subject) => ({
@@ -64,18 +61,15 @@ export function OverviewPage() {
     completion: subjectCompletion(workspace, subject.id),
     results: computeSubjectResults(workspace, subject.id),
   }));
-
   const totalRequired = subjectSummaries.reduce((sum, item) => sum + item.completion.required, 0);
   const totalEntered = subjectSummaries.reduce((sum, item) => sum + item.completion.entered, 0);
   const outstanding = subjectSummaries.reduce((sum, item) => sum + item.completion.outstanding, 0);
-
   const awaitingReview = subjectSummaries.filter(
     (item) =>
       item.results.length > 0 &&
       item.results.every((result) => result.complete) &&
       !workspace.finalizations[`final_subject_${item.subject.id}`],
   );
-
   const actionItems: {
     title: string;
     sub: string;
@@ -118,11 +112,9 @@ export function OverviewPage() {
       tone: 'blue',
     });
   }
-
   const overallAverages = overall.results
     .map((r) => r.average)
     .filter((value): value is number => value !== null);
-
   const kpis = [
     {
       label: 'Learners',
@@ -161,7 +153,6 @@ export function OverviewPage() {
       icon: <Cloud size={18} />,
     },
   ];
-
   return (
     <>
       <PageHeader
@@ -178,7 +169,6 @@ export function OverviewPage() {
           </>
         }
       />
-
       <div className="kpi-grid">
         {kpis.map((kpi) => (
           <div className="kpi" key={kpi.label}>
@@ -191,7 +181,6 @@ export function OverviewPage() {
           </div>
         ))}
       </div>
-
       <div className="grid grid-3 mt-4">
         <Card className="span-2">
           <CardHead
@@ -221,7 +210,6 @@ export function OverviewPage() {
             ))}
           </div>
         </Card>
-
         <Card>
           <CardHead title="Quick actions" />
           <div className="quick-grid">
@@ -246,7 +234,6 @@ export function OverviewPage() {
           </div>
         </Card>
       </div>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead
@@ -272,7 +259,6 @@ export function OverviewPage() {
             </strong>
           </div>
         </Card>
-
         <Card>
           <CardHead title="Completion" subtitle="Marks entered against required marks." />
           <div className="row" style={{ justifyContent: 'space-around' }}>
@@ -295,13 +281,11 @@ export function OverviewPage() {
           </div>
         </Card>
       </div>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead title="Score distribution" subtitle="Overall averages across all learners." />
           <BarChartScoreDistribution scores={overallAverages} />
         </Card>
-
         <Card>
           <CardHead title="Subject performance" subtitle="Completion, average and highest score." />
           <div className="table-wrap" tabIndex={0} style={{ maxHeight: 320 }}>
@@ -330,7 +314,6 @@ export function OverviewPage() {
           </div>
         </Card>
       </div>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead title="Recent activity" />
@@ -347,7 +330,6 @@ export function OverviewPage() {
             )}
           </div>
         </Card>
-
         <Card>
           <CardHead title="Outstanding work" />
           <div className="stack-sm">
@@ -373,7 +355,6 @@ export function OverviewPage() {
     </>
   );
 }
-
 function BarChartScoreDistribution({ scores }: { scores: number[] }) {
   const distribution = scoreDistribution(scores);
   return (

@@ -45,3 +45,12 @@ Stop immediately on: unexpected writes to a non-development deployment, a reques
 ## 5. Evidence rule
 
 A scan result is evidence only for the target and time recorded. Automated scans are not an independent penetration test. Findings, retests and residual risks are recorded in `docs/security/SECURITY_FINDINGS.md`.
+
+## Phase 4 executed evidence
+
+- Target: local production build served by `vite preview` at `http://host.docker.internal:4173`, plus the Vite dev server at `:5173`.
+- Tool: OWASP ZAP baseline (passive rules plus spider) in the pinned local container image.
+- Result, production build: **0 FAIL, 1 WARN (Non-Storable Content), 67 PASS**.
+- Result, dev server: 0 FAIL, 10 WARN, 58 PASS (development headers and unminified modules).
+- Report: `docs/security/masba-zap-preview-report.html`, `docs/security/masba-zap-report.html`.
+- Authenticated active testing: **NOT RUN**. It needs an approved staging deployment and test accounts with Google sign-in.

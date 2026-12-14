@@ -3,9 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, Check, Download, Search, Table2, Undo2 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, EmptyState } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useActiveContext } from '../app/selectors';
-import { useToast } from '../app/ToastProvider';
 import {
   computeSubjectResults,
   isAssignedToMe,
@@ -17,12 +15,13 @@ import { formatNumber, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
 import { markKey } from '../domain/types';
 import { deleteDraft, readDrafts, saveDraft } from '../offline/drafts';
-
+import { SharedClassPanel } from '../components/SharedClassPanel';
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 interface Draft {
   value: string;
   error?: string;
 }
-
 function parseMarkInput(
   value: string,
   max: number,
@@ -38,7 +37,6 @@ function parseMarkInput(
   }
   return { ok: true, value: numeric };
 }
-
 export function MarksEntryPage() {
   const state = useWorkspaceState();
   const { workspace } = state;
@@ -55,7 +53,6 @@ export function MarksEntryPage() {
   const [query, setQuery] = useState('');
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const inputs = useRef(new Map<string, HTMLInputElement>());
-
   useEffect(() => {
     let active = true;
     void readDrafts()
@@ -69,7 +66,6 @@ export function MarksEntryPage() {
       active = false;
     };
   }, []);
-
   const subject = subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
   const scheme = subject ? schemeById(workspace, subject.schemeId) : undefined;
   const components = useMemo(
@@ -88,7 +84,6 @@ export function MarksEntryPage() {
     () => (subject ? subjectCompletion(workspace, subject.id) : null),
     [workspace, subject],
   );
-
   const learners = useMemo(
     () =>
       context.learners.filter((learner) =>
@@ -96,13 +91,11 @@ export function MarksEntryPage() {
       ),
     [context.learners, query],
   );
-
   useEffect(() => {
     if (subjects.length > 0 && !subjects.some((s) => s.id === selectedSubjectId)) {
       setSelectedSubjectId(subjects[0].id);
     }
   }, [subjects, selectedSubjectId]);
-
   const draftCount = Object.keys(drafts).length;
   const overallFinalization = context.cls
     ? workspace.finalizations[`final_overall_${context.cls.id}`]
@@ -117,7 +110,6 @@ export function MarksEntryPage() {
         ? 'Results for this subject are finalized.'
         : null;
   const locked = lockReason !== null;
-
   if (!context.cls) {
     return (
       <>
@@ -138,7 +130,6 @@ export function MarksEntryPage() {
       </>
     );
   }
-
   if (!subject || !scheme) {
     return (
       <>
@@ -156,7 +147,6 @@ export function MarksEntryPage() {
       </>
     );
   }
-
   const focusCell = (rowIndex: number, columnIndex: number) => {
     const learner = learners[rowIndex];
     const component = components[columnIndex];
@@ -164,16 +154,13 @@ export function MarksEntryPage() {
     inputs.current.get(`${learner.id}:${component.id}`)?.focus();
     inputs.current.get(`${learner.id}:${component.id}`)?.select();
   };
-
   const getDraftKey = (learnerId: string, componentId: string) => `${learnerId}:${componentId}`;
-
   const currentValue = (learnerId: string, componentId: string): string => {
     const draft = drafts[getDraftKey(learnerId, componentId)];
     if (draft) return draft.value;
     const entry = workspace.marks[markKey(subject.id, learnerId, componentId)];
     return entry?.value === null || entry?.value === undefined ? '' : String(entry.value);
   };
-
   const commitCell = (learnerId: string, componentId: string): boolean => {
     const key = getDraftKey(learnerId, componentId);
     const draft = drafts[key];
@@ -203,7 +190,6 @@ export function MarksEntryPage() {
     void deleteDraft(key);
     return true;
   };
-
   const onKeyDown = (
     event: React.KeyboardEvent<HTMLInputElement>,
     rowIndex: number,
@@ -213,7 +199,6 @@ export function MarksEntryPage() {
     const component = components[columnIndex];
     if (!learner || !component) return;
     const key = getDraftKey(learner.id, component.id);
-
     if (event.key === 'Escape') {
       event.preventDefault();
       setDrafts((current) => {
@@ -260,7 +245,6 @@ export function MarksEntryPage() {
       focusCell(rowIndex, Math.max(columnIndex - 1, 0));
     }
   };
-
   const onPaste = (
     event: React.ClipboardEvent<HTMLInputElement>,
     rowIndex: number,
@@ -278,7 +262,6 @@ export function MarksEntryPage() {
     const bulk: BulkMark[] = [];
     const rejected: string[] = [];
     const invalidDrafts: Record<string, Draft> = {};
-
     matrix.forEach((cells, rowOffset) => {
       const learner = learners[rowIndex + rowOffset];
       if (!learner) return;
@@ -302,7 +285,6 @@ export function MarksEntryPage() {
         });
       });
     });
-
     if (bulk.length) {
       store.update((current) => setMarksBulk(current, bulk), { undoable: true });
       toast(`${bulk.length} mark(s) pasted.`, 'success');
@@ -315,7 +297,6 @@ export function MarksEntryPage() {
       toast(`${rejected.length} value(s) rejected. Check the highlighted cells.`, 'warning');
     }
   };
-
   const exportSubject = () => {
     const csv = toCsv(
       [
@@ -347,7 +328,6 @@ export function MarksEntryPage() {
     );
     downloadTextFile(`${safeFilename(`MaSBA ${context.cls!.name} ${subject.name}`)}.csv`, csv);
   };
-
   const statusLabel = {
     loading: 'Loading',
     ready: 'Saved on device',
@@ -359,7 +339,6 @@ export function MarksEntryPage() {
     conflict: 'Conflict requires attention',
     'auth-required': 'Sign in to synchronise',
   }[state.status];
-
   return (
     <>
       <PageHeader
@@ -381,7 +360,9 @@ export function MarksEntryPage() {
           </>
         }
       />
-
+      {context.cls ? (
+        <SharedClassPanel classId={context.cls.id} subjectId={subject?.id ?? null} />
+      ) : null}
       {locked ? (
         <div className="card flat row-between" style={{ marginBottom: 12 }}>
           <span className="row small">
@@ -393,7 +374,6 @@ export function MarksEntryPage() {
           </Link>
         </div>
       ) : null}
-
       <div className="row-between" style={{ marginBottom: 10 }}>
         <div className="segmented" role="tablist" aria-label="Subject scope">
           <button
@@ -419,7 +399,6 @@ export function MarksEntryPage() {
           <span className="hint">Subjects you do not teach are hidden unless you choose All.</span>
         ) : null}
       </div>
-
       <div className="tabs" role="tablist" aria-label="Subjects" style={{ marginBottom: 14 }}>
         {subjects.map((item) => {
           const itemCompletion = subjectCompletion(workspace, item.id);
@@ -442,7 +421,6 @@ export function MarksEntryPage() {
           );
         })}
       </div>
-
       <div className="marks-toolbar">
         <div style={{ position: 'relative', flex: 1, maxWidth: 320 }}>
           <Search
@@ -476,7 +454,6 @@ export function MarksEntryPage() {
           {statusLabel}
         </Badge>
       </div>
-
       <div className="marks-scroll">
         <table className="marks-grid">
           <thead>
@@ -570,7 +547,6 @@ export function MarksEntryPage() {
           </tbody>
         </table>
       </div>
-
       <p className="hint mt-2">
         Blank is not zero. A blank cell stays missing until you enter a value; 0 is a real mark.
         Positions marked provisional are not final.

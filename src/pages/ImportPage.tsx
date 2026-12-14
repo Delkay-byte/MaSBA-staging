@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Merge, Upload, Users } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, Field } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import {
   commitImport,
   correctParsedMark,
@@ -13,7 +11,8 @@ import {
   type SheetResolution,
 } from '../import/excelImport';
 import { formatNumber } from '../lib/format';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 export function ImportPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -35,7 +34,6 @@ export function ImportPage() {
   const [targetClassId, setTargetClassId] = useState<string>('new');
   const [className, setClassName] = useState('');
   const [termName, setTermName] = useState('');
-
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -84,12 +82,10 @@ export function ImportPage() {
       setBusy(false);
     }
   };
-
   const includedSheets = useMemo(
     () => (analysis?.sheets ?? []).filter((sheet) => !excludedSheets.has(sheet.sheetName)),
     [analysis, excludedSheets],
   );
-
   const spellingIssues = useMemo(
     () =>
       (analysis?.rosterIssues ?? [])
@@ -100,14 +96,11 @@ export function ImportPage() {
         })),
     [analysis],
   );
-
   const unresolvedSpelling = spellingIssues.filter((issue) => !spellingDecisions[issue.key]).length;
-
   const duplicateSheets = (analysis?.sheets ?? []).filter((sheet) => sheet.duplicateOf);
   const unresolvedDuplicates = duplicateSheets.filter(
     (sheet) => !duplicateDecisions[sheet.sheetName],
   ).length;
-
   const invalidMarks = includedSheets.flatMap((sheet) =>
     sheet.learners.flatMap((learner) =>
       Object.values(learner.marks)
@@ -115,7 +108,6 @@ export function ImportPage() {
         .map((mark) => ({ sheet, learner, mark })),
     ),
   );
-
   const canCommit =
     analysis !== null &&
     analysis.errors.length === 0 &&
@@ -123,7 +115,6 @@ export function ImportPage() {
     unresolvedSpelling === 0 &&
     unresolvedDuplicates === 0 &&
     invalidMarks.length === 0;
-
   const decideSpelling = (
     key: string,
     sheetName: string,
@@ -140,7 +131,6 @@ export function ImportPage() {
       },
     }));
   };
-
   const commit = () => {
     if (!analysis) return;
     try {
@@ -166,7 +156,6 @@ export function ImportPage() {
       toast(error instanceof Error ? error.message : 'Import failed.', 'error');
     }
   };
-
   return (
     <>
       <PageHeader
@@ -186,7 +175,6 @@ export function ImportPage() {
           ) : null
         }
       />
-
       <Card>
         <label
           className={`dropzone ${dragging ? 'dragging' : ''}`}
@@ -217,7 +205,6 @@ export function ImportPage() {
           {fileName ? <Badge tone="blue">{fileName}</Badge> : null}
         </label>
       </Card>
-
       {analysis ? (
         <>
           {analysis.errors.length > 0 ? (
@@ -233,7 +220,6 @@ export function ImportPage() {
               </ul>
             </Card>
           ) : null}
-
           <Card className="mt-4">
             <CardHead
               title="Worksheets"
@@ -286,7 +272,6 @@ export function ImportPage() {
                         </button>
                       </div>
                     </div>
-
                     {included ? (
                       <div className="row" style={{ gap: 12 }}>
                         <Field label="Subject name">
@@ -311,7 +296,6 @@ export function ImportPage() {
                         </div>
                       </div>
                     ) : null}
-
                     {sheet.duplicateOf && !duplicateDecisions[sheet.sheetName] ? (
                       <div className="row-between card flat">
                         <span className="small">
@@ -357,7 +341,6 @@ export function ImportPage() {
               })}
             </div>
           </Card>
-
           {spellingIssues.length > 0 ? (
             <Card className="mt-4">
               <CardHead
@@ -423,7 +406,6 @@ export function ImportPage() {
               </div>
             </Card>
           ) : null}
-
           {invalidMarks.length > 0 ? (
             <Card className="mt-4">
               <CardHead
@@ -485,7 +467,6 @@ export function ImportPage() {
               </div>
             </Card>
           ) : null}
-
           <Card className="mt-4">
             <CardHead
               title="Where should this go?"
@@ -531,7 +512,6 @@ export function ImportPage() {
               )}
             </div>
           </Card>
-
           <Card className="mt-4">
             <CardHead
               title="Ready to import"

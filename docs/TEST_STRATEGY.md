@@ -186,3 +186,13 @@ Not covered: live Convex deployment, Google OIDC end-to-end, Drive backup agains
 | Browser    | Printable PDF journey                  | Chromium A4 PDF from synthetic results.                                                                                                                                        |
 
 Automated results for this session are recorded in `docs/RELEASE_READINESS.md`. Backend collaboration is tested with synthetic identities only; no live two-account collaboration session has been performed.
+
+## Phase 4 test additions
+
+| Layer                           | New coverage                                         | Purpose                                                                                                                                                    |
+| ------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend collaboration planning | `src/offline/collabOps.test.ts` (5 tests)            | Mark upserts preserve the base value; deleted marks become null; learner renames carry the base name; structural additions are not invented as operations. |
+| Collaboration outbox            | `src/offline/collabEngine.test.ts` (7 tests)         | Acknowledgement, conflict retention, rebase after keep-local, server-value adoption, rejected work retained, auth expiry, replay.                          |
+| Browser print                   | Large-class print journey for all four Results views | PDF generation and page inspection.                                                                                                                        |
+
+No test claims a live multi-account session. That remains owner-action-required.

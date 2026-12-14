@@ -14,8 +14,6 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, Field, Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import { updateScheme, updateSettings } from '../data/actions';
 import { LocalRepository } from '../data/localRepository';
 import { disconnectGoogle } from '../data/google/auth';
@@ -24,12 +22,14 @@ import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
-import { useAppLock } from '../app/AppLockContext';
-import { useSync } from '../offline/SyncContext';
 import { clearOfflineData, listConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { getGoogleIdToken, promptGoogleIdentity } from '../cloud/googleIdentity';
-
+import { SharedClassesCard } from '../components/SharedClassesCard';
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
+import { useAppLock } from '../app/hooks';
+import { useSync } from '../app/hooks';
 export function SettingsPage() {
   const state = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -45,7 +45,6 @@ export function SettingsPage() {
   const [lockTimeoutDraft, setLockTimeoutDraft] = useState(String(lock.timeoutMinutes));
   const [vaultPassphrase, setVaultPassphrase] = useState('');
   const [vaultConfirm, setVaultConfirm] = useState('');
-
   const [teacherName, setTeacherName] = useState(workspace.settings.teacherName);
   const [schoolName, setSchoolName] = useState(workspace.settings.schoolName);
   const [passThreshold, setPassThreshold] = useState(
@@ -72,16 +71,13 @@ export function SettingsPage() {
       ]),
     ),
   );
-
   const [schemeId, setSchemeId] = useState(workspace.schemes[0]?.id ?? '');
   const [components, setComponents] = useState<AssessmentComponent[]>([]);
   const [examScaleMax, setExamScaleMax] = useState(50);
   const [schemeModal, setSchemeModal] = useState(false);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
-
   const scheme = workspace.schemes.find((s) => s.id === schemeId) ?? workspace.schemes[0];
   const loadedSchemeId = useRef('');
-
   useEffect(() => {
     if (!scheme || loadedSchemeId.current === scheme.id) return;
     loadedSchemeId.current = scheme.id;
@@ -92,11 +88,9 @@ export function SettingsPage() {
     );
     setExamScaleMax(scheme.examScaleMax);
   }, [scheme]);
-
   useEffect(() => {
     void listConflicts().then(setCloudConflicts);
   }, [sync.state.conflictCount]);
-
   const saveSettings = () => {
     const threshold = passThreshold.trim() === '' ? null : Number(passThreshold);
     if (threshold !== null && (!Number.isFinite(threshold) || threshold < 0 || threshold > 100)) {
@@ -152,7 +146,6 @@ export function SettingsPage() {
     );
     toast('Settings saved.', 'success');
   };
-
   const saveScheme = () => {
     try {
       store.update((current) => updateScheme(current, scheme.id, components, examScaleMax));
@@ -162,7 +155,6 @@ export function SettingsPage() {
       toast(error instanceof Error ? error.message : 'Could not save the scheme.', 'error');
     }
   };
-
   const signOut = async () => {
     disconnectGoogle();
     clearGoogleIdToken();
@@ -171,9 +163,7 @@ export function SettingsPage() {
     window.location.hash = '';
     window.location.reload();
   };
-
   const activeSubjects = workspace.subjects;
-
   return (
     <>
       <PageHeader
@@ -185,7 +175,6 @@ export function SettingsPage() {
           </button>
         }
       />
-
       <Card className="mt-4">
         <CardHead
           title="All sections"
@@ -209,7 +198,6 @@ export function SettingsPage() {
           ))}
         </div>
       </Card>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead title="Teacher and school" subtitle="Used on exports and printed summaries." />
@@ -245,7 +233,6 @@ export function SettingsPage() {
             </Field>
           </div>
         </Card>
-
         <Card>
           <CardHead
             title="Overall weighting"
@@ -306,7 +293,6 @@ export function SettingsPage() {
           )}
         </Card>
       </div>
-
       <Card className="mt-4">
         <CardHead
           title="Assessment schemes"
@@ -350,7 +336,6 @@ export function SettingsPage() {
           ) : null}
         </div>
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Data controls"
@@ -396,7 +381,6 @@ export function SettingsPage() {
           </p>
         </div>
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Performance thresholds"
@@ -444,7 +428,6 @@ export function SettingsPage() {
           </Field>
         </div>
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Cloud sync"
@@ -580,7 +563,6 @@ export function SettingsPage() {
           ) : null}
         </div>
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Device lock"
@@ -719,7 +701,7 @@ export function SettingsPage() {
           </div>
         )}
       </Card>
-
+      <SharedClassesCard />
       <Card className="mt-4">
         <CardHead
           title="Local data encryption"
@@ -794,7 +776,6 @@ export function SettingsPage() {
           </div>
         )}
       </Card>
-
       <Card className="mt-4">
         <CardHead title="About MaSBA" subtitle="BloomCore Technologies" />
         <div className="row small muted">
@@ -807,7 +788,6 @@ export function SettingsPage() {
           <span>Runtime tier 1 (static hosting), elevated data-protection profile</span>
         </div>
       </Card>
-
       <Modal
         open={schemeModal}
         title="Edit assessment scheme"
@@ -923,7 +903,6 @@ export function SettingsPage() {
           </div>
         ) : null}
       </Modal>
-
       <Modal
         open={signOutConfirm}
         title="Sign out and clear this device?"

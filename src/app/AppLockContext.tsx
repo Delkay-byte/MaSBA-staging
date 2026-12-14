@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   clearPin,
   lockConfigured,
@@ -16,25 +8,7 @@ import {
   verifyPin,
 } from '../offline/appLock';
 import { createVault, lockVault, unlockVault, vaultExists } from '../offline/crypto';
-
-interface AppLockValue {
-  loaded: boolean;
-  enabled: boolean;
-  locked: boolean;
-  timeoutMinutes: number;
-  dataUnlocked: boolean;
-  vaultPresent: boolean;
-  unlock: (pin: string) => Promise<boolean>;
-  configure: (pin: string, timeoutMinutes: number) => Promise<void>;
-  disable: (pin: string) => Promise<boolean>;
-  updateTimeout: (minutes: number) => Promise<void>;
-  unlockData: (passphrase: string) => Promise<boolean>;
-  createDataVault: (passphrase: string) => Promise<void>;
-  lockData: () => void;
-  lockNow: () => void;
-}
-
-const AppLockContext = createContext<AppLockValue | null>(null);
+import { AppLockContext } from './contexts';
 
 export function AppLockProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
@@ -169,10 +143,4 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
       {children}
     </AppLockContext.Provider>
   );
-}
-
-export function useAppLock(): AppLockValue {
-  const value = useContext(AppLockContext);
-  if (!value) throw new Error('AppLockProvider is missing.');
-  return value;
 }

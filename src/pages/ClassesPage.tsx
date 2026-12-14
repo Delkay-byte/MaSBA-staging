@@ -12,8 +12,6 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import {
   addSubject,
   createAcademicYear,
@@ -23,9 +21,9 @@ import {
   updateSubject,
 } from '../data/actions';
 import { formatDate } from '../lib/format';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 type ModalKind = 'year' | 'term' | 'class' | 'reuse' | null;
-
 export function ClassesPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -41,12 +39,10 @@ export function ClassesPage() {
     Record<string, { assignedToMe: boolean; includeInOverall: boolean; teacherLabel: string }>
   >({});
   const [newSubjectName, setNewSubjectName] = useState('');
-
   const subjectClass = workspace.classes.find((cls) => cls.id === subjectClassId) ?? null;
   const subjectClassSubjects = subjectClass
     ? workspace.subjects.filter((subject) => subject.classId === subjectClass.id)
     : [];
-
   const openSubjects = (classId: string) => {
     const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
     setSubjectDrafts(
@@ -64,7 +60,6 @@ export function ClassesPage() {
     setNewSubjectName('');
     setSubjectClassId(classId);
   };
-
   const draftFor = (subjectId: string) => {
     const subject = workspace.subjects.find((item) => item.id === subjectId);
     return (
@@ -75,7 +70,6 @@ export function ClassesPage() {
       }
     );
   };
-
   const saveSubjects = () => {
     if (!subjectClassId) return;
     try {
@@ -98,7 +92,6 @@ export function ClassesPage() {
       toast(error instanceof Error ? error.message : 'Could not save subject settings.', 'error');
     }
   };
-
   const addNewSubject = () => {
     if (!subjectClassId) return;
     if (!newSubjectName.trim()) {
@@ -109,7 +102,6 @@ export function ClassesPage() {
     setNewSubjectName('');
     toast('Subject added. Choose whether you teach it below.', 'success');
   };
-
   const open = (kind: ModalKind) => {
     setName('');
     setLevel('');
@@ -117,7 +109,6 @@ export function ClassesPage() {
     setTermId(workspace.terms[0]?.id ?? '');
     setModal(kind);
   };
-
   const submit = () => {
     if (!name.trim()) {
       toast('Enter a name first.', 'warning');
@@ -146,7 +137,6 @@ export function ClassesPage() {
       toast(error instanceof Error ? error.message : 'Could not save.', 'error');
     }
   };
-
   const setActive = (classId: string) => {
     const cls = workspace.classes.find((c) => c.id === classId);
     const term = workspace.terms.find((t) => t.id === cls?.termId);
@@ -161,7 +151,6 @@ export function ClassesPage() {
     }));
     toast('Active class changed.', 'success');
   };
-
   return (
     <>
       <PageHeader
@@ -178,7 +167,6 @@ export function ClassesPage() {
           </>
         }
       />
-
       {workspace.academicYears.length === 0 ? (
         <EmptyState
           icon={<School size={22} />}
@@ -225,7 +213,6 @@ export function ClassesPage() {
                     </button>
                   }
                 />
-
                 {terms.length === 0 ? (
                   <p className="muted small">No terms in this year yet.</p>
                 ) : (
@@ -331,7 +318,6 @@ export function ClassesPage() {
           })}
         </div>
       )}
-
       <Modal
         open={modal !== null}
         title={
@@ -431,7 +417,6 @@ export function ClassesPage() {
           />
         </Field>
       </Modal>
-
       <Modal
         open={subjectClass !== null}
         title={`Subjects for ${subjectClass?.name ?? 'class'}`}
@@ -509,7 +494,6 @@ export function ClassesPage() {
               );
             })
           )}
-
           <div className="row">
             <input
               className="input"
@@ -526,7 +510,6 @@ export function ClassesPage() {
               <Plus size={14} /> Add subject
             </button>
           </div>
-
           <p className="hint">
             Overall positions stay unavailable or provisional until every required subject has
             complete results. A single subject never produces an overall class position. Combining

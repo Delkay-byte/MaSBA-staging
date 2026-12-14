@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { Brand, LogoMark } from '../components/Logo';
-import { useAppLock } from './AppLockContext';
-
+import { useAppLock } from './hooks';
 /** Gate for the high-entropy passphrase that encrypts local learner records. */
 export function DataVaultScreen() {
   const { vaultPresent, unlockData, createDataVault } = useAppLock();
@@ -10,7 +9,6 @@ export function DataVaultScreen() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
   const submit = async () => {
     setBusy(true);
     setError('');
@@ -32,7 +30,6 @@ export function DataVaultScreen() {
       setBusy(false);
     }
   };
-
   return (
     <div className="auth-screen">
       <section className="auth-visual" aria-label="MaSBA">

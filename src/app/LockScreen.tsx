@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { KeyRound, LockKeyhole } from 'lucide-react';
 import { Brand, LogoMark } from '../components/Logo';
-import { useAppLock } from './AppLockContext';
-
+import { useAppLock } from './hooks';
 export function LockScreen() {
   const { unlock, lockNow } = useAppLock();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
   const submit = async () => {
     setBusy(true);
     setError('');
@@ -22,7 +20,6 @@ export function LockScreen() {
       setBusy(false);
     }
   };
-
   return (
     <div className="auth-screen">
       <section className="auth-visual" aria-label="MaSBA">

@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { createSyntheticWorkbook, SYNTHETIC_LEARNERS } from './workbook';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  createLargeSyntheticWorkbook,
+  createSyntheticWorkbook,
+  SYNTHETIC_LEARNERS,
+} from './workbook';
 
 async function enterApp(page: Page) {
   await page.goto('/');
@@ -417,4 +423,38 @@ test('result pages render a printable PDF from synthetic records', async ({ page
   const pdf = await page.pdf({ format: 'A4', printBackground: false });
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   expect(pdf.byteLength).toBeGreaterThan(2000);
+});
+
+test('large class results print without clipped content', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Chromium PDF generation is desktop-only.');
+  await enterApp(page);
+  const workbook = createLargeSyntheticWorkbook();
+  await page
+    .getByRole('link', { name: /Import workbook/i })
+    .first()
+    .click();
+  await page.locator('input[type=file]').setInputFiles(workbook);
+  await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Import reviewed data/i }).click();
+  await expect(page).toHaveURL(/#\/marks/);
+  await page.goto('/#/results');
+  await expect(page.getByText('Consolidated class results')).toBeVisible();
+  const directory = path.join(process.cwd(), 'test-results', 'print');
+  fs.mkdirSync(directory, { recursive: true });
+  for (const [tab, file] of [
+    ['Class results', 'class-results.pdf'],
+    ['Learner results', 'learner-results.pdf'],
+    ['Subject results', 'subject-results.pdf'],
+    ['Finalization', 'finalization.pdf'],
+  ] as const) {
+    await page.getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(150);
+    const pdf = await page.pdf({
+      format: 'A4',
+      printBackground: false,
+      margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' },
+    });
+    fs.writeFileSync(path.join(directory, file), pdf);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  }
 });

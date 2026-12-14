@@ -3,17 +3,15 @@ import { Link } from 'react-router-dom';
 import { Download, Pencil, Plus, Search, Users } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, EmptyState, Field, Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import { useActiveContext } from '../app/selectors';
 import { addLearner, updateLearner } from '../data/actions';
 import { computeOverallResults, computeSubjectResults } from '../domain/assessment';
 import type { Learner } from '../domain/types';
 import { formatNumber, initials, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 type SortMode = 'name' | 'position';
-
 export function LearnersPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -29,7 +27,6 @@ export function LearnersPage() {
   const [editName, setEditName] = useState('');
   const [editStatus, setEditStatus] = useState<Learner['status']>('active');
   const [editGender, setEditGender] = useState<'boy' | 'girl' | 'unspecified'>('unspecified');
-
   const overall = useMemo(
     () => (context.cls ? computeOverallResults(workspace, context.cls.id) : null),
     [workspace, context.cls],
@@ -54,7 +51,6 @@ export function LearnersPage() {
     }
     return map;
   }, [overall]);
-
   if (!context.cls) {
     return (
       <>
@@ -72,7 +68,6 @@ export function LearnersPage() {
       </>
     );
   }
-
   const allLearners = workspace.learners.filter((l) => l.classId === context.cls!.id);
   const filtered = allLearners
     .filter((learner) => (status === 'all' ? true : learner.status === status))
@@ -83,7 +78,6 @@ export function LearnersPage() {
       const pb = positionById.get(b.id)?.provisional ?? Number.MAX_SAFE_INTEGER;
       return pa - pb || a.fullName.localeCompare(b.fullName);
     });
-
   const add = () => {
     if (!name.trim()) {
       toast('Enter the learner name.', 'warning');
@@ -94,7 +88,6 @@ export function LearnersPage() {
     setName('');
     setAdding(false);
   };
-
   const saveEdit = () => {
     if (!editing) return;
     if (!editName.trim()) {
@@ -111,7 +104,6 @@ export function LearnersPage() {
     toast('Learner updated.', 'success');
     setEditing(null);
   };
-
   const exportRoster = () => {
     const csv = toCsv(
       ['Learner ID', 'Full name', 'Gender', 'Status', 'Overall average', 'Provisional position'],
@@ -129,7 +121,6 @@ export function LearnersPage() {
     );
     downloadTextFile(`${safeFilename(`MaSBA roster ${context.cls!.name}`)}.csv`, csv);
   };
-
   return (
     <>
       <PageHeader
@@ -146,7 +137,6 @@ export function LearnersPage() {
           </>
         }
       />
-
       <Card>
         <div className="row-between" style={{ marginBottom: 12 }}>
           <div className="row" style={{ flex: 1 }}>
@@ -189,7 +179,6 @@ export function LearnersPage() {
           </div>
           <span className="muted small">{filtered.length} shown</span>
         </div>
-
         {filtered.length === 0 ? (
           <EmptyState
             icon={<Users size={22} />}
@@ -295,7 +284,6 @@ export function LearnersPage() {
           </div>
         )}
       </Card>
-
       <Modal
         open={adding}
         title="Add learner"
@@ -324,7 +312,6 @@ export function LearnersPage() {
           />
         </Field>
       </Modal>
-
       <Modal
         open={editing !== null}
         title="Edit learner"
@@ -378,7 +365,6 @@ export function LearnersPage() {
           </select>
         </Field>
       </Modal>
-
       <Modal
         open={viewing !== null}
         title={viewing ? viewing.fullName : 'Learner'}
@@ -391,7 +377,6 @@ export function LearnersPage() {
     </>
   );
 }
-
 function LearnerDetails({ learner }: { learner: Learner }) {
   const { workspace } = useWorkspaceState();
   const subjects = workspace.subjects.filter((s) => s.classId === learner.classId);

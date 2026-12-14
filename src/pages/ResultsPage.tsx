@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, Download, Lock, Printer, Unlock } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal, Progress } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import { useActiveContext } from '../app/selectors';
 import {
   computeOverallResults,
@@ -14,9 +12,9 @@ import {
 import { finalizeResults, reopenResults } from '../data/actions';
 import { formatNumber, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 type View = 'class' | 'learner' | 'subject' | 'finalize';
-
 export function ResultsPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -27,10 +25,8 @@ export function ResultsPage() {
   const [subjectId, setSubjectId] = useState('');
   const [reopenTarget, setReopenTarget] = useState<{ id: string; label: string } | null>(null);
   const [reopenNote, setReopenNote] = useState('');
-
   const classId = context.cls?.id ?? null;
   const subjects = context.subjects;
-
   const overall = useMemo(
     () => (classId ? computeOverallResults(workspace, classId) : null),
     [workspace, classId],
@@ -42,7 +38,6 @@ export function ResultsPage() {
       ),
     [workspace, subjects],
   );
-
   if (!context.cls) {
     return (
       <>
@@ -60,18 +55,15 @@ export function ResultsPage() {
       </>
     );
   }
-
   const learners = context.learners;
   const selectedLearner = learners.find((l) => l.id === learnerId) ?? learners[0] ?? null;
   const selectedSubject = subjects.find((s) => s.id === subjectId) ?? subjects[0] ?? null;
   const overallById = new Map((overall?.results ?? []).map((r) => [r.learnerId, r]));
-
   const sortedOverall = [...(overall?.results ?? [])].sort((a, b) => {
     const pa = a.finalPosition ?? a.provisionalPosition ?? Number.MAX_SAFE_INTEGER;
     const pb = b.finalPosition ?? b.provisionalPosition ?? Number.MAX_SAFE_INTEGER;
     return pa - pb;
   });
-
   const exportClass = () => {
     const csv = toCsv(
       [
@@ -100,7 +92,6 @@ export function ResultsPage() {
     );
     downloadTextFile(`${safeFilename(`MaSBA class results ${context.cls!.name}`)}.csv`, csv);
   };
-
   const exportLearner = () => {
     if (!selectedLearner) return;
     const overallResult = overallById.get(selectedLearner.id);
@@ -131,7 +122,6 @@ export function ResultsPage() {
     );
     downloadTextFile(`${safeFilename(`MaSBA ${selectedLearner.fullName} results`)}.csv`, csv);
   };
-
   const confirmReopen = () => {
     if (!reopenTarget) return;
     if (!reopenNote.trim()) {
@@ -143,7 +133,6 @@ export function ResultsPage() {
     setReopenTarget(null);
     setReopenNote('');
   };
-
   return (
     <>
       <PageHeader
@@ -160,7 +149,6 @@ export function ResultsPage() {
           </>
         }
       />
-
       <div
         className="segmented"
         role="tablist"
@@ -187,7 +175,6 @@ export function ResultsPage() {
           </button>
         ))}
       </div>
-
       {view === 'class' ? (
         <Card>
           <CardHead
@@ -278,7 +265,6 @@ export function ResultsPage() {
           </p>
         </Card>
       ) : null}
-
       {view === 'learner' ? (
         <div className="print-area">
           <Card>
@@ -384,7 +370,6 @@ export function ResultsPage() {
           </Card>
         </div>
       ) : null}
-
       {view === 'subject' ? (
         <Card>
           <CardHead
@@ -413,7 +398,6 @@ export function ResultsPage() {
           )}
         </Card>
       ) : null}
-
       {view === 'finalize' ? (
         <div className="grid grid-2">
           <Card>
@@ -480,7 +464,6 @@ export function ResultsPage() {
               })}
             </div>
           </Card>
-
           <Card>
             <CardHead
               title="Overall finalization"
@@ -559,7 +542,6 @@ export function ResultsPage() {
               })()}
             </div>
           </Card>
-
           <Card className="span-2">
             <CardHead
               title="Incomplete results"
@@ -600,7 +582,6 @@ export function ResultsPage() {
           </Card>
         </div>
       ) : null}
-
       <Modal
         open={reopenTarget !== null}
         title={`Reopen ${reopenTarget?.label ?? 'results'}`}
@@ -633,7 +614,6 @@ export function ResultsPage() {
     </>
   );
 }
-
 function SubjectResultsTable({ subjectId }: { subjectId: string }) {
   const { workspace } = useWorkspaceState();
   const results = computeSubjectResults(workspace, subjectId);

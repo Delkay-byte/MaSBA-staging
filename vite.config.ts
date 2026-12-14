@@ -16,6 +16,9 @@ const PRODUCTION_CSP = [
   "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com https://*.ingest.sentry.io",
   'frame-src https://accounts.google.com',
   "object-src 'none'",
+  "frame-ancestors 'none'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
 ].join('; ');

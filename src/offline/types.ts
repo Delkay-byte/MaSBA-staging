@@ -5,7 +5,72 @@ export interface SyncChange {
   summary?: string;
 }
 
-export type OutboxStatus = 'pending' | 'sending' | 'failed' | 'conflict';
+export type OutboxStatus = 'pending' | 'sending' | 'failed' | 'conflict' | 'rejected';
+
+export interface MarkCollabOperation {
+  entityType: 'mark';
+  operationId: string;
+  classId: string;
+  entityId: string;
+  action: 'upsert';
+  subjectClientId: string;
+  learnerClientId: string;
+  componentClientId: string;
+  value: number | null;
+  baseValue: number | null;
+}
+
+export interface LearnerCollabOperation {
+  entityType: 'learner';
+  operationId: string;
+  classId: string;
+  entityId: string;
+  action: 'update' | 'transfer' | 'remove';
+  learnerClientId: string;
+  fullName?: string;
+  gender?: 'boy' | 'girl' | 'unspecified';
+  status?: 'active' | 'inactive' | 'transferred';
+  masterId?: string;
+  baseName: string;
+  note?: string;
+}
+
+export interface SubmissionCollabOperation {
+  entityType: 'subjectSubmission';
+  operationId: string;
+  classId: string;
+  entityId: string;
+  action: 'review' | 'submit';
+  subjectClientId: string;
+  baseState: 'draft' | 'reviewed' | 'submitted' | 'finalized';
+  note?: string;
+}
+
+export type CollabOperation =
+  MarkCollabOperation | LearnerCollabOperation | SubmissionCollabOperation;
+
+export interface CollabOutboxRecord {
+  operationId: string;
+  payload: CollabOperation;
+  status: OutboxStatus;
+  retryCount: number;
+  lastError?: string;
+  currentValue?: number | null;
+  nextAttemptAt?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CollabApplyResult {
+  operationId: string;
+  entityType: string;
+  entityId: string;
+  status: 'applied' | 'conflict' | 'rejected' | 'duplicate';
+  serverRevision: number;
+  changed: boolean;
+  message?: string;
+  currentValue?: number | null;
+}
 
 export interface OutboxOperation {
   operationId: string;

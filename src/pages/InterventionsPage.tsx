@@ -3,14 +3,12 @@ import { Link } from 'react-router-dom';
 import { CalendarClock, HeartHandshake, MessageSquarePlus, Plus } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
-import { useToast } from '../app/ToastProvider';
 import { useActiveContext } from '../app/selectors';
 import { addObservation, createIntervention, updateIntervention } from '../data/actions';
 import { formatDate, formatNumber } from '../lib/format';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 type Filter = 'pending' | 'overdue' | 'completed' | 'all';
-
 export function InterventionsPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -39,7 +37,6 @@ export function InterventionsPage() {
     evidence: '',
     teacherNotes: '',
   });
-
   if (!context.cls) {
     return (
       <>
@@ -57,7 +54,6 @@ export function InterventionsPage() {
       </>
     );
   }
-
   const classId = context.cls.id;
   const learners = context.learners;
   const subjects = context.subjects;
@@ -78,7 +74,6 @@ export function InterventionsPage() {
             : row.status === 'planned' || row.status === 'in-progress',
     )
     .sort((a, b) => a.followUpAt.localeCompare(b.followUpAt));
-
   const learnerName = (id?: string) =>
     learners.find((learner) => learner.id === id)?.fullName ?? 'Learner';
   const subjectName = (id?: string) => subjects.find((subject) => subject.id === id)?.name ?? '';
@@ -103,9 +98,7 @@ export function InterventionsPage() {
       (row) => row.classId === classId && row.improvementStatus === 'continued-support',
     ).length,
   };
-
   const selectedOutcome = workspace.interventions.find((row) => row.id === outcomeId);
-
   return (
     <>
       <PageHeader
@@ -122,7 +115,6 @@ export function InterventionsPage() {
           </>
         }
       />
-
       <div className="kpi-grid">
         {[
           ['Pending', summary.pending],
@@ -139,7 +131,6 @@ export function InterventionsPage() {
           </div>
         ))}
       </div>
-
       <Card className="mt-4">
         <CardHead
           title="Support register"
@@ -263,7 +254,6 @@ export function InterventionsPage() {
           </div>
         )}
       </Card>
-
       <Card className="mt-4">
         <CardHead
           title="Teacher observation note"
@@ -316,7 +306,6 @@ export function InterventionsPage() {
           </button>
         </div>
       </Card>
-
       <Modal
         open={adding}
         title="Record an intervention"
@@ -463,7 +452,6 @@ export function InterventionsPage() {
           />
         </Field>
       </Modal>
-
       <Modal
         open={outcomeId !== null}
         title="Record outcome"

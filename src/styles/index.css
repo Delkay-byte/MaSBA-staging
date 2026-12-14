@@ -1403,6 +1403,44 @@ details.accordion .accordion-body {
   a {
     color: #111;
   }
+  /* Repeat column headings on every printed page. */
+  table {
+    break-inside: auto;
+  }
+  thead {
+    display: table-header-group !important;
+  }
+  /* Sticky headers are painted at the wrong page boundary when printed. */
+  .table th,
+  .marks-grid th,
+  .marks-grid td.name-col {
+    position: static !important;
+  }
+  tbody {
+    display: table-row-group;
+  }
+  .table tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  /* Scrolling containers clip printed tables and suppress repeated headings. */
+  .table-wrap {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  /* Remove trailing layout space that produces an empty final page. */
+  html,
+  body,
+  #root,
+  .app-shell,
+  .main,
+  .content {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  .card {
+    break-inside: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

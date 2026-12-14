@@ -4,7 +4,6 @@ import { BarChart3, TrendingUp, Users } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Progress } from '../components/ui';
 import { BarChart, DistributionChart, Donut } from '../components/charts';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useActiveContext } from '../app/selectors';
 import {
   computeClassSummary,
@@ -16,14 +15,13 @@ import {
   subjectCompletion,
 } from '../domain/assessment';
 import { formatNumber, formatPercent } from '../lib/format';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 export function AnalyticsPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const context = useActiveContext();
   const [learnerId, setLearnerId] = useState('');
   const [onlyMine, setOnlyMine] = useState(true);
-
   if (!context.cls) {
     return (
       <>
@@ -41,7 +39,6 @@ export function AnalyticsPage() {
       </>
     );
   }
-
   const classId = context.cls.id;
   const subjects = context.subjects;
   const visibleSubjects = onlyMine ? subjects.filter(isAssignedToMe) : subjects;
@@ -58,7 +55,6 @@ export function AnalyticsPage() {
       !workspace.finalizations[`final_subject_${subject.id}`].reopenedAt,
     ),
   }));
-
   const averages = overall.results
     .map((result) => result.average)
     .filter((value): value is number => value !== null);
@@ -69,7 +65,6 @@ export function AnalyticsPage() {
   const weakestSubject = [...subjectData].sort(
     (a, b) => (a.summary.average ?? 999) - (b.summary.average ?? 999),
   )[0];
-
   const overallById = new Map(overall.results.map((result) => [result.learnerId, result]));
   const learnerRows = learners
     .map((learner) => {
@@ -93,7 +88,6 @@ export function AnalyticsPage() {
         (a.result?.finalPosition ?? a.result?.provisionalPosition ?? 999) -
         (b.result?.finalPosition ?? b.result?.provisionalPosition ?? 999),
     );
-
   const threshold = workspace.settings.passThreshold;
   const supportLearners =
     threshold !== null
@@ -106,7 +100,6 @@ export function AnalyticsPage() {
       : learnerRows
           .slice(-Math.max(1, Math.ceil(learnerRows.length * 0.25)))
           .filter((row) => row.result?.average !== null);
-
   const selectedLearner =
     learnerRows.find((row) => row.learner.id === learnerId) ?? learnerRows[0] ?? null;
   const selectedSubjectBreakdown = selectedLearner
@@ -121,7 +114,6 @@ export function AnalyticsPage() {
         };
       })
     : [];
-
   const historical = workspace.classes
     .map((cls) => {
       const term = workspace.terms.find((t) => t.id === cls.termId);
@@ -134,10 +126,8 @@ export function AnalyticsPage() {
       };
     })
     .filter((item): item is { label: string; value: number } => item.value !== null);
-
   const totalRequired = subjectData.reduce((sum, item) => sum + item.completion.required, 0);
   const totalEntered = subjectData.reduce((sum, item) => sum + item.completion.entered, 0);
-
   return (
     <>
       <PageHeader
@@ -211,7 +201,6 @@ export function AnalyticsPage() {
           </div>
         }
       />
-
       <div className="kpi-grid">
         <div className="kpi">
           <span className="kpi-icon">
@@ -276,7 +265,6 @@ export function AnalyticsPage() {
           </div>
         </div>
       </div>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead title="Score distribution" subtitle="Overall averages in 20-point bands." />
@@ -311,7 +299,6 @@ export function AnalyticsPage() {
           </div>
         </Card>
       </div>
-
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead
@@ -375,7 +362,6 @@ export function AnalyticsPage() {
           </div>
         </Card>
       </div>
-
       <div className="grid grid-3 mt-4">
         <Card>
           <CardHead title="Top learners" subtitle="By overall position." />
@@ -430,7 +416,6 @@ export function AnalyticsPage() {
           )}
         </Card>
       </div>
-
       <Card className="mt-4">
         <CardHead
           title="Learner performance"

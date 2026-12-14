@@ -17,9 +17,8 @@ import { Brand } from '../components/Logo';
 import { SyncBadge } from '../components/SyncBadge';
 import { OfflineBanner, UpdatePrompt } from './UpdatePrompt';
 import { Modal } from '../components/ui';
-import { useWorkspaceState, useWorkspaceStore } from './WorkspaceContext';
 import { contextLabel, useActiveContext } from './selectors';
-
+import { useWorkspaceState, useWorkspaceStore } from './hooks';
 const NAV = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/classes', label: 'Classes', icon: GraduationCap },
@@ -32,7 +31,6 @@ const NAV = [
   { to: '/archives', label: 'Archives', icon: Archive },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
-
 const TITLES: Record<string, string> = {
   '/': 'Overview',
   '/classes': 'Classes',
@@ -46,27 +44,23 @@ const TITLES: Record<string, string> = {
   '/settings': 'Settings',
   '/import': 'Import workbook',
 };
-
 export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
   const state = useWorkspaceState();
   const store = useWorkspaceStore();
   const context = useActiveContext();
   const location = useLocation();
   const { workspace } = state;
-
   const title = TITLES[location.pathname] ?? 'MaSBA';
   const terms = workspace.terms;
   const classes = workspace.classes.filter(
     (c) => !workspace.settings.activeTermId || c.termId === workspace.settings.activeTermId,
   );
-
   const setContext = (patch: Partial<typeof workspace.settings>) => {
     store.update((current) => ({
       ...current,
       settings: { ...current.settings, ...patch },
     }));
   };
-
   return (
     <div className="app-shell">
       <a className="sr-only" href="#main-content">
@@ -76,7 +70,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
         <NavLink to="/" className="brand" aria-label="MaSBA home">
           <Brand />
         </NavLink>
-
         <nav className="nav" aria-label="Sections">
           <span className="nav-label">Workspace</span>
           {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -90,7 +83,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
             </NavLink>
           ))}
         </nav>
-
         <div className="context-card">
           <div>
             <label className="label" htmlFor="ctx-year">
@@ -165,7 +157,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           </div>
         </div>
       </aside>
-
       <div className="main">
         <header className="topbar">
           <NavLink to="/" className="mobile-brand" aria-label="MaSBA home">
@@ -186,7 +177,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           </button>
           <SyncBadge state={state} onReconnect={onReconnect} />
         </header>
-
         <main id="main-content" className="content" tabIndex={-1}>
           <OfflineBanner />
           <UpdatePrompt />
@@ -194,7 +184,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           <Outlet />
         </main>
       </div>
-
       <nav className="mobile-nav" aria-label="Primary navigation">
         {[
           { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
@@ -217,12 +206,10 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
     </div>
   );
 }
-
 function SyncBanner({ onReconnect }: { onReconnect?: () => void }) {
   const state = useWorkspaceState();
   const store = useWorkspaceStore();
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
-
   if (state.status === 'conflict') {
     return (
       <>
@@ -282,7 +269,6 @@ function SyncBanner({ onReconnect }: { onReconnect?: () => void }) {
       </>
     );
   }
-
   if (state.status === 'auth-required') {
     return (
       <div className="sync-banner warning" role="alert">
@@ -295,7 +281,6 @@ function SyncBanner({ onReconnect }: { onReconnect?: () => void }) {
       </div>
     );
   }
-
   if (state.status === 'offline' || state.status === 'error') {
     return (
       <div className="sync-banner warning" role="status">
@@ -306,6 +291,5 @@ function SyncBanner({ onReconnect }: { onReconnect?: () => void }) {
       </div>
     );
   }
-
   return null;
 }

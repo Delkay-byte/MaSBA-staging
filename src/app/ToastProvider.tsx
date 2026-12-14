@@ -1,16 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
-import { ToastStack, type ToastItem, type ToastTone } from '../components/ui';
-
-type PushToast = (message: string, tone?: ToastTone) => void;
-const ToastContext = createContext<PushToast>(() => undefined);
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ToastContext, type PushToast } from './contexts';
+import { ToastStack, type ToastItem } from '../components/ui';
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -43,8 +33,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <ToastStack items={items} onDismiss={dismiss} />
     </ToastContext.Provider>
   );
-}
-
-export function useToast(): PushToast {
-  return useContext(ToastContext);
 }

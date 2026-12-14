@@ -4,9 +4,7 @@ import { Brain, HeartHandshake, TrendingDown, TrendingUp, Users } from 'lucide-r
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Progress } from '../components/ui';
 import { BarChart, DistributionChart, Donut } from '../components/charts';
-import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useActiveContext } from '../app/selectors';
-import { useToast } from '../app/ToastProvider';
 import {
   assessmentQuality,
   atRiskLearners,
@@ -18,7 +16,8 @@ import {
 import { computeClassSummary } from '../domain/assessment';
 import { acknowledgeRiskIndicator } from '../data/actions';
 import { formatNumber, formatPercent } from '../lib/format';
-
+import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useToast } from '../app/hooks';
 type View =
   | 'overview'
   | 'gender'
@@ -29,7 +28,6 @@ type View =
   | 'interventions'
   | 'trends'
   | 'quality';
-
 const VIEWS: [View, string][] = [
   ['overview', 'Class overview'],
   ['gender', 'Gender analysis'],
@@ -41,7 +39,6 @@ const VIEWS: [View, string][] = [
   ['trends', 'Performance trends'],
   ['quality', 'Assessment quality'],
 ];
-
 export function IntelligencePage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -54,7 +51,6 @@ export function IntelligencePage() {
     'all' | 'strength' | 'developing' | 'support' | 'incomplete'
   >('all');
   const [riskNotes, setRiskNotes] = useState<Record<string, string>>({});
-
   const classId = context.cls?.id ?? null;
   const gender = useMemo(
     () => (classId ? genderAnalysis(workspace, classId) : null),
@@ -86,7 +82,6 @@ export function IntelligencePage() {
       classId && selectedLearnerId ? learnerProfile(workspace, classId, selectedLearnerId) : null,
     [workspace, classId, selectedLearnerId],
   );
-
   if (!context.cls || !classId) {
     return (
       <>
@@ -104,7 +99,6 @@ export function IntelligencePage() {
       </>
     );
   }
-
   const filteredLearners = context.learners.filter(
     (learner) =>
       genderFilter === 'all' ||
@@ -112,7 +106,6 @@ export function IntelligencePage() {
         ? !learner.gender || learner.gender === 'unspecified'
         : learner.gender === genderFilter),
   );
-
   return (
     <>
       <PageHeader
@@ -129,7 +122,6 @@ export function IntelligencePage() {
           </>
         }
       />
-
       <div
         className="segmented"
         role="tablist"
@@ -149,7 +141,6 @@ export function IntelligencePage() {
           </button>
         ))}
       </div>
-
       <div className="row" style={{ marginBottom: 16 }}>
         <select
           className="select"
@@ -180,7 +171,6 @@ export function IntelligencePage() {
           Filters apply to the learner and strength lists. Gender is never inferred.
         </span>
       </div>
-
       {view === 'overview' && summary && subjects ? (
         <>
           <div className="kpi-grid">
@@ -285,7 +275,6 @@ export function IntelligencePage() {
           </div>
         </>
       ) : null}
-
       {view === 'gender' && gender ? (
         <div className="grid grid-2">
           <Card>
@@ -424,7 +413,6 @@ export function IntelligencePage() {
           </Card>
         </div>
       ) : null}
-
       {view === 'subjects' && subjects ? (
         <Card>
           <CardHead
@@ -480,7 +468,6 @@ export function IntelligencePage() {
           <p className="hint mt-2">{subjects.note}</p>
         </Card>
       ) : null}
-
       {view === 'learners' ? (
         <Card>
           <CardHead
@@ -654,7 +641,6 @@ export function IntelligencePage() {
           )}
         </Card>
       ) : null}
-
       {view === 'strengths' ? (
         <Card>
           <CardHead
@@ -703,7 +689,6 @@ export function IntelligencePage() {
           </div>
         </Card>
       ) : null}
-
       {view === 'at-risk' && atRisk ? (
         <Card>
           <CardHead
@@ -790,7 +775,6 @@ export function IntelligencePage() {
           <p className="hint mt-2">{atRisk.note}</p>
         </Card>
       ) : null}
-
       {view === 'interventions' ? (
         <Card>
           <CardHead
@@ -863,7 +847,6 @@ export function IntelligencePage() {
           )}
         </Card>
       ) : null}
-
       {view === 'trends' && trends ? (
         <Card>
           <CardHead
@@ -927,7 +910,6 @@ export function IntelligencePage() {
           )}
         </Card>
       ) : null}
-
       {view === 'quality' && quality ? (
         <div className="grid grid-2">
           {quality.subjects.map((row) => (

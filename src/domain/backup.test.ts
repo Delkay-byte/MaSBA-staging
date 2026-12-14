@@ -12,6 +12,26 @@ describe('backup and restore inspection', () => {
     expect(preview.workspace?.learners.length).toBe(4);
   });
 
+  it('restores an older backup whose settings omit newer fields', async () => {
+    const workspace = makeWorkspace();
+    const legacy = { ...workspace, settings: { ...workspace.settings } };
+    for (const key of [
+      'strengthThreshold',
+      'supportThreshold',
+      'targetThreshold',
+      'declineThreshold',
+      'lockTimeoutMinutes',
+    ]) {
+      delete (legacy as unknown as { settings: Record<string, unknown> }).settings[key];
+    }
+    const backup = await createBackup(legacy as unknown as typeof workspace);
+    const preview = await inspectBackup(JSON.parse(JSON.stringify(backup)));
+    expect(preview.ok).toBe(true);
+    expect(preview.workspace?.settings.strengthThreshold).toBe(70);
+    expect(preview.workspace?.settings.supportThreshold).toBe(40);
+    expect(preview.warnings.join(' ')).toMatch(/defaults/i);
+  });
+
   it('detects a tampered checksum', async () => {
     const workspace = makeWorkspace();
     const backup = await createBackup(workspace);

@@ -95,3 +95,22 @@ The rows above remain part of the register. The following rows supersede their s
 - Semgrep (BloomCore rules): 0 findings, 104 files.
 - `npm audit --audit-level=high`: exit 0; 3 moderate build-tool advisories accepted in F-029.
 - ESLint: 0 problems.
+
+## Phase 4 live-verification addendum - 14 December 2026
+
+A real Google consent and Drive round trip was performed by the owner in the local browser. Three defects were found by using the product, not by unit tests, and were fixed.
+
+| ID    | Severity | Status             | Defect                                                                                                                                                                   | Evidence                                                                                           | Fix and regression                                                                                                                                                                                                                                            |
+| ----- | -------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-032 | Medium   | **Verified fixed** | The offline IndexedDB reached version 2 without the `collabOutbox` store, so it never re-upgraded and collaboration reads threw `NotFoundError`.                         | Browser console at runtime.                                                                        | Version bumped to 3 with an idempotent upgrade. Verified live: version 3 exposes `collabOutbox`, `conflicts`, `meta`, `outbox`, `security`.                                                                                                                   |
+| F-033 | Medium   | **Verified fixed** | `diffWorkspace` assumed every collection existed. Importing a workspace that omitted `riskAcknowledgements` threw `Cannot read properties of undefined (reading 'map')`. | Browser console during workbook import.                                                            | Defaults for optional collections in `diff.ts` and `collabOps.ts`. Regression test `src/offline/diff.test.ts` (2 cases).                                                                                                                                      |
+| F-034 | High     | **Verified fixed** | A backup created by MaSBA from a workspace saved by an older version could not be restored: missing threshold settings failed validation.                                | Restore preview: "This backup cannot be restored: strengthThreshold must be between 0 and 100...". | `normalizeWorkspace` fills missing settings and collections on load and during backup inspection (after checksum verification). Preview now reports "Backup integrity checks passed" with a defaults warning. Regression test in `src/domain/backup.test.ts`. |
+
+### Live Drive evidence
+
+- Consent granted by the owner for the configured OAuth client; the app showed **Connected**.
+- **Create and upload:** "Back up now" produced `MaSBA-backup-2026-12-14T20-28-37-220Z.json` (35 KB) in the owner's Drive and listed it.
+- **Find:** the backup appeared in the Drive backup table after upload and refresh.
+- **Download:** the file downloaded through the browser (36,316 bytes, valid JSON with manifest and workspace).
+- **Restore:** the downloaded backup restored after the F-034 fix. The modified mark returned from `1` to its backed-up value `14`.
+- **Not verified live:** Drive Restore button after the page reload (the in-memory Drive token was cleared by the reload), token expiry, and revoked consent. These remain OWNER ACTION REQUIRED.

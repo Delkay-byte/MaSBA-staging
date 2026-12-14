@@ -3,10 +3,13 @@ import type { SyncChange } from './types';
 
 function compareCollection<T extends { id: string }>(
   entityType: string,
-  previous: T[],
-  next: T[],
+  previousInput: T[] | undefined,
+  nextInput: T[] | undefined,
   changes: SyncChange[],
 ): void {
+  // Older or imported workspaces may omit optional collections.
+  const previous = previousInput ?? [];
+  const next = nextInput ?? [];
   const previousById = new Map(previous.map((item) => [item.id, item]));
   const nextById = new Map(next.map((item) => [item.id, item]));
   for (const [id, item] of nextById) {
@@ -39,8 +42,8 @@ export function diffWorkspace(previous: Workspace, next: Workspace): SyncChange[
     changes,
   );
 
-  const previousMarks = new Map(Object.entries(previous.marks));
-  const nextMarks = new Map(Object.entries(next.marks));
+  const previousMarks = new Map(Object.entries(previous.marks ?? {}));
+  const nextMarks = new Map(Object.entries(next.marks ?? {}));
   for (const [key, mark] of nextMarks) {
     const old = previousMarks.get(key);
     if (!old) changes.push({ entityType: 'mark', entityId: key, action: 'create' });
@@ -52,8 +55,8 @@ export function diffWorkspace(previous: Workspace, next: Workspace): SyncChange[
     if (!nextMarks.has(key)) changes.push({ entityType: 'mark', entityId: key, action: 'delete' });
   }
 
-  const previousFinalizations = new Map(Object.entries(previous.finalizations));
-  const nextFinalizations = new Map(Object.entries(next.finalizations));
+  const previousFinalizations = new Map(Object.entries(previous.finalizations ?? {}));
+  const nextFinalizations = new Map(Object.entries(next.finalizations ?? {}));
   for (const [key, value] of nextFinalizations) {
     const old = previousFinalizations.get(key);
     if (!old) changes.push({ entityType: 'finalization', entityId: key, action: 'create' });

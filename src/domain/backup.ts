@@ -1,6 +1,7 @@
 import type { Workspace } from './types';
 import { SCHEMA_VERSION } from './types';
 import { validateWorkspace } from './validation';
+import { normalizeWorkspace } from '../data/seed';
 
 export interface BackupManifest {
   application: 'MaSBA';
@@ -85,10 +86,17 @@ export async function inspectBackup(raw: unknown): Promise<RestorePreview> {
       errors.push('The backup checksum does not match its contents. The file may be damaged.');
     }
   }
+  let restored = workspace;
   if (workspace) {
-    const issues = validateWorkspace(workspace);
+    // Backups from older builds may omit settings that are now required.
+    // The checksum above is verified against the stored bytes first.
+    restored = normalizeWorkspace(workspace);
+    const issues = validateWorkspace(restored);
     errors.push(...issues.filter((i) => i.code !== 'empty-class').map((i) => i.message));
     warnings.push(...issues.filter((i) => i.code === 'empty-class').map((i) => i.message));
+    if (restored.settings !== workspace.settings) {
+      warnings.push('Missing settings were filled with MaSBA defaults.');
+    }
   }
-  return { ok: errors.length === 0, errors, warnings, manifest, workspace };
+  return { ok: errors.length === 0, errors, warnings, manifest, workspace: restored };
 }

@@ -196,3 +196,9 @@ Automated results for this session are recorded in `docs/RELEASE_READINESS.md`. 
 | Browser print                   | Large-class print journey for all four Results views | PDF generation and page inspection.                                                                                                                        |
 
 No test claims a live multi-account session. That remains owner-action-required.
+
+## Phase 4 live verification
+
+- Google Drive round trip performed with the owner's real consent: upload, list, download and restore.
+- Defects found live and fixed with regression tests: IndexedDB schema repair, workspace-diff tolerance, legacy-settings restore.
+- Live tests are not reproducible in CI because they need the owner's Google account. CI keeps the synthetic coverage.

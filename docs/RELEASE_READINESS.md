@@ -144,3 +144,9 @@ Statuses used: VERIFIED, IMPLEMENTED BUT NOT VERIFIED, BLOCKED, OWNER ACTION REQ
 ### Skipped browser tests
 
 Six skips are environment-dependent, not hidden failures: mobile project skips of desktop-only journeys (history, tablet-width check) and Chromium-only PDF generation, plus the mobile print journey. No failing assertion is suppressed.
+
+### Phase 4 live Google Drive verification
+
+The owner completed real Google consent. Verified live: connection, backup creation, upload, listing, download and restore of the downloaded backup into the workspace (a changed mark returned to its backed-up value). Three runtime defects were found and fixed: F-032 (IndexedDB schema), F-033 (diff crash on imported workspace), F-034 (own backup rejected on restore).
+
+Still OWNER ACTION REQUIRED: Drive restore after token loss, token expiry and revoked-consent behaviour. Production deployment, billing and frontend publishing remain unapproved.

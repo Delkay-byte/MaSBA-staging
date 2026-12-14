@@ -83,3 +83,9 @@ Backups are confidential. Do not email them, commit them to GitHub, or leave the
 ## Encrypted local migration and recovery
 
 Existing plaintext records are re-encrypted lazily when a recovery vault is unlocked; a pending snapshot is never silently cleared. If encryption migration is interrupted, the next unlock re-encrypts the remaining records. Keep a recovery copy before replacing or restoring a workspace. Losing the recovery passphrase makes local records unreadable and requires restore from an authorised cloud or Drive backup.
+
+## Verified live round trip (14 December 2026)
+
+Real owner consent was used. Backup creation, upload, listing, download and restore of the downloaded JSON were verified against the owner's Drive. Restore was confirmed by reverting a modified mark to its backed-up value.
+
+A backup from an older workspace was initially rejected because newer settings were missing. `normalizeWorkspace` now fills missing settings on load and during inspection, after the checksum is verified. A warning reports that defaults were applied. Do not treat that warning as a checksum failure.

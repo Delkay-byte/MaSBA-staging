@@ -1,4 +1,5 @@
 import type { Workspace } from '../domain/types';
+import { normalizeWorkspace } from './seed';
 import {
   decryptJson,
   encryptJson,
@@ -93,7 +94,8 @@ export class LocalRepository implements WorkspaceRepository {
   readonly kind = 'local' as const;
 
   async load(): Promise<Workspace | null> {
-    return (await get<Workspace>(WORKSPACE_KEY)) ?? null;
+    const stored = await get<Workspace>(WORKSPACE_KEY);
+    return stored ? normalizeWorkspace(stored) : null;
   }
 
   async save(workspace: Workspace, baseRevision: number): Promise<SaveResult> {

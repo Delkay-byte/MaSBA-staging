@@ -21,15 +21,15 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
   const operations: CollabOperation[] = [];
   let structuralChange = false;
 
-  const classesAdded = next.classes.some(
-    (cls) => !previous.classes.some((old) => old.id === cls.id),
+  const classesAdded = (next.classes ?? []).some(
+    (cls) => !(previous.classes ?? []).some((old) => old.id === cls.id),
   );
-  const subjectsAdded = next.subjects.some(
-    (subject) => !previous.subjects.some((old) => old.id === subject.id),
+  const subjectsAdded = (next.subjects ?? []).some(
+    (subject) => !(previous.subjects ?? []).some((old) => old.id === subject.id),
   );
   const schemesChanged = JSON.stringify(previous.schemes) !== JSON.stringify(next.schemes);
-  const learnersAdded = next.learners.some(
-    (learner) => !previous.learners.some((old) => old.id === learner.id),
+  const learnersAdded = (next.learners ?? []).some(
+    (learner) => !(previous.learners ?? []).some((old) => old.id === learner.id),
   );
   const finalsChanged =
     JSON.stringify(previous.finalizations) !== JSON.stringify(next.finalizations);
@@ -37,8 +37,8 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
     structuralChange = true;
   }
 
-  for (const [key, mark] of Object.entries(next.marks)) {
-    const old = previous.marks[key];
+  for (const [key, mark] of Object.entries(next.marks ?? {})) {
+    const old = (previous.marks ?? {})[key];
     if (old && old.value === mark.value) continue;
     const classId = findClassId(next, mark.subjectId);
     if (!classId) {
@@ -58,8 +58,8 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
       baseValue: old ? old.value : null,
     });
   }
-  for (const [key, mark] of Object.entries(previous.marks)) {
-    if (next.marks[key]) continue;
+  for (const [key, mark] of Object.entries(previous.marks ?? {})) {
+    if ((next.marks ?? {})[key]) continue;
     const classId = findClassId(previous, mark.subjectId);
     if (!classId) continue;
     operations.push({
@@ -76,8 +76,8 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
     });
   }
 
-  for (const learner of next.learners) {
-    const old = previous.learners.find((row) => row.id === learner.id);
+  for (const learner of next.learners ?? []) {
+    const old = (previous.learners ?? []).find((row) => row.id === learner.id);
     if (!old) continue;
     const statusChanged = old.status !== learner.status;
     const fieldsChanged = old.fullName !== learner.fullName || old.gender !== learner.gender;

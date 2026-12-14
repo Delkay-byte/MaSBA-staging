@@ -57,3 +57,38 @@ export function createEmptyWorkspace(): Workspace {
     updatedAt: timestamp,
   };
 }
+
+/**
+ * Repairs workspaces written by older versions.
+ *
+ * Missing settings fall back to defaults, and omitted optional collections
+ * become empty arrays or objects. Nothing that exists is changed.
+ */
+export function normalizeWorkspace(workspace: Workspace): Workspace {
+  const defaults = createEmptyWorkspace().settings;
+  return {
+    ...workspace,
+    academicYears: workspace.academicYears ?? [],
+    terms: workspace.terms ?? [],
+    classes: workspace.classes ?? [],
+    learners: workspace.learners ?? [],
+    subjects: workspace.subjects ?? [],
+    schemes: workspace.schemes ?? [],
+    marks: workspace.marks ?? {},
+    finalizations: workspace.finalizations ?? {},
+    audits: workspace.audits ?? [],
+    interventions: workspace.interventions ?? [],
+    observations: workspace.observations ?? [],
+    riskAcknowledgements: workspace.riskAcknowledgements ?? [],
+    settings: {
+      ...defaults,
+      ...workspace.settings,
+      strengthThreshold: workspace.settings?.strengthThreshold ?? defaults.strengthThreshold,
+      supportThreshold: workspace.settings?.supportThreshold ?? defaults.supportThreshold,
+      targetThreshold: workspace.settings?.targetThreshold ?? defaults.targetThreshold,
+      declineThreshold: workspace.settings?.declineThreshold ?? defaults.declineThreshold,
+      lockTimeoutMinutes: workspace.settings?.lockTimeoutMinutes ?? defaults.lockTimeoutMinutes,
+      subjectWeights: workspace.settings?.subjectWeights ?? {},
+    },
+  };
+}

@@ -36,7 +36,8 @@ interface CollabOutboxRow extends Omit<CollabOutboxRecord, 'payload'> {
 }
 
 const DB_NAME = 'masba-offline';
-const DB_VERSION = 2;
+// v3 repairs installs that reached v2 before the collaboration store existed.
+const DB_VERSION = 3;
 
 function db() {
   return openDB<MasbaOfflineDB>(DB_NAME, DB_VERSION, {

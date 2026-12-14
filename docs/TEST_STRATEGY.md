@@ -26,16 +26,16 @@
 
 Run on 14 December 2026 on Windows, Node 22.23.2.
 
-| Command                         | Result                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                      | **49 tests passed**, 7 files                                                                                                           |
-| `npm run typecheck`             | **Passed**, no errors                                                                                                                  |
-| `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                        |
-| `npm run format:check`          | **Passed**                                                                                                                             |
-| `npm run build`                 | **Passed**; static bundle with code-split import                                                                                       |
-| `npm run e2e`                   | **11 passed, 1 skipped** (mobile repeats the accessibility scan test, skipped because it seeds the workspace from the desktop journey) |
-| `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                |
-| Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                         |
+| Command                         | Result                                                                                                                                                         |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                      | **49 tests passed**, 7 files                                                                                                                                   |
+| `npm run typecheck`             | **Passed**, no errors                                                                                                                                          |
+| `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                                                |
+| `npm run format:check`          | **Passed**                                                                                                                                                     |
+| `npm run build`                 | **Passed**; static bundle with code-split import                                                                                                               |
+| `npm run e2e`                   | **15 passed, 3 skipped** (mobile repeats the accessibility scan, tablet overflow and roster-history checks, skipped because they run from the desktop project) |
+| `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                                        |
+| Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                                                 |
 
 ## 4. Calculation coverage
 
@@ -88,7 +88,10 @@ Each journey runs on desktop Chromium and Pixel 5 emulation:
 3. Paste a 2×2 block of marks.
 4. Download the full backup and restore it through the review dialog.
 5. Automated accessibility scan of welcome, overview, marks, results, analytics and settings (desktop only).
-6. Check that no primary route causes horizontal page overflow.
+6. CSV export download.
+7. Tablet-width overflow check (820×1180, desktop project).
+8. Roster reuse in a new term: learners and subjects copied, marks absent; the old term is reopened from Archives and its marks return.
+9. Check that no primary route causes horizontal page overflow on desktop and mobile.
 
 ## 8. Accessibility
 

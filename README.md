@@ -90,7 +90,7 @@ Current verified results are recorded in [docs/TEST_STRATEGY.md](docs/TEST_STRAT
 
 ## Release readiness
 
-**VERIFIED:** calculation parity against the supplied workbook (294 learner-subject comparisons, 0 mismatches), 49 unit tests, 11 browser journeys across desktop and mobile, accessibility scan on primary pages, production build, dependency audit.
+**VERIFIED:** calculation parity against the supplied workbook (294 learner-subject comparisons, 0 mismatches), 49 unit tests, 15 browser checks across desktop, tablet and mobile, accessibility scan on primary pages, production build, dependency audit.
 
 **OWNER ACTION REQUIRED:**
 

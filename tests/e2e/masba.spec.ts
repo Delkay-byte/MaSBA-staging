@@ -115,6 +115,61 @@ test('primary pages pass an automated accessibility scan', async ({ page }, test
   }
 });
 
+test('reusing a roster in a new term keeps learners and clears marks', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop-only history journey.');
+  await enterApp(page);
+  await importWorkbook(page);
+
+  await page.goto('/#/classes');
+  await page.getByTitle('Reuse roster in a new term').first().click();
+  await page.locator('.modal input').fill('Second Term');
+  await page.locator('.modal').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Saved' }).first()).toBeVisible();
+
+  await page.goto('/#/marks');
+  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+  const newTermValues = await page
+    .locator('.marks-grid tbody input')
+    .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value));
+  expect(newTermValues.every((value) => value === '')).toBe(true);
+
+  await page.goto('/#/archives');
+  await expect(page.getByRole('button', { name: /Open/ })).toHaveCount(2);
+  await page.getByRole('button', { name: /Open/ }).first().click();
+  await page.goto('/#/marks');
+  const oldTermValues = await page
+    .locator('.marks-grid tbody input')
+    .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value));
+  expect(oldTermValues.some((value) => value !== '')).toBe(true);
+});
+
+test('CSV export downloads an Excel-friendly file', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/archives');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Export class results/i }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename().toLowerCase()).toMatch(/\.csv$/);
+});
+
+test('tablet layout has no horizontal overflow', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Runs once from the desktop project.');
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await enterApp(page);
+  await importWorkbook(page);
+  for (const route of ['/#/', '/#/marks', '/#/results', '/#/analytics', '/#/settings']) {
+    await page.goto(route);
+    await page.waitForTimeout(250);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1);
+  }
+});
+
 test('no page overflows horizontally on this viewport', async ({ page }) => {
   await enterApp(page);
   await importWorkbook(page);

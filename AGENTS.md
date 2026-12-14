@@ -68,3 +68,7 @@ Use synthetic learner data in tests. Never commit the real workbook, real learne
 ## Phase 3 status note
 
 Development Convex is deployed with live server-side authorisation. Shared editing uses `convex/collab.ts` incremental operations; frontend wiring for those operations is still outstanding. Local sensitive records use AES-GCM encryption with a passphrase-derived wrapping key. Sentry browser code is present but disabled without a DSN. No push, merge, billing activation or frontend deployment.
+
+## Phase 5 owner decisions
+
+Observability uses Convex built-in logs plus durable application audit records. Sentry and external Prometheus/Grafana are owner-accepted exceptions (`docs/security/OBSERVABILITY.md`), so never make core behaviour depend on a Sentry DSN. Keep Convex as the backend; do not migrate to Neon, and never expose `NEON_API_KEY` or `CONVEX_DEPLOY_KEY` to the frontend. Independent penetration testing is deferred to 12 June 2027 and remains unverified. Staging publication and production deployment each need separate explicit owner approval.

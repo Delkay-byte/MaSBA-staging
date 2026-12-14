@@ -150,3 +150,53 @@ Six skips are environment-dependent, not hidden failures: mobile project skips o
 The owner completed real Google consent. Verified live: connection, backup creation, upload, listing, download and restore of the downloaded backup into the workspace (a changed mark returned to its backed-up value). Three runtime defects were found and fixed: F-032 (IndexedDB schema), F-033 (diff crash on imported workspace), F-034 (own backup rejected on restore).
 
 Still OWNER ACTION REQUIRED: Drive restore after token loss, token expiry and revoked-consent behaviour. Production deployment, billing and frontend publishing remain unapproved.
+
+## 11. Phase 5 status - 14 December 2026
+
+**Decision: NOT PRODUCTION-READY. Staging build is ready for a specific owner approval.**
+
+| #   | Question                                                            | Status                                                                                                                                                                                                                                   |
+| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Has browser collaboration replaced snapshot synchronisation?        | **PARTIAL.** Marks and learner edits use incremental operations. Structural changes still use the owner snapshot, now hardened so it cannot delete another teacher's subject, scheme, components or marks (F-035, with regression test). |
+| 2   | Can two real authenticated teacher accounts work in the same class? | **OWNER ACTION REQUIRED.** Backend multi-account tests pass. A second Google account must sign in for the live UI test.                                                                                                                  |
+| 3   | Do Drive upload/download/restore work with the owner account?       | **VERIFIED** for upload, list, download and restore of the downloaded backup. Restore after reload, expiry and revocation: **OWNER ACTION REQUIRED**; reconnect UX and token clearing are implemented and unit-tested (F-036).           |
+| 4   | Do all offline autosave and recovery scenarios pass?                | **VERIFIED for the exercised set.** 132 unit/backend tests and 36 browser checks.                                                                                                                                                        |
+| 5   | Are security warnings triaged?                                      | **VERIFIED.** Production-build ZAP: 0 FAIL, 1 WARN (Non-Storable Content), 67 PASS. The warning is accepted because offline caching belongs to the service worker.                                                                       |
+| 6   | Was Gitleaks actually run?                                          | **VERIFIED.** Pinned 8.30.1 binary, checksum checked, history and tracked files clean.                                                                                                                                                   |
+| 7   | Was authenticated DAST completed?                                   | **BLOCKED.** No published staging target and no test accounts with a live session.                                                                                                                                                       |
+| 8   | Is Sentry operational?                                              | **OWNER-ACCEPTED EXCEPTION.** Not required for this release. Browser SDK stays optional and off without a DSN.                                                                                                                           |
+| 9   | Is the Convex observability exception approved?                     | **APPROVED BY OWNER** on 14 December 2026 (`docs/security/OBSERVABILITY.md`).                                                                                                                                                            |
+| 10  | Was PDF print output visually inspected?                            | **VERIFIED for browser PDF** across all four Results views. Physical printer: **BLOCKED**.                                                                                                                                               |
+| 11  | Which physical device tests remain?                                 | Phone acceptance is **OWNER ACTION REQUIRED** (`docs/DEVICE_QA.md`). Windows Firefox, Android Chrome, iPhone and iPad Safari remain **BLOCKED**.                                                                                         |
+| 12  | Does independent penetration testing remain outstanding?            | **DEFERRED BY OWNER to 12 June 2027.** Not verified.                                                                                                                                                                                     |
+| 13  | Remaining risks and owner actions                                   | Approve staging publication; second Google account; phone acceptance; production deployment approval; optional Sentry DSN.                                                                                                               |
+
+### Phase 5 automated results
+
+| Command                                  | Result                                                    |
+| ---------------------------------------- | --------------------------------------------------------- |
+| `npm test`                               | **132 passed**, 22 files                                  |
+| `npx playwright test`                    | **36 passed, 6 skipped**                                  |
+| `npm run typecheck` / `typecheck:convex` | Passed                                                    |
+| `npm run build`                          | Passed, PWA precache 19 entries                           |
+| `npm run format:check` / `lint`          | Passed / 0 problems                                       |
+| `npm audit --audit-level=high`           | exit 0; 3 moderate build-tool advisories accepted (F-029) |
+| Semgrep (BloomCore rules)                | 4 rules, 119 files, 0 findings                            |
+| Gitleaks 8.30.1                          | 0 leaks                                                   |
+| ZAP baseline (production build)          | 0 FAIL, 1 WARN, 67 PASS                                   |
+| Development Convex redeploy              | Functions ready with the Phase 5 backend changes          |
+
+### Staging build verification
+
+A staging build with `VITE_BASE_PATH=/MaSBA-staging/`, the development Convex URL and the public Google client ID was produced locally. Asset paths, relative manifest scope, service-worker precache and absence of `CONVEX_DEPLOY_KEY` and `NEON_API_KEY` in the bundle were verified. **Publication requires explicit owner approval** (`docs/deployment/STAGING_DEPLOYMENT.md`).
+
+### Deferred and accepted items
+
+- Independent penetration test: **DEFERRED BY OWNER**, review 12 June 2027 (formal risk acceptance in `SECURITY_FINDINGS.md`).
+- Observability exception: **APPROVED BY OWNER**, 14 December 2026.
+- Physical phone acceptance: **OWNER ACTION REQUIRED**.
+- Production Convex deployment and frontend publication: **BLOCKED** pending separate approvals.
+
+### ZAP correction (Phase 5)
+
+The authoritative latest passive baseline on the production build is **0 FAIL, 7 WARN, 61 PASS**, not the earlier 1 WARN result. All seven warnings are triaged in `docs/security/DAST_SCOPE.md`: header-only checks that GitHub Pages cannot satisfy, informational caching/SPA notices, and COEP deliberately omitted for Google Identity. No warning was suppressed.

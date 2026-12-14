@@ -769,6 +769,19 @@ export async function applyWorkspace(
     const schemes = payload.schemes.filter((scheme) =>
       subjects.some((subject) => subject.schemeId === scheme.id),
     );
+    // Subjects taught by someone else are shared records. An owner's snapshot
+    // must never delete them or their marks just because they are absent from
+    // that owner's local copy.
+    const sharedSubjectIds = new Set<Id<'subjects'>>(
+      (
+        await ctx.db
+          .query('teachingAssignments')
+          .withIndex('by_classId', (q) => q.eq('classId', classId))
+          .collect()
+      )
+        .filter((assignment) => assignment.userId !== userId)
+        .map((assignment) => assignment.subjectId),
+    );
     const learnerIdByClient = new Map<string, Id<'learners'>>();
     const subjectIdByClient = new Map<string, Id<'subjects'>>();
     const schemeIdByClient = new Map<string, Id<'assessmentSchemes'>>();
@@ -968,6 +981,7 @@ export async function applyWorkspace(
       .withIndex('by_classId', (q) => q.eq('classId', classId))
       .collect()) {
       if (keptSubjectIds.has(subject._id)) continue;
+      if (sharedSubjectIds.has(subject._id)) continue;
       for (const mark of await ctx.db
         .query('marks')
         .withIndex('by_subjectId', (q) => q.eq('subjectId', subject._id))
@@ -982,11 +996,21 @@ export async function applyWorkspace(
       }
       await ctx.db.delete(subject._id);
     }
+    // Keep the schemes of shared subjects: deleting a scheme cascades to its
+    // components and silently orphans another teacher's marks.
+    const sharedSchemeIds = new Set<Id<'assessmentSchemes'>>();
+    for (const subject of await ctx.db
+      .query('subjects')
+      .withIndex('by_classId', (q) => q.eq('classId', classId))
+      .collect()) {
+      if (sharedSubjectIds.has(subject._id)) sharedSchemeIds.add(subject.schemeId);
+    }
     for (const scheme of await ctx.db
       .query('assessmentSchemes')
       .withIndex('by_classId', (q) => q.eq('classId', classId))
       .collect()) {
       if (new Set(schemeIdByClient.values()).has(scheme._id)) continue;
+      if (sharedSchemeIds.has(scheme._id)) continue;
       for (const component of await ctx.db
         .query('assessmentComponents')
         .withIndex('by_schemeId', (q) => q.eq('schemeId', scheme._id))
@@ -1029,6 +1053,7 @@ export async function applyWorkspace(
       markCount += 1;
     }
     for (const subjectId of subjectIdByClient.values()) {
+      if (sharedSubjectIds.has(subjectId)) continue;
       for (const mark of await ctx.db
         .query('marks')
         .withIndex('by_subjectId', (q) => q.eq('subjectId', subjectId))

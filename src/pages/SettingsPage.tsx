@@ -26,6 +26,8 @@ import { clearOfflineData, listConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { getGoogleIdToken, promptGoogleIdentity } from '../cloud/googleIdentity';
 import { SharedClassesCard } from '../components/SharedClassesCard';
+import { downloadTextFile } from '../domain/csv';
+import { buildDiagnostics } from '../lib/diagnostics';
 import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useAppLock } from '../app/hooks';
@@ -785,7 +787,39 @@ export function SettingsPage() {
           <span>·</span>
           <span>Standard BC-SEC-STD-001 v1.0</span>
           <span>·</span>
-          <span>Runtime tier 1 (static hosting), elevated data-protection profile</span>
+          <span>Runtime tier 2 (Convex backend), confidential learner data</span>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button
+            className="btn btn-sm"
+            type="button"
+            onClick={() =>
+              downloadTextFile(
+                'masba-diagnostics.json',
+                JSON.stringify(
+                  buildDiagnostics({
+                    release: import.meta.env.VITE_APP_RELEASE ?? 'masba@local',
+                    status: state.status,
+                    mode: state.mode,
+                    online: sync.state.online,
+                    pendingCount: sync.state.pendingCount + sync.collabState.pendingCount,
+                    conflictCount: sync.state.conflictCount + sync.collabState.conflictCount,
+                    rejectedCount: sync.collabState.rejectedCount,
+                    error: sync.state.error ?? sync.collabState.error,
+                    message: state.message,
+                  }),
+                  null,
+                  2,
+                ),
+                'application/json',
+              )
+            }
+          >
+            Download support diagnostics
+          </button>
+          <span className="hint">
+            Contains counts and error codes only. No learner names, marks or tokens.
+          </span>
         </div>
       </Card>
       <Modal

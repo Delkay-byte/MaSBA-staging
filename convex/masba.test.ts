@@ -40,6 +40,7 @@ const refs = {
   updateIntervention: makeFunctionReference<'mutation'>('interventions:update'),
   pushWorkspace: makeFunctionReference<'mutation'>('sync:pushWorkspace'),
   pullWorkspace: makeFunctionReference<'query'>('sync:pullWorkspace'),
+  classProgress: makeFunctionReference<'query'>('collab:classProgress'),
 };
 
 function identity(subject: string, email: string) {
@@ -96,7 +97,9 @@ async function fillSubject(
 
 const now = '2026-12-14T12:00:00.000Z';
 
-function workspaceJson(options: { markValue?: number; learnerName?: string } = {}) {
+function workspaceJson(
+  options: { markValue?: number; learnerName?: string; includeSubject?: boolean } = {},
+) {
   const components = [
     { id: 'c1', name: 'Test 1', kind: 'ca', max: 20, order: 1 },
     { id: 'c2', name: 'Group Work', kind: 'ca', max: 10, order: 2 },
@@ -104,18 +107,21 @@ function workspaceJson(options: { markValue?: number; learnerName?: string } = {
     { id: 'c4', name: 'Project Work', kind: 'ca', max: 10, order: 4 },
     { id: 'c5', name: 'Terminal Exam', kind: 'exam', max: 100, order: 5 },
   ];
-  const marks = Object.fromEntries(
-    components.map((component) => [
-      `subject_1::learner_1::${component.id}`,
-      {
-        learnerId: 'learner_1',
-        subjectId: 'subject_1',
-        componentId: component.id,
-        value: options.markValue ?? Math.min(component.max, 10),
-        updatedAt: now,
-      },
-    ]),
-  );
+  const marks =
+    options.includeSubject === false
+      ? {}
+      : Object.fromEntries(
+          components.map((component) => [
+            `subject_1::learner_1::${component.id}`,
+            {
+              learnerId: 'learner_1',
+              subjectId: 'subject_1',
+              componentId: component.id,
+              value: options.markValue ?? Math.min(component.max, 10),
+              updatedAt: now,
+            },
+          ]),
+        );
   return JSON.stringify({
     schemaVersion: 1,
     revision: 0,
@@ -163,20 +169,23 @@ function workspaceJson(options: { markValue?: number; learnerName?: string } = {
         updatedAt: now,
       },
     ],
-    subjects: [
-      {
-        id: 'subject_1',
-        classId: 'class_1',
-        name: 'English Language',
-        code: 'ENG',
-        schemeId: 'scheme_1',
-        includeInOverall: true,
-        assignedToMe: true,
-        teacherLabel: '',
-        createdAt: now,
-        updatedAt: now,
-      },
-    ],
+    subjects:
+      options.includeSubject === false
+        ? []
+        : [
+            {
+              id: 'subject_1',
+              classId: 'class_1',
+              name: 'English Language',
+              code: 'ENG',
+              schemeId: 'scheme_1',
+              includeInOverall: true,
+              assignedToMe: true,
+              teacherLabel: '',
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
     marks,
     finalizations: {},
     audits: [],
@@ -470,6 +479,49 @@ describe('offline sync contract', () => {
     expect(pulled.revision).toBe(2);
     expect(pulled.classes[0].id).toBe('class_1');
     expect(pulled.learners[0].fullName).toBe('Renamed Learner');
+    expect(Object.keys(pulled.marks)).toHaveLength(5);
+  });
+
+  it('does not let an owner snapshot erase another teacher’s subject or marks', async () => {
+    const t = convexTest(schema, modules);
+    const owner = await newTeacher(t, 'owner');
+    await owner.mutation(refs.pushWorkspace, {
+      clientId: 'device-owner',
+      operationId: 'op-owner-1',
+      baseRevision: 0,
+      workspaceJson: workspaceJson(),
+      changes: change,
+    });
+    const other = await newTeacher(t, 'english-teacher');
+    const classId = (await owner.query(refs.listClasses, {}))[0]!.classId as string;
+    const invitationId = await owner.mutation(refs.invite, {
+      classId,
+      email: 'english-teacher@example.com',
+      role: 'teacher',
+      permissions: { view: true, enterMarks: true, edit: false, finalize: false },
+    });
+    await other.mutation(refs.accept, { invitationId });
+    const progress = await owner.query(refs.classProgress, { classId });
+    const subjectId = progress.subjects[0]!.subjectId as string;
+    const otherUserId = (await other.query(refs.me, {}))!.userId as string;
+    await owner.mutation(refs.assignTeacher, {
+      subjectId,
+      teacherUserId: otherUserId,
+      canEnterMarks: true,
+      canFinalize: false,
+    });
+
+    await owner.mutation(refs.pushWorkspace, {
+      clientId: 'device-owner',
+      operationId: 'op-owner-2',
+      baseRevision: 1,
+      workspaceJson: workspaceJson({ includeSubject: false }),
+      changes: change,
+    });
+
+    const pulled = await owner.query(refs.pullWorkspace, { clientId: 'device-owner' });
+    expect(pulled.subjects).toHaveLength(1);
+    expect(pulled.subjects[0]!.id).toBe('subject_1');
     expect(Object.keys(pulled.marks)).toHaveLength(5);
   });
 

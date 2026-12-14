@@ -27,3 +27,46 @@ Provide access to real Windows Chrome, Windows Firefox, Android Chrome, iPhone S
 - PDF print output of all four Results views was generated from a 40-learner synthetic class and inspected page by page. Defects found and fixed: a sticky table header printed at the wrong page boundary, a missing repeated header on continuation pages, and an empty trailing page. After the fix, no view has an empty page and continuation pages repeat their headings.
 - Physical printer output: **BLOCKED**.
 - Physical devices: **BLOCKED** (unchanged).
+
+## Phone acceptance session (Phase 5)
+
+The owner performs this on a physical phone. Staging must be published over HTTPS first. Record each result; do not mark a step passed until it is observed.
+
+1. Open the staging URL in the phone browser.
+2. Install MaSBA to the Home Screen or app launcher.
+3. Launch the installed app.
+4. Sign in with the designated synthetic teacher account.
+5. Open an assigned class.
+6. Enter several synthetic marks.
+7. Confirm the app shows **Saved on device**.
+8. Enable airplane mode.
+9. Navigate away from Marks Entry.
+10. Close MaSBA.
+11. Reopen it while still offline.
+12. Verify the exact marks are still present.
+13. Disable airplane mode.
+14. Use **Sync Now**.
+15. Verify the backend holds the exact marks.
+16. Verify no duplicate records were created.
+17. Make a controlled conflicting update from a second session.
+18. Export CSV.
+19. Sign out and test the device lock.
+
+| Field                    | Owner result |
+| ------------------------ | ------------ |
+| Device model             |              |
+| OS version               |              |
+| Browser                  |              |
+| Date                     |              |
+| PWA installation result  |              |
+| Offline entry            |              |
+| Offline restart          |              |
+| Local draft restoration  |              |
+| Synchronisation          |              |
+| Conflict handling        |              |
+| Touch interaction        |              |
+| CSV export               |              |
+| Sign-out and device lock |              |
+| Defects                  |              |
+
+Status until the owner returns results: **OWNER ACTION REQUIRED**. No physical-device result is claimed.

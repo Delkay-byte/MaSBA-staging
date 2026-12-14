@@ -131,3 +131,9 @@ See `docs/operations/OFFLINE_AND_SYNC.md` for the full contract.
 - Workbook parsing runs on the main thread, bounded by file and row limits.
 - No DAST, independent penetration test or physical-device matrix has been completed.
 - Sentry browser SDK is implemented but disabled until a DSN is supplied. Prometheus/Grafana are not applicable to a managed backend we do not operate; Convex logs and dashboard are the substitute.
+
+## Shared-record protection (Phase 5)
+
+The owner snapshot path remains for structural changes only. During apply, subjects taught by another teacher are preserved together with their assessment schemes, components and marks. A snapshot can no longer delete a shared subject's scheme indirectly. Ordinary marks and learner edits use `convex/collab.ts` single-record operations.
+
+Neon is not part of the architecture. The existing `NEON_API_KEY` in the local environment file is unused, Git-ignored and never sent to the browser or Convex.

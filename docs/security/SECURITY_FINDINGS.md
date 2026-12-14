@@ -114,3 +114,41 @@ A real Google consent and Drive round trip was performed by the owner in the loc
 - **Download:** the file downloaded through the browser (36,316 bytes, valid JSON with manifest and workspace).
 - **Restore:** the downloaded backup restored after the F-034 fix. The modified mark returned from `1` to its backed-up value `14`.
 - **Not verified live:** Drive Restore button after the page reload (the in-memory Drive token was cleared by the reload), token expiry, and revoked consent. These remain OWNER ACTION REQUIRED.
+
+## Formal risk acceptance - independent security assessment deferred
+
+| Field                                   | Value                                                                                                                                                                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requirement deferred                    | Independent penetration test (F-020)                                                                                                                                                                                                   |
+| Reason                                  | Owner-approved schedule; no independent tester engaged for this release                                                                                                                                                                |
+| Decision date                           | 14 December 2026                                                                                                                                                                                                                       |
+| Responsible owner                       | BloomCore product owner                                                                                                                                                                                                                |
+| Review deadline                         | **12 June 2027** (180 days)                                                                                                                                                                                                            |
+| Status                                  | **DEFERRED BY OWNER** - not verified, not passed                                                                                                                                                                                       |
+| Compensating controls                   | Internal `convex-test` authorisation and abuse tests, ZAP passive baseline on the production build, Semgrep, Gitleaks, dependency audit, server-side authorisation and audit records, encrypted local storage, verified backup/restore |
+| Outstanding independent validation risk | Unknown attack paths may remain that automated scans cannot find                                                                                                                                                                       |
+| Reassessment triggers                   | Material feature change, multi-tenant sharing change, security incident, production deployment, or owner request                                                                                                                       |
+
+The external assessment package remains at `docs/security/PENETRATION_TEST_PACKAGE.md` for the later independent tester. Automated scans are not presented as independent testing.
+
+## Observability exception acceptance
+
+The owner approved on 14 December 2026 the use of Convex built-in logs plus durable application audit records instead of Sentry and external Prometheus/Grafana. See `docs/security/OBSERVABILITY.md`. This is an accepted exception, not a completed control.
+
+## Phase 5 addendum - 14 December 2026
+
+| ID    | Severity | Status             | Finding                                                                                                                                                                          | Evidence                                                                       | Fix and regression                                                                                                                                                                                                                                                                                 |
+| ----- | -------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-035 | High     | **Verified fixed** | An owner's whole-workspace snapshot deleted a subject taught by another teacher, and deleted that subject's scheme and components, silently orphaning the other teacher's marks. | `applyWorkspace` deletion loops; reproduced in `convex-test` before the guard. | Shared subjects and their schemes are preserved during snapshot apply. Marks of shared subjects are never deleted by another teacher's snapshot. Regression: `convex/masba.test.ts` "does not let an owner snapshot erase another teacher's subject or marks".                                     |
+| F-036 | Medium   | **Verified fixed** | A 401 from Google Drive was retried with the same invalid in-memory token, and the UI kept saying "Not connected" with no reconnect guidance.                                    | `src/data/google/api.ts`, Archives Drive card.                                 | `DriveAuthError` clears the token, stops retries, keeps all records, and the card shows "Reconnect needed" and "Reconnect Google Drive" with an explanation. Regression: `src/cloud/driveBackup.test.ts` (5 cases). Token expiry and revocation still need an owner gesture for live verification. |
+| F-037 | Medium   | **Implemented**    | A render crash had no boundary, and there was no support bundle without Sentry.                                                                                                  | No boundary in `App.tsx`.                                                      | `src/app/ErrorBoundary.tsx` keeps the workspace and offers reload or a redacted diagnostics download. `src/lib/diagnostics.ts` includes counts and status only. Tests: `diagnostics.test.ts`.                                                                                                      |
+
+### Phase 5 owner decisions recorded
+
+- Convex remains the backend. Neon is **not used** by MaSBA. `NEON_API_KEY` exists only in the local `.env`, is Git-ignored, and is never exposed to the frontend or transferred to Convex.
+- Observability exception approved 14 December 2026 (`docs/security/OBSERVABILITY.md`).
+- Independent penetration testing deferred to **12 June 2027** (formal risk acceptance above).
+
+### ZAP retest correction (Phase 5)
+
+F-031 is updated: the latest production-build baseline reports 7 WARN and 61 PASS (0 FAIL), not 1 WARN. The warnings are header-only limitations of GitHub Pages, informational caching/SPA notices, and COEP deliberately omitted for Google Identity. Full triage is in `docs/security/DAST_SCOPE.md`. No finding was suppressed.

@@ -1,43 +1,59 @@
-# Observability and the managed-Convex exception
+# Observability and the approved managed-Convex exception
 
 **Date:** 14 December 2026
-**Status:** Exception prepared for owner review. Not self-approved.
+**Owner approval:** 14 December 2026
+**Status:** **ACCEPTED OBSERVABILITY EXCEPTION** (owner-approved). Not a claim of Sentry or Prometheus/Grafana integration.
 
-## 1. Tier 2 requirement
+## 1. Standard requirement
 
-`BC-SEC-STD-OBS-001` Tier 2 requires Sentry on frontend and backend, and Prometheus/Grafana reading an authenticated or private `/metrics` endpoint.
+`BC-SEC-STD-OBS-001` Tier 2 requires Sentry on the frontend and backend, and Prometheus/Grafana reading a private or authenticated `/metrics` endpoint.
 
-## 2. What actually exists
+## 2. Owner-approved alternative
 
-| Control                          | Status                           | Evidence                                                                                                                                                                                                               |
-| -------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend Sentry SDK              | **IMPLEMENTED BUT NOT VERIFIED** | `src/lib/sentry.ts`: `sendDefaultPii: false`, release tag from `VITE_APP_RELEASE`, environment from build mode, header and PII scrubbing, CSP `connect-src https://*.ingest.sentry.io`. Off without `VITE_SENTRY_DSN`. |
-| Sentry synthetic event received  | **OWNER ACTION REQUIRED**        | No DSN exists in `.env`. `captureSentrySmokeTest()` is ready.                                                                                                                                                          |
-| Backend exception reporting      | **OWNER ACTION REQUIRED**        | Convex provides a native Sentry integration in the deployment dashboard (Integrations tab). It is a **Convex Professional plan** feature. No backend SDK is installed into the managed query/mutation runtime.         |
-| Convex dashboard logs and health | VERIFIED as available            | `https://dashboard.convex.dev/t/saviour-amegayie/masba/fast-meerkat-264`. Function logs, errors and usage are provider-managed.                                                                                        |
-| Log streaming                    | OWNER ACTION REQUIRED            | Convex log streams (for example to a provider) are a Professional-plan feature.                                                                                                                                        |
-| Prometheus `/metrics`            | NOT AVAILABLE                    | Managed Convex exposes no endpoint the owner can secure or scrape.                                                                                                                                                     |
-| Grafana dashboards               | NOT IMPLEMENTED                  | Depends on Prometheus data.                                                                                                                                                                                            |
-| k6                               | PREPARED, NOT RUN                | No approved stable target.                                                                                                                                                                                             |
+The owner approved, for this release approach:
 
-## 3. Proposed exception
+- Built-in Convex dashboard and CLI logs.
+- Durable MaSBA application audit records.
+- No Sentry project or DSN.
+- No external Prometheus/Grafana.
+- No paid Convex plan or billing activation.
 
-For the managed Convex runtime only, replace Prometheus/Grafana scraping with:
+## 3. Reason
 
-1. Convex dashboard logs, function errors, usage and health.
-2. Frontend Sentry with redacted events once the owner supplies a DSN.
-3. Native Convex Sentry exception reporting if the owner activates a Professional plan and supplies a Node.js Sentry DSN.
-4. Application-level state: in-app save and sync badges, audit records, `syncOperations` and `subjectSubmissions`.
-5. k6 smoke results when a safe target and scope are approved.
+Convex is a managed runtime. It exposes no `/metrics` endpoint that MaSBA can secure or scrape, and its native Sentry exception reporting and log streaming are Professional-plan features. The owner chose not to activate paid billing for this release. MaSBA must keep working with no DSN, so Sentry is optional code, never a dependency of core behaviour.
 
-## 4. Residual limitation
+## 4. What exists
 
-There is no provider-independent metrics store, no Prometheus alerting and no Grafana dashboard. Historical log retention is controlled by Convex and is not owner-configurable in this setup. An incident can be detected late if Sentry is not configured.
+| Control                                      | Status                 | Evidence                                                                                                                                                                                                                                                         |
+| -------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Convex dashboard logs, errors, usage, health | Available (provider)   | `https://dashboard.convex.dev/t/saviour-amegayie/masba/fast-meerkat-264`                                                                                                                                                                                         |
+| `npx convex logs`                            | Available              | Run from the repository with the development deployment selected in `.env.local`/`.env`. Production access would use the owner's deployment selection after production approval.                                                                                 |
+| Durable audit records                        | **Implemented**        | `auditRecords` rows from `writeAudit` for invitations, assignments, mark changes, submissions, finalization, reopen, revocation, snapshot push and collaboration operations. Each records actor, action, entity, summary, operation ID where relevant, and time. |
+| Durable operation history                    | **Implemented**        | `syncOperations` keeps per-operation status, revision and error code. Rejected offline work stays in the local encrypted outbox for review.                                                                                                                      |
+| Frontend error boundary                      | **Implemented**        | `src/app/ErrorBoundary.tsx` keeps the workspace intact and offers reload plus diagnostics.                                                                                                                                                                       |
+| Support diagnostics bundle                   | **Implemented**        | `src/lib/diagnostics.ts`; Settings → About → Download support diagnostics. Counts, status and redacted messages only. No names, marks or tokens.                                                                                                                 |
+| Browser Sentry SDK                           | **Optional, disabled** | `src/lib/sentry.ts`; off unless `VITE_SENTRY_DSN` is set. PII scrubbing and `sendDefaultPii: false` when enabled.                                                                                                                                                |
+| Backend Sentry                               | **Not installed**      | Convex's native dashboard integration is the only supported path and needs a Professional plan.                                                                                                                                                                  |
 
-## 5. Cost implication
+## 5. Redaction rule for logs
 
-Convex exception reporting and log streams require the Professional plan. The owner must approve any paid plan. No billing was activated. Sentry's own plan also has usage limits; the browser SDK samples traces at 0 by default to limit volume.
+Application logs and diagnostics must never contain learner marks, full learner names, Google access or ID tokens, Convex deploy keys, passwords, encryption keys or the recovery passphrase. Use IDs, counts, error codes and the existing `ConvexError` codes.
 
-## 6. Owner decision
+## 6. Residual risk
 
-The owner must either approve this exception for the managed runtime, or approve a Convex Professional plan plus a Sentry DSN, or both. This document does not approve itself.
+- Convex log retention is provider-controlled and temporary; it is not business history. Audit rows in the database are the durable record.
+- There is no external aggregation, paging or alerting. An incident may be noticed late by the teacher or owner.
+- No independent metrics history exists for capacity planning.
+
+## 7. Compensating controls
+
+- In-app save, sync, conflict and rejection states with no false cloud-success message.
+- Encrypted local storage plus durable outbox so pending work survives failures.
+- Server-side audit trail and operation records.
+- Backups in Google Drive with a verified restore path.
+- Manual review of the Convex dashboard during operation.
+- Optional Sentry if the owner later supplies a DSN.
+
+## 8. Review
+
+The exception is reviewed if MaSBA's scale, risk profile, deployment model or operational requirements materially change, or when the owner reconsiders a paid Convex plan. Independent security assessment is separately deferred to **12 June 2027**.

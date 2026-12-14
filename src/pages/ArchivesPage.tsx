@@ -27,7 +27,9 @@ import type { Workspace } from '../domain/types';
 import {
   connectDriveBackup,
   downloadBackup as downloadDriveBackup,
+  DriveAuthError,
   driveBackupConnected,
+  driveBackupWasUsed,
   listBackups,
   uploadBackup,
   type DriveBackupFile,
@@ -47,6 +49,17 @@ export function ArchivesPage() {
   const [subjectId, setSubjectId] = useState(workspace.subjects[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [driveConnected, setDriveConnected] = useState(driveBackupConnected());
+  const [driveWasUsed, setDriveWasUsed] = useState(driveBackupWasUsed());
+  const handleDriveError = (error: unknown, fallback: string) => {
+    if (error instanceof DriveAuthError) {
+      setDriveConnected(false);
+      setDriveWasUsed(true);
+      toast(error.message, 'warning');
+      return;
+    }
+    toast(error instanceof Error ? error.message : fallback, 'error');
+  };
+
   const [driveFiles, setDriveFiles] = useState<DriveBackupFile[]>([]);
   const [driveBusy, setDriveBusy] = useState(false);
   useEffect(() => {
@@ -229,8 +242,8 @@ export function ArchivesPage() {
           title="Google Drive backups"
           subtitle="Optional. Stores complete JSON backups in your Drive. Google Sheets is not used as a database."
           actions={
-            <Badge tone={driveConnected ? 'success' : 'default'}>
-              {driveConnected ? 'Connected' : 'Not connected'}
+            <Badge tone={driveConnected ? 'success' : driveWasUsed ? 'warning' : 'default'}>
+              {driveConnected ? 'Connected' : driveWasUsed ? 'Reconnect needed' : 'Not connected'}
             </Badge>
           }
         />
@@ -244,6 +257,7 @@ export function ArchivesPage() {
                 try {
                   await connectDriveBackup(import.meta.env.VITE_GOOGLE_CLIENT_ID!);
                   setDriveConnected(true);
+                  setDriveWasUsed(true);
                   await refreshDrive();
                   toast('Google Drive backup connected.', 'success');
                 } catch (error) {
@@ -254,8 +268,14 @@ export function ArchivesPage() {
               }}
               type="button"
             >
-              <Cloud size={15} /> Connect Google Drive
+              <Cloud size={15} /> {driveWasUsed ? 'Reconnect Google Drive' : 'Connect Google Drive'}
             </button>
+            {driveWasUsed ? (
+              <p className="hint">
+                Drive access is held in memory only. The page reloaded or the access token expired,
+                so reconnect to continue the pending backup or restore.
+              </p>
+            ) : null}
             {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
               <p className="hint">Google OAuth client ID is not configured in this build.</p>
             ) : (
@@ -278,7 +298,7 @@ export function ArchivesPage() {
                     await refreshDrive();
                     toast('Backup uploaded to Google Drive.', 'success');
                   } catch (error) {
-                    toast(error instanceof Error ? error.message : 'Backup failed.', 'error');
+                    handleDriveError(error, 'Backup failed.');
                   } finally {
                     setDriveBusy(false);
                   }
@@ -326,10 +346,7 @@ export function ArchivesPage() {
                                   );
                                   toast('Backup downloaded.', 'success');
                                 } catch (error) {
-                                  toast(
-                                    error instanceof Error ? error.message : 'Download failed.',
-                                    'error',
-                                  );
+                                  handleDriveError(error, 'Download failed.');
                                 }
                               }}
                               type="button"
@@ -344,12 +361,7 @@ export function ArchivesPage() {
                                   const result = await inspectBackup(raw);
                                   setPreview(result);
                                 } catch (error) {
-                                  toast(
-                                    error instanceof Error
-                                      ? error.message
-                                      : 'Restore check failed.',
-                                    'error',
-                                  );
+                                  handleDriveError(error, 'Restore check failed.');
                                 }
                               }}
                               type="button"

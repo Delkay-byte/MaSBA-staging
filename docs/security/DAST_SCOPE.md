@@ -54,3 +54,23 @@ A scan result is evidence only for the target and time recorded. Automated scans
 - Result, dev server: 0 FAIL, 10 WARN, 58 PASS (development headers and unminified modules).
 - Report: `docs/security/masba-zap-preview-report.html`, `docs/security/masba-zap-report.html`.
 - Authenticated active testing: **NOT RUN**. It needs an approved staging deployment and test accounts with Google sign-in.
+
+## Phase 5 ZAP triage (production build, 14 December 2026)
+
+Latest authorised passive baseline: **0 FAIL, 7 WARN, 61 PASS**. An earlier run discovered fewer URLs and reported 1 WARN; the latest is authoritative.
+
+| Warning                                                        | Affected                     | Verdict                                                                                                                                                                                                  |
+| -------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing Anti-clickjacking Header [10020]                       | HTML entry pages             | Header-only check. GitHub Pages does not allow custom headers. Mitigated by `frame-ancestors 'none'` in the meta CSP and the frame-buster script. Accepted hosting limitation.                           |
+| X-Content-Type-Options Header Missing [10021]                  | icons, CSS, manifest, robots | Header-only. Cannot be set on GitHub Pages. All assets are served with explicit types. Accepted hosting limitation.                                                                                      |
+| Storable but Non-Cacheable Content [10049]                     | static assets                | Informational. Offline caching is owned by the service worker. Accepted.                                                                                                                                 |
+| CSP: Failure to Define Directive with No Fallback [10055]      | entry and static responses   | ZAP evaluates the CSP header. MaSBA ships CSP as a meta element because GitHub Pages cannot set headers. The policy defines `default-src 'self'` as the fallback. Hosting limitation, not a code defect. |
+| Permissions Policy Header Not Set [10063]                      | entry and assets             | Header-only. GitHub Pages limitation. No powerful APIs are used by the app. Accepted.                                                                                                                    |
+| Modern Web Application [10109]                                 | entry pages                  | Informational SPA detection. No action.                                                                                                                                                                  |
+| Cross-Origin-Embedder-Policy Header Missing or Invalid [90004] | entry pages                  | Deliberately not set. COEP would block Google Identity popups and scripts without cross-origin resource policy. Accepted with rationale.                                                                 |
+
+No warning was suppressed. All are either informational or constrained by the approved GitHub Pages hosting model.
+
+## Authenticated DAST status
+
+**BLOCKED.** Authenticated active scanning needs a published staging target and an authenticated session. Backend authorisation, cross-user, cross-class, revocation, replay and concurrency are covered by `convex-test`. Live authenticated scanning remains outstanding.

@@ -6,6 +6,7 @@ import { ToastProvider } from './app/ToastProvider';
 import { AppLockProvider } from './app/AppLockContext';
 import { LockScreen } from './app/LockScreen';
 import { DataVaultScreen } from './app/DataVaultScreen';
+import { ErrorBoundary } from './app/ErrorBoundary';
 import { SyncProvider } from './offline/SyncContext';
 import { AppShell } from './app/AppShell';
 import { WelcomeScreen } from './app/WelcomeScreen';
@@ -148,7 +149,9 @@ export default function App() {
         <SyncProvider>
           <AppLockProvider>
             <HashRouter>
-              <AppRoutes />
+              <ErrorBoundary>
+                <AppRoutes />
+              </ErrorBoundary>
             </HashRouter>
           </AppLockProvider>
         </SyncProvider>

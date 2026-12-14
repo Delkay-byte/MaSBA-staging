@@ -202,3 +202,14 @@ No test claims a live multi-account session. That remains owner-action-required.
 - Google Drive round trip performed with the owner's real consent: upload, list, download and restore.
 - Defects found live and fixed with regression tests: IndexedDB schema repair, workspace-diff tolerance, legacy-settings restore.
 - Live tests are not reproducible in CI because they need the owner's Google account. CI keeps the synthetic coverage.
+
+## Phase 5 test additions
+
+| Layer                      | New coverage                               | Purpose                                                                                                                               |
+| -------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend snapshot safety    | `convex/masba.test.ts` shared-subject case | An owner snapshot cannot delete another teacher's subject, scheme, components or marks.                                               |
+| Google Drive authorisation | `src/cloud/driveBackup.test.ts` (5 tests)  | Expired token is cleared and becomes a reconnect request, successful upload keeps the token, retry after expiry, explicit disconnect. |
+| Support diagnostics        | `src/lib/diagnostics.test.ts` (2 tests)    | Counts only; tokens redacted; messages capped.                                                                                        |
+| Staging build              | Local `vite build --mode staging`          | Base path, manifest scope, service-worker precache and absence of backend secrets in the bundle.                                      |
+
+Live tests that still need the owner: second authenticated teacher account, Drive restore after reload, token expiry and revocation, phone PWA acceptance.

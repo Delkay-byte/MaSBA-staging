@@ -11,6 +11,9 @@ import {
 async function enterApp(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /Continue on this device/i }).click();
+  const skip = page.getByRole('button', { name: 'Skip for now' });
+  await skip.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (await skip.isVisible().catch(() => false)) await skip.click();
 }
 
 async function importWorkbook(page: Page) {
@@ -456,5 +459,84 @@ test('large class results print without clipped content', async ({ page }, testI
     });
     fs.writeFileSync(path.join(directory, file), pdf);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  }
+});
+
+test('first-login tutorial can be started, advanced, skipped and reopened', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Continue on this device/i }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to MaSBA!' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start tutorial' }).click();
+  await expect(page.getByText(/Step 1 of/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to MaSBA', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await expect(page.getByText(/Step 2 of/)).toBeVisible();
+  await page.getByRole('button', { name: 'Close tutorial' }).click();
+  await page.goto('/#/help');
+  await expect(page.getByRole('heading', { name: 'Help and tutorials' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start full tour' }).click();
+  await expect(page.getByText(/Step 1 of/)).toBeVisible();
+  await page.getByRole('button', { name: 'Skip tutorial' }).click();
+  await expect(page.getByText(/Step 1 of/)).toHaveCount(0);
+});
+
+test('responsive layouts have no horizontal overflow at the required widths', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile',
+    'Runs once on the desktop project with explicit widths.',
+  );
+  await enterApp(page);
+  await importWorkbook(page);
+  const routes = [
+    '/#/',
+    '/#/classes',
+    '/#/learners',
+    '/#/marks',
+    '/#/results',
+    '/#/analytics',
+    '/#/intelligence',
+    '/#/interventions',
+    '/#/archives',
+    '/#/settings',
+    '/#/help',
+  ];
+  for (const width of [1440, 1280, 820, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of routes) {
+      await page.goto(route);
+      await page.waitForTimeout(180);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${route} at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test('capture screenshots of the main pages for visual review', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop captures with explicit widths.');
+  await enterApp(page);
+  await importWorkbook(page);
+  const directory = path.join(process.cwd(), 'test-results', 'screens');
+  fs.mkdirSync(directory, { recursive: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [route, name] of [
+      ['/#/', 'overview'],
+      ['/#/marks', 'marks'],
+      ['/#/results', 'results'],
+      ['/#/analytics', 'analytics'],
+      ['/#/settings', 'settings'],
+      ['/#/help', 'help'],
+    ] as const) {
+      await page.goto(route);
+      await page.waitForTimeout(220);
+      await page.screenshot({
+        path: path.join(directory, `${name}-${width}.png`),
+        fullPage: false,
+      });
+    }
   }
 });

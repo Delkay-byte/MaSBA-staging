@@ -131,7 +131,7 @@ export function InterventionsPage() {
           </div>
         ))}
       </div>
-      <Card className="mt-4">
+      <Card className="mt-4" data-tour="interventions-register">
         <CardHead
           title="Support register"
           subtitle="Improved is only counted when later performance evidence is recorded."

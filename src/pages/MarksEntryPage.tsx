@@ -351,6 +351,7 @@ export function MarksEntryPage() {
             </button>
             <button
               className="btn"
+              data-tour="marks-undo"
               onClick={() => store.undo()}
               disabled={!state.canUndo}
               type="button"
@@ -421,7 +422,7 @@ export function MarksEntryPage() {
           );
         })}
       </div>
-      <div className="marks-toolbar">
+      <div className="marks-toolbar" data-tour="marks-toolbar">
         <div style={{ position: 'relative', flex: 1, maxWidth: 320 }}>
           <Search
             size={15}
@@ -443,6 +444,7 @@ export function MarksEntryPage() {
         ) : null}
         {draftCount > 0 ? <Badge tone="warning">{draftCount} uncommitted cell(s)</Badge> : null}
         <Badge
+          data-tour="marks-status"
           tone={
             state.status === 'error' || state.status === 'conflict'
               ? 'danger'
@@ -455,7 +457,7 @@ export function MarksEntryPage() {
         </Badge>
       </div>
       <div className="marks-scroll">
-        <table className="marks-grid">
+        <table className="marks-grid" data-tour="marks-grid">
           <thead>
             <tr>
               <th className="name-col">Student</th>

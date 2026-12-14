@@ -70,3 +70,27 @@ The owner performs this on a physical phone. Staging must be published over HTTP
 | Defects                  |              |
 
 Status until the owner returns results: **OWNER ACTION REQUIRED**. No physical-device result is claimed.
+
+## Phase 6 phone acceptance results
+
+| Test                                        | Result     |
+| ------------------------------------------- | ---------- |
+| Open staging URL                            | NOT TESTED |
+| Install MaSBA                               | NOT TESTED |
+| Launch from home screen                     | NOT TESTED |
+| Sign in                                     | NOT TESTED |
+| Open class and learners                     | NOT TESTED |
+| Enter marks                                 | NOT TESTED |
+| Saved on device                             | NOT TESTED |
+| Airplane mode, navigate away, close, reopen | NOT TESTED |
+| Exact marks still present                   | NOT TESTED |
+| Reconnect and synchronise                   | NOT TESTED |
+| No duplicate records                        | NOT TESTED |
+| Conflict handling                           | NOT TESTED |
+| Tutorial experience on phone                | NOT TESTED |
+| Dialogs, forms, analytics                   | NOT TESTED |
+| Touch and keyboard behaviour                | NOT TESTED |
+| CSV export                                  | NOT TESTED |
+| Backup and recovery                         | NOT TESTED |
+
+Allowed values: PASS, FAIL, NOT TESTED. The owner fills this after staging is published and installed on the phone.

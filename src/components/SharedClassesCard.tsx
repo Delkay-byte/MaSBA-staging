@@ -73,7 +73,7 @@ export function SharedClassesCard() {
     }
   };
   return (
-    <Card className="mt-4">
+    <Card className="mt-4" data-tour="settings-shared">
       <CardHead
         title="Shared classes"
         subtitle="School collaboration uses single-record operations, not whole-workspace replacement."

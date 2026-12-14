@@ -565,7 +565,7 @@ export function SettingsPage() {
           ) : null}
         </div>
       </Card>
-      <Card className="mt-4">
+      <Card className="mt-4" data-tour="settings-lock">
         <CardHead
           title="Device lock"
           subtitle="A local PIN protects the app after inactivity. It is verified on this device and is never sent to a server."

@@ -135,7 +135,12 @@ export function AnalyticsPage() {
         subtitle={`${context.cls.name} · ${context.term?.name ?? 'No term'} · ${context.year?.name ?? 'No year'}`}
         actions={
           <div className="row">
-            <div className="segmented" role="tablist" aria-label="Subject scope">
+            <div
+              className="segmented"
+              data-tour="analytics-tabs"
+              role="tablist"
+              aria-label="Subject scope"
+            >
               <button
                 className={onlyMine ? 'active' : ''}
                 onClick={() => setOnlyMine(true)}

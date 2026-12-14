@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Settings,
   Table2,
+  BookOpen,
   Undo2,
   Users,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ const NAV = [
   { to: '/interventions', label: 'Interventions', icon: HeartHandshake },
   { to: '/archives', label: 'Archives', icon: Archive },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/help', label: 'Help', icon: BookOpen },
 ];
 const TITLES: Record<string, string> = {
   '/': 'Overview',
@@ -42,6 +44,7 @@ const TITLES: Record<string, string> = {
   '/interventions': 'Interventions',
   '/archives': 'Archives',
   '/settings': 'Settings',
+  '/help': 'Help and tutorials',
   '/import': 'Import workbook',
 };
 export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
@@ -77,13 +80,14 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
               key={to}
               to={to}
               end={end}
+              data-tour={`nav-${to === '/' ? 'overview' : to.slice(1)}`}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             >
               <Icon size={17} /> {label}
             </NavLink>
           ))}
         </nav>
-        <div className="context-card">
+        <div className="context-card" data-tour="context-selectors">
           <div>
             <label className="label" htmlFor="ctx-year">
               Academic year

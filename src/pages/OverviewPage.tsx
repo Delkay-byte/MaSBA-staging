@@ -169,7 +169,7 @@ export function OverviewPage() {
           </>
         }
       />
-      <div className="kpi-grid">
+      <div className="kpi-grid" data-tour="overview-kpis">
         {kpis.map((kpi) => (
           <div className="kpi" key={kpi.label}>
             <span className="kpi-icon">{kpi.icon}</span>

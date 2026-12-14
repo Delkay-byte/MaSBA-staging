@@ -23,6 +23,9 @@ import { IntelligencePage } from './pages/IntelligencePage';
 import { InterventionsPage } from './pages/InterventionsPage';
 import { ArchivesPage } from './pages/ArchivesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { HelpPage } from './pages/HelpPage';
+import { TutorialProvider } from './tutorials/TutorialProvider';
+import { WelcomeTour } from './tutorials/WelcomeTour';
 import { Brand } from './components/Logo';
 import { EmptyState, Skeleton } from './components/ui';
 import { useWorkspaceState, useWorkspaceStore } from './app/hooks';
@@ -107,35 +110,39 @@ function AppRoutes() {
     );
   }
   return (
-    <Routes>
-      <Route element={<AppShell onReconnect={reconnect} />}>
-        <Route index element={<OverviewPage />} />
-        <Route path="classes" element={<ClassesPage />} />
-        <Route path="learners" element={<LearnersPage />} />
-        <Route path="marks" element={<MarksEntryPage />} />
-        <Route path="results" element={<ResultsPage />} />
-        <Route path="analytics" element={<AnalyticsPage />} />
-        <Route path="intelligence" element={<IntelligencePage />} />
-        <Route path="interventions" element={<InterventionsPage />} />
-        <Route path="archives" element={<ArchivesPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route
-          path="import"
-          element={
-            <Suspense
-              fallback={
-                <div className="card">
-                  <Skeleton lines={6} />
-                </div>
-              }
-            >
-              <ImportPage />
-            </Suspense>
-          }
-        />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+    <TutorialProvider teacherName={state.workspace.settings.teacherName}>
+      <Routes>
+        <Route element={<AppShell onReconnect={reconnect} />}>
+          <Route index element={<OverviewPage />} />
+          <Route path="classes" element={<ClassesPage />} />
+          <Route path="learners" element={<LearnersPage />} />
+          <Route path="marks" element={<MarksEntryPage />} />
+          <Route path="results" element={<ResultsPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="intelligence" element={<IntelligencePage />} />
+          <Route path="interventions" element={<InterventionsPage />} />
+          <Route path="archives" element={<ArchivesPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="help" element={<HelpPage />} />
+          <Route
+            path="import"
+            element={
+              <Suspense
+                fallback={
+                  <div className="card">
+                    <Skeleton lines={6} />
+                  </div>
+                }
+              >
+                <ImportPage />
+              </Suspense>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+      <WelcomeTour />
+    </TutorialProvider>
   );
 }
 export default function App() {

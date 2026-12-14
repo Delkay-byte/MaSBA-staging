@@ -262,6 +262,86 @@ describe('incremental collaboration', () => {
     );
   });
 
+  it('retains parallel writes to different marks and detects a same-mark race', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, first } = await setup(t);
+    const rows = await owner.query(refs.listMarks, { subjectId: first.subjectId });
+    const subjectClientId = rows.subject.clientId as string;
+    const learnerClientId = rows.learners[0]!.clientId as string;
+    const components = rows.components as Array<{ clientId: string; max: number }>;
+    const parallel = await Promise.all(
+      components.map((component, index) =>
+        owner.mutation(refs.applyOperations, {
+          operations: [
+            {
+              operationId: `op-parallel-${index}`,
+              classId,
+              entityType: 'mark' as const,
+              entityId: `parallel-${index}`,
+              action: 'upsert' as const,
+              subjectClientId,
+              learnerClientId,
+              componentClientId: component.clientId,
+              value: Math.min(component.max, index + 1),
+              baseValue: null,
+            },
+          ],
+        }),
+      ),
+    );
+    expect(parallel.every((result) => result[0].status === 'applied')).toBe(true);
+    const afterParallel = (await owner.query(refs.listMarks, { subjectId: first.subjectId })).marks;
+    expect(afterParallel).toHaveLength(components.length);
+
+    const base =
+      afterParallel.find(
+        (mark: { componentId: string }) => mark.componentId === components[0]!.clientId,
+      )?.value ?? null;
+    const [firstWrite, secondWrite] = await Promise.all([
+      owner.mutation(refs.applyOperations, {
+        operations: [
+          {
+            operationId: 'op-race-a',
+            classId,
+            entityType: 'mark' as const,
+            entityId: 'race',
+            action: 'upsert' as const,
+            subjectClientId,
+            learnerClientId,
+            componentClientId: components[0]!.clientId,
+            value: 7,
+            baseValue: base,
+          },
+        ],
+      }),
+      owner.mutation(refs.applyOperations, {
+        operations: [
+          {
+            operationId: 'op-race-b',
+            classId,
+            entityType: 'mark' as const,
+            entityId: 'race',
+            action: 'upsert' as const,
+            subjectClientId,
+            learnerClientId,
+            componentClientId: components[0]!.clientId,
+            value: 9,
+            baseValue: base,
+          },
+        ],
+      }),
+    ]);
+    const raceStatuses = [firstWrite[0].status, secondWrite[0].status].sort();
+    // Never two silent successes: a stale base must be reported.
+    expect(raceStatuses).not.toEqual(['applied', 'applied']);
+    expect(raceStatuses).toContain('conflict');
+    const raced = (await owner.query(refs.listMarks, { subjectId: first.subjectId })).marks.find(
+      (mark: { componentId: string }) => mark.componentId === components[0]!.clientId,
+    );
+    // The stored value is the base or one of the acknowledged writes, never a lost update.
+    expect([base, 7, 9]).toContain(raced?.value ?? null);
+  });
+
   it('records reviewed and submitted workflow states', async () => {
     const t = convexTest(schema, modules);
     const { owner, classId, secondTester, secondSubject } = await setup(t);

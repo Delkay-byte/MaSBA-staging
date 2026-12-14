@@ -177,6 +177,7 @@ export function ImportPage() {
       />
       <Card>
         <label
+          data-tour="import-dropzone"
           className={`dropzone ${dragging ? 'dragging' : ''}`}
           onDragOver={(event) => {
             event.preventDefault();

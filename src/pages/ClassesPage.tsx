@@ -161,7 +161,12 @@ export function ClassesPage() {
             <Link className="btn" to="/import">
               <FileSpreadsheet size={15} /> Import workbook
             </Link>
-            <button className="btn btn-primary" onClick={() => open('year')} type="button">
+            <button
+              className="btn btn-primary"
+              data-tour="classes-actions"
+              onClick={() => open('year')}
+              type="button"
+            >
               <Plus size={15} /> New academic year
             </button>
           </>
@@ -434,7 +439,7 @@ export function ClassesPage() {
           </>
         }
       >
-        <div className="stack">
+        <div className="stack" data-tour="classes-subjects">
           {subjectClassSubjects.length === 0 ? (
             <p className="muted small">
               No subjects yet. Add the subject you teach below. Overall class positions need at

@@ -88,3 +88,37 @@ Then approve the `github-pages-staging` environment deployment in the GitHub UI.
 ## 8. Rollback
 
 Redeploy the previous staging artefact, or disable the staging Pages site. No production data is involved.
+
+## Phase 6 readiness
+
+| Item                  | Value                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Branch                | `main`                                                                                                                            |
+| Commit                | The commit that contains this document (see `git log -1`).                                                                        |
+| Workflow              | `.github/workflows/pages-staging.yml` (manual dispatch only)                                                                      |
+| Environment           | `github-pages-staging` with the owner as required reviewer                                                                        |
+| Proposed URL          | `https://delkay-byte.github.io/MaSBA-staging/` if a sub-path artefact is used, or the Pages URL of a dedicated staging repository |
+| Backend               | Development Convex deployment only                                                                                                |
+| Data                  | Synthetic only                                                                                                                    |
+| Required variables    | `STAGING_BASE_PATH`, `VITE_GOOGLE_CLIENT_ID`, `VITE_CONVEX_URL`                                                                   |
+| Required Google setup | The origin `https://delkay-byte.github.io` is already authorised. No new client.                                                  |
+
+### Local staging build verification (Phase 6)
+
+The staging build was produced with `VITE_BASE_PATH=/MaSBA-staging/`, the development Convex URL and the public Google client ID. It verified:
+
+- Asset URLs under `/MaSBA-staging/`.
+- Relative manifest `start_url` and `scope`.
+- Service-worker precache of 19 entries.
+- The development Convex host present.
+- `CONVEX_DEPLOY_KEY` and `NEON_API_KEY` absent by name and value.
+
+### Rollback
+
+Redeploy the previous staging artefact from the Pages deployment history, or disable the staging Pages site. No production data is involved.
+
+### Staging publication request (not yet approved)
+
+> Please approve publishing the prepared staging build to the `github-pages-staging` environment. This publishes synthetic data only, uses the development Convex backend, and does not touch production. Reply with explicit approval and I will run the workflow.
+
+Staging approval is separate from production deployment approval.

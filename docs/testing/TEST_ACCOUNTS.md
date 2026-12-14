@@ -1,0 +1,50 @@
+# Synthetic test accounts and regression identities
+
+**Status:** Strategy ready. Live accounts require owner Google sign-in.
+
+## 1. Why
+
+MaSBA receives new features, so collaboration, permission and offline behaviour must be retestable. Never use real teacher passwords or the owner's Google password in automation.
+
+## 2. Required roles
+
+| Role                    | Purpose                                       | Access                           |
+| ----------------------- | --------------------------------------------- | -------------------------------- |
+| Workspace administrator | Invite, assign, revoke, finalize              | Class owner                      |
+| Class teacher           | Consolidation, progress, overall finalization | Owner or teacher with `finalize` |
+| Single-subject teacher  | Independent marks and submission              | One subject assignment           |
+| Multi-subject teacher   | Several subjects, no class-wide rights        | Several assignments              |
+| Revoked teacher         | Prove queued writes are rejected              | Membership revoked               |
+| Unauthorised user       | Prove isolation                               | No membership                    |
+
+## 3. How identities are created
+
+MaSBA uses Google ID tokens verified by Convex. There is no password login to fabricate. Two supported options:
+
+1. **Development Google test users (recommended).** Add dedicated Google accounts as test users on the OAuth consent screen, sign in once each, then invite them from the owner account.
+2. **Backend fixtures.** `convex-test` creates synthetic identities in-process for automated tests (`convex/masba.test.ts`, `convex/collab.test.ts`). These are not live accounts.
+
+Do not ask a teacher for their personal password.
+
+## 4. Local secrets
+
+If any test-only credential is ever needed, it goes in `.env.test.local`, which is Git-ignored. It must never contain the owner's Google password, refresh tokens, access tokens, Convex deploy keys or Neon keys. Gitleaks checks that nothing entered history or tracked files.
+
+## 5. Recreating accounts after a development database reset
+
+1. Redeploy the backend: `npx convex dev --once --env-file .env`.
+2. Sign in each test Google account once so `users:bootstrap` creates its profile.
+3. From the owner account, create the class, subjects and learners.
+4. Invite each teacher (`invitations:invite`) with the intended role and permissions.
+5. Accept each invitation while signed in as that teacher.
+6. Assign subjects (`subjects:assignTeacher`).
+7. For the revoked identity, revoke membership and keep one queued offline operation to prove rejection.
+8. Record only account identifiers (email labels), never tokens.
+
+## 6. Automated regression
+
+`convex/collab.test.ts` covers the same role matrix without live Google accounts: different subjects, same-mark conflict, replay, revocation, unauthenticated access, progress view and submission. Keep these tests green whenever permissions change.
+
+## 7. Live collaboration status
+
+**OWNER ACTION REQUIRED.** A second authenticated browser session is needed for the live two-account check described in `docs/ROLE_PERMISSION_MATRIX.md`. Backend tests alone do not prove the live session.

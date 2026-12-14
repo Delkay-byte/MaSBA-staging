@@ -123,6 +123,7 @@ export function IntelligencePage() {
         }
       />
       <div
+        data-tour="intelligence-tabs"
         className="segmented"
         role="tablist"
         aria-label="Intelligence view"

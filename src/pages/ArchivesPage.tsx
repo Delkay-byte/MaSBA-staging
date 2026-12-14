@@ -150,10 +150,20 @@ export function ArchivesPage() {
         subtitle="Past terms, complete backups, exports and recovery. Nothing is deleted automatically."
         actions={
           <>
-            <button className="btn" onClick={() => fileInput.current?.click()} type="button">
+            <button
+              className="btn"
+              data-tour="archives-restore"
+              onClick={() => fileInput.current?.click()}
+              type="button"
+            >
               <Upload size={15} /> Restore backup
             </button>
-            <button className="btn btn-primary" onClick={downloadBackup} type="button">
+            <button
+              className="btn btn-primary"
+              data-tour="archives-exports"
+              onClick={downloadBackup}
+              type="button"
+            >
               <Download size={15} /> Download full backup
             </button>
             <input
@@ -237,7 +247,7 @@ export function ArchivesPage() {
           </button>
         </Card>
       </div>
-      <Card className="mt-4">
+      <Card className="mt-4" data-tour="archives-drive">
         <CardHead
           title="Google Drive backups"
           subtitle="Optional. Stores complete JSON backups in your Drive. Google Sheets is not used as a database."

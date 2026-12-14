@@ -13,12 +13,17 @@ export function Card({
   children,
   className = '',
   flat = false,
+  ...rest
 }: {
   children: ReactNode;
   className?: string;
   flat?: boolean;
-}) {
-  return <section className={`card ${flat ? 'flat' : ''} ${className}`}>{children}</section>;
+} & { [key: `data-${string}`]: string | undefined }) {
+  return (
+    <section className={`card ${flat ? 'flat' : ''} ${className}`} {...rest}>
+      {children}
+    </section>
+  );
 }
 
 export function CardHead({

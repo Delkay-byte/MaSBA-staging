@@ -150,6 +150,7 @@ export function ResultsPage() {
         }
       />
       <div
+        data-tour="results-tabs"
         className="segmented"
         role="tablist"
         aria-label="Results view"

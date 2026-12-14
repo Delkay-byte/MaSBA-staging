@@ -200,3 +200,47 @@ A staging build with `VITE_BASE_PATH=/MaSBA-staging/`, the development Convex UR
 ### ZAP correction (Phase 5)
 
 The authoritative latest passive baseline on the production build is **0 FAIL, 7 WARN, 61 PASS**, not the earlier 1 WARN result. All seven warnings are triaged in `docs/security/DAST_SCOPE.md`: header-only checks that GitHub Pages cannot satisfy, informational caching/SPA notices, and COEP deliberately omitted for Google Identity. No warning was suppressed.
+
+## 12. Phase 6 status - 14 December 2026
+
+**Decision: NOT PRODUCTION-READY. Staging publication is the next owner approval.**
+
+| #   | Question                                                                      | Status                                                                                                                                                                                                                                                               |
+| --- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Is the redesigned frontend complete?                                          | **IMPLEMENTED.** Shared design-system refinements (tokens, spacing, focus, tables, marks focus, responsive, reduced motion), a Help page, tutorials, staging docs and the k6 suite. Page structure was not rebuilt.                                                  |
+| 2   | Are all major pages visually verified?                                        | **VERIFIED for layout.** Screenshots at 1440 and 390 px for Overview, Marks, Results, Analytics, Settings and Help; no horizontal overflow at 1440, 1280, 820, 390 or 360 px across 11 routes. Pixel-level aesthetic review is subjective and was only spot-checked. |
+| 3   | Does first-login onboarding work?                                             | **VERIFIED** in Chromium desktop and mobile projects. Welcome can be started, skipped or closed, and progress is per teacher.                                                                                                                                        |
+| 4   | Can tutorials be reopened?                                                    | **VERIFIED.** Help lists all eight guides with Start, Continue and Review states plus reset.                                                                                                                                                                         |
+| 5   | Are contextual tutorials available?                                           | **VERIFIED for the framework.** Eight guides target real controls with route changes, fallbacks, keyboard navigation and mobile placement.                                                                                                                           |
+| 6   | Does marks-entry autosave remain reliable?                                    | **VERIFIED.** 137 unit/backend tests and 40 browser tests, including raw-draft recovery, offline restart and subject switching.                                                                                                                                      |
+| 7   | Does k6 demonstrate acceptable performance?                                   | **PARTIAL.** Smoke against the production build: 1 VU, 5 s, 0% failures, p95 8.21 ms. Collaboration load scenarios are prepared but **NOT RUN**: no JSON function endpoint or short-lived synthetic token was available.                                             |
+| 8   | Are concurrent collaboration operations correct?                              | **VERIFIED locally** with `convex-test`: parallel marks are retained, same-mark races never yield two silent successes, replay is idempotent, revocation rejects.                                                                                                    |
+| 9   | Are test accounts ready?                                                      | **IMPLEMENTED as a strategy** (`docs/testing/TEST_ACCOUNTS.md`). Live Google test users: **OWNER ACTION REQUIRED**.                                                                                                                                                  |
+| 10  | Is the staging build ready to publish?                                        | **VERIFIED locally, NOT PUBLISHED.** Base path, manifest scope, service worker, dev Convex host and absence of backend secrets were checked.                                                                                                                         |
+| 11  | Can the owner install MaSBA on a phone immediately after staging publication? | **YES, after publication.** The phone acceptance guide is in `docs/DEVICE_QA.md`. Publication needs explicit approval.                                                                                                                                               |
+| 12  | What remains before real learner records?                                     | Staging publication approval; phone acceptance; live second-account collaboration; Drive expiry/revocation retest; authenticated DAST; independent penetration test (deferred to 12 June 2027).                                                                      |
+
+### Phase 6 automated results
+
+| Command                                  | Result                                             |
+| ---------------------------------------- | -------------------------------------------------- |
+| `npm test`                               | **137 passed**, 23 files                           |
+| `npx playwright test`                    | **40 passed, 8 skipped**                           |
+| `npm run typecheck` / `typecheck:convex` | Passed                                             |
+| `npm run build`                          | Passed, PWA precache 19 entries                    |
+| `npm run format:check` / `lint`          | Passed / 0 problems                                |
+| `npm audit --audit-level=high`           | exit 0 (3 moderate build-tool advisories accepted) |
+| Semgrep (BloomCore rules)                | 4 rules, 129 files, 0 findings                     |
+| Gitleaks 8.30.1                          | 0 leaks                                            |
+| k6 2.4.0 smoke                           | 1 VU, 5 s, 0% failed, p95 8.21 ms                  |
+| k6 collaboration suite                   | Prepared, **NOT RUN**                              |
+
+### Defects found and fixed in Phase 6
+
+- Welcome tutorial reopened after an import changed the teacher name. Progress now migrates to the new per-teacher record.
+- The welcome dialog could block the page indefinitely. Escape and backdrop click now dismiss it.
+- Responsive overflow coverage at all five required widths was added to the browser suite.
+
+### Tutorials
+
+Eight written guides are implemented with a reusable overlay: app tour, class creation, learners, marks entry, results, analytics, backup, collaboration. Progress is per teacher in local storage, never global. See `docs/user-guide/TUTORIALS.md`.

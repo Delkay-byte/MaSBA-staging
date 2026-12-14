@@ -131,13 +131,18 @@ export function LearnersPage() {
             <button className="btn" onClick={exportRoster} type="button">
               <Download size={15} /> Export roster
             </button>
-            <button className="btn btn-primary" onClick={() => setAdding(true)} type="button">
+            <button
+              className="btn btn-primary"
+              data-tour="learners-actions"
+              onClick={() => setAdding(true)}
+              type="button"
+            >
               <Plus size={15} /> Add learner
             </button>
           </>
         }
       />
-      <Card>
+      <Card data-tour="learners-register">
         <div className="row-between" style={{ marginBottom: 12 }}>
           <div className="row" style={{ flex: 1 }}>
             <div style={{ position: 'relative', flex: 1, maxWidth: 340 }}>

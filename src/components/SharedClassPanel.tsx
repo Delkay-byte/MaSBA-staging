@@ -58,7 +58,7 @@ export function SharedClassPanel({
     }
   };
   return (
-    <div className="card flat" style={{ marginBottom: 12 }}>
+    <div className="card flat" data-tour="marks-submission" style={{ marginBottom: 12 }}>
       <div className="row-between">
         <span className="row small">
           <ShieldCheck size={15} /> School records · <Badge tone={STATE_TONE[state]}>{state}</Badge>

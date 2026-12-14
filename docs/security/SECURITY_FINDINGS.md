@@ -152,3 +152,22 @@ The owner approved on 14 December 2026 the use of Convex built-in logs plus dura
 ### ZAP retest correction (Phase 5)
 
 F-031 is updated: the latest production-build baseline reports 7 WARN and 61 PASS (0 FAIL), not 1 WARN. The warnings are header-only limitations of GitHub Pages, informational caching/SPA notices, and COEP deliberately omitted for Google Identity. Full triage is in `docs/security/DAST_SCOPE.md`. No finding was suppressed.
+
+## Phase 7 re-run - 14 December 2026
+
+| Check                          | Result                                               | Disposition                                                                              |
+| ------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Unit and backend tests         | 137 passed, 23 files                                 | VERIFIED                                                                                 |
+| Playwright                     | 40 passed, 8 environment-dependent skips             | VERIFIED                                                                                 |
+| Typecheck and Convex typecheck | Passed                                               | VERIFIED                                                                                 |
+| Lint and formatting            | 0 problems; Prettier clean                           | VERIFIED                                                                                 |
+| Production build               | Passed, precache 19 static entries                   | VERIFIED                                                                                 |
+| Dependency audit               | exit 0 at high; 3 moderate build-tool advisories     | Accepted (F-029)                                                                         |
+| Semgrep                        | 0 findings, 129 files                                | VERIFIED                                                                                 |
+| Gitleaks 8.30.1                | History and tracked files: 0 leaks                   | VERIFIED                                                                                 |
+| ZAP passive baseline           | 0 FAIL, 7 WARN, 61 PASS                              | Warnings triaged in `docs/security/DAST_SCOPE.md`                                        |
+| Service-worker cache review    | Static assets only; no learner data or API responses | VERIFIED                                                                                 |
+| Authenticated DAST             | Not run                                              | BLOCKED: staging and second identity (plan in `docs/release/AUTHENTICATED_DAST_PLAN.md`) |
+| Independent penetration test   | Not run                                              | DEFERRED by owner to 12 June 2027                                                        |
+
+The seven ZAP warnings are unchanged from the Phase 5 triage: missing header-only protections that GitHub Pages cannot set, a meta-delivered CSP, informational caching/SPA notices, and COEP deliberately omitted for Google Identity. None was suppressed.

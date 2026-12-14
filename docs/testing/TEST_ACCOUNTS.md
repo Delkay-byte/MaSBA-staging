@@ -48,3 +48,18 @@ If any test-only credential is ever needed, it goes in `.env.test.local`, which 
 ## 7. Live collaboration status
 
 **OWNER ACTION REQUIRED.** A second authenticated browser session is needed for the live two-account check described in `docs/ROLE_PERMISSION_MATRIX.md`. Backend tests alone do not prove the live session.
+
+## Exact steps for the second Google identity
+
+1. Sign in to `https://console.cloud.google.com/apis/credentials/consent?project=939269777400` as the project owner.
+2. Open **Audience** (older UI: **OAuth consent screen**).
+3. Under **Test users**, choose **Add users**.
+4. Enter the second Google account address and save.
+5. In MaSBA, sign out of the Google session or use a separate browser profile.
+6. Press **Reconnect** or **Connect Google Drive** and choose that account.
+7. Accept the invitation sent by the owner account.
+8. Assign the subject from Settings -> Shared classes, or from the class owner's subject settings.
+
+If the consent screen shows "Access blocked: MaSBA has not completed the Google verification process", the account is not yet a test user. Repeat steps 1-4.
+
+Do not enter a real password in MaSBA, a script or a report.

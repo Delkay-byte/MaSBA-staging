@@ -1,0 +1,15 @@
+# Owner action register
+
+**Date:** 14 December 2026
+
+| #   | Action                             | Exact steps                                                                                                                                                                                                                                  | Unblocks                                          |
+| --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | Approve staging publication        | Review `docs/release/STAGING_PUBLICATION_CHECKLIST.md` and reply with explicit approval. Nothing is published by this document.                                                                                                              | Staging URL, phone acceptance, authenticated DAST |
+| 2   | Add a second Google test identity  | Sign in to `https://console.cloud.google.com/apis/credentials/consent?project=939269777400` as the project owner → **Audience** → **Test users** → **Add users** → enter the second account → Save. Then sign that account in once to MaSBA. | Live two-account collaboration                    |
+| 3   | Retest Drive expiry and revocation | In the staging or local app: connect Drive, then revoke MaSBA at `https://myaccount.google.com/permissions`, return to Archives and try a backup. Expected: "Reconnect needed", token cleared, records kept. Reconnect and retry.            | Drive expiry/revocation gate                      |
+| 4   | Phone acceptance                   | After staging is live, follow `docs/DEVICE_QA.md` on the physical phone and fill the results table.                                                                                                                                          | Phone gate                                        |
+| 5   | Teacher acceptance                 | `docs/release/TEACHER_ACCEPTANCE.md` with wife and selected teachers, synthetic data.                                                                                                                                                        | Teacher gate                                      |
+| 6   | Independent penetration test       | Deferred to **12 June 2027**. Commission an independent tester before production learner data if policy requires it.                                                                                                                         | Residual security risk                            |
+| 7   | Production deployment approval     | Separate from staging. Production Convex and frontend publication are not approved.                                                                                                                                                          | Production                                        |
+
+No owner action in this register has been performed.

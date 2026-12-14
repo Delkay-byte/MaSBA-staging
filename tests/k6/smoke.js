@@ -7,8 +7,8 @@ import { check, sleep } from 'k6';
  *   k6 run tests/k6/smoke.js -e BASE_URL=http://localhost:4173
  */
 export const options = {
-  vus: 1,
-  duration: '5s',
+  vus: Number(__ENV.VUS || 1),
+  duration: __ENV.DURATION || '5s',
   thresholds: {
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(95)<500'],

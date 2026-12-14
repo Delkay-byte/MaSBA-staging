@@ -1,0 +1,22 @@
+# Release register
+
+**Date:** 14 December 2026
+**Statuses:** VERIFIED · IMPLEMENTED BUT NOT VERIFIED · BLOCKED · OWNER ACTION REQUIRED · DEFERRED · NOT IMPLEMENTED
+
+| #   | Gate                                                          | Status                                                                                                                    | Evidence / blocker                                                                                        |
+| --- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | No unresolved critical/high data-integrity or security defect | **VERIFIED locally**                                                                                                      | Findings register: all critical/high code findings fixed; live-only gaps tracked separately               |
+| 2   | Local-first marks persistence and recovery                    | **VERIFIED**                                                                                                              | 137 tests, raw-draft E2E, offline restart, failure-path store tests                                       |
+| 3   | Collaboration permissions and conflicts                       | **VERIFIED locally**                                                                                                      | `convex/collab.test.ts` 8 cases, frontend outbox tests                                                    |
+| 4   | Authenticated collaboration performance                       | **BLOCKED**                                                                                                               | No JSON function endpoint or short-lived synthetic token. Static frontend baseline measured at 1/5/10 VUs |
+| 5   | Google Drive backup and recovery                              | **VERIFIED live** for connect/upload/list/download/restore. **OWNER ACTION REQUIRED** for reload/expiry/revocation retest |
+| 6   | Authenticated security testing                                | **BLOCKED**                                                                                                               | Staging not published; second authenticated account missing. Passive ZAP baseline VERIFIED                |
+| 7   | Staging release checks                                        | **OWNER ACTION REQUIRED**                                                                                                 | Candidate built and verified locally; publication needs explicit approval                                 |
+| 8   | Real phone acceptance                                         | **OWNER ACTION REQUIRED**                                                                                                 | Guide ready in `docs/DEVICE_QA.md`                                                                        |
+| 9   | Teacher acceptance                                            | **OWNER ACTION REQUIRED**                                                                                                 | Journey ready in `docs/release/TEACHER_ACCEPTANCE.md`                                                     |
+| 10  | Production configuration and rollback documented              | **VERIFIED as documentation**                                                                                             | `docs/release/PRODUCTION_DEPLOYMENT_PLAN.md`; nothing deployed                                            |
+| 11  | Independent penetration-test deferral handled                 | **DEFERRED**                                                                                                              | Owner risk acceptance, review 12 June 2027. Not verified                                                  |
+
+## Decision rule
+
+Any unmet mandatory gate means **NO-GO** for production learner records. See `docs/release/PHASE_7_REPORT.md`.

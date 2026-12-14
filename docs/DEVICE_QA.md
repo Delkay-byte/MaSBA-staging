@@ -94,3 +94,32 @@ Status until the owner returns results: **OWNER ACTION REQUIRED**. No physical-d
 | Backup and recovery                         | NOT TESTED |
 
 Allowed values: PASS, FAIL, NOT TESTED. The owner fills this after staging is published and installed on the phone.
+
+## Phone installation instructions
+
+### Android Chrome
+
+1. Open the staging URL in Chrome.
+2. Tap the three-dot menu.
+3. Tap **Add to Home screen** or **Install app**.
+4. Confirm **Install**.
+5. Open MaSBA from the home screen.
+
+### iPhone and iPad Safari
+
+1. Open the staging URL in Safari (not Chrome on iPhone).
+2. Tap the Share button.
+3. Tap **Add to Home Screen**.
+4. Tap **Add**.
+5. Open MaSBA from the home screen.
+
+### During the test
+
+- Keep the phone charged and connected for the first sign-in.
+- Turn on airplane mode only when the guide asks.
+- Take a screenshot of any error, but never of real learner names.
+- If the app shows "Reconnect needed", reconnect before expecting sync.
+
+### Tablet
+
+Repeat the install steps on a tablet if available. Check that the marks table scrolls sideways without hiding the learner name column.

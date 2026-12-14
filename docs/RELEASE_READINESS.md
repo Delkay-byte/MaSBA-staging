@@ -1,4 +1,4 @@
-# Release Readiness — Phase 3
+# Release Readiness
 
 **Date:** 14 December 2026
 **Repository:** local `main`, no remote configured. Nothing pushed, merged or deployed publicly.
@@ -244,3 +244,14 @@ The authoritative latest passive baseline on the production build is **0 FAIL, 7
 ### Tutorials
 
 Eight written guides are implemented with a reusable overlay: app tour, class creation, learners, marks entry, results, analytics, backup, collaboration. Progress is per teacher in local storage, never global. See `docs/user-guide/TUTORIALS.md`.
+
+## 13. Phase 7 pointer - 14 December 2026
+
+Phase 7 is a release-closure phase. The current decision, evidence and remaining gates are in:
+
+- `docs/release/PHASE_7_BASELINE.md`
+- `docs/release/RELEASE_REGISTER.md`
+- `docs/release/OWNER_ACTIONS.md`
+- `docs/release/PHASE_7_REPORT.md`
+
+Decision: **NO-GO for production learner records.** Mandatory gates remain: staging publication approval, authenticated DAST, live two-account collaboration, Drive expiry/revocation retest, physical-phone acceptance, teacher acceptance and the deferred independent assessment.

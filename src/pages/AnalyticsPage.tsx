@@ -11,6 +11,7 @@ import {
   computeOverallResults,
   computeSubjectResults,
   computeSubjectSummary,
+  isAssignedToMe,
   scoreDistribution,
   subjectCompletion,
 } from '../domain/assessment';
@@ -21,6 +22,7 @@ export function AnalyticsPage() {
   const store = useWorkspaceStore();
   const context = useActiveContext();
   const [learnerId, setLearnerId] = useState('');
+  const [onlyMine, setOnlyMine] = useState(true);
 
   if (!context.cls) {
     return (
@@ -42,10 +44,11 @@ export function AnalyticsPage() {
 
   const classId = context.cls.id;
   const subjects = context.subjects;
+  const visibleSubjects = onlyMine ? subjects.filter(isAssignedToMe) : subjects;
   const learners = context.learners;
   const overall = computeOverallResults(workspace, classId);
   const classSummary = computeClassSummary(workspace, classId);
-  const subjectData = subjects.map((subject) => ({
+  const subjectData = visibleSubjects.map((subject) => ({
     subject,
     results: computeSubjectResults(workspace, subject.id),
     summary: computeSubjectSummary(workspace, subject.id),
@@ -71,7 +74,7 @@ export function AnalyticsPage() {
   const learnerRows = learners
     .map((learner) => {
       const result = overallById.get(learner.id);
-      const subjectPercentages = subjects.map((subject) => {
+      const subjectPercentages = visibleSubjects.map((subject) => {
         const subjectResult = computeSubjectResults(workspace, subject.id).find(
           (r) => r.learnerId === learner.id,
         );
@@ -107,7 +110,7 @@ export function AnalyticsPage() {
   const selectedLearner =
     learnerRows.find((row) => row.learner.id === learnerId) ?? learnerRows[0] ?? null;
   const selectedSubjectBreakdown = selectedLearner
-    ? subjects.map((subject) => {
+    ? visibleSubjects.map((subject) => {
         const result = computeSubjectResults(workspace, subject.id).find(
           (r) => r.learnerId === selectedLearner.learner.id,
         );
@@ -142,6 +145,26 @@ export function AnalyticsPage() {
         subtitle={`${context.cls.name} · ${context.term?.name ?? 'No term'} · ${context.year?.name ?? 'No year'}`}
         actions={
           <div className="row">
+            <div className="segmented" role="tablist" aria-label="Subject scope">
+              <button
+                className={onlyMine ? 'active' : ''}
+                onClick={() => setOnlyMine(true)}
+                role="tab"
+                aria-selected={onlyMine}
+                type="button"
+              >
+                My subjects
+              </button>
+              <button
+                className={!onlyMine ? 'active' : ''}
+                onClick={() => setOnlyMine(false)}
+                role="tab"
+                aria-selected={!onlyMine}
+                type="button"
+              >
+                All subjects
+              </button>
+            </div>
             <select
               className="select"
               style={{ width: 190 }}
@@ -197,7 +220,11 @@ export function AnalyticsPage() {
           <div>
             <div className="kpi-value">{formatNumber(classSummary.average)}</div>
             <div className="kpi-label">Class average</div>
-            <div className="kpi-note">Across available subject results</div>
+            <div className="kpi-note">
+              {overall.blockingReason === 'fewer-than-two-subjects'
+                ? 'Overall unavailable: other subject results not supplied'
+                : 'Across available subject results'}
+            </div>
           </div>
         </div>
         <div className="kpi">

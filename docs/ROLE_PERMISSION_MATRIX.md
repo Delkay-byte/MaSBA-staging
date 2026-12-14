@@ -34,6 +34,8 @@ Legend: **Yes** = implemented; **No** = not available; **Cond.** = conditional.
 | Finalize overall results           | Yes                   | Cond.                              | No      | No        | Requires all learners complete.                                        |
 | Reopen results                     | Yes                   | Cond.                              | No      | No        | Requires a reason; audited.                                            |
 | Configure schemes and weights      | Yes                   | Cond.                              | No      | No        | Changes affect calculations.                                           |
+| Choose the subjects she teaches    | Yes                   | Cond.                              | No      | No        | `assignedToMe`; does not change overall inclusion.                     |
+| Choose subjects for overall        | Yes                   | Cond.                              | No      | No        | `includeInOverall`.                                                    |
 | Add/edit learners                  | Yes                   | Cond.                              | No      | No        | IDs are permanent.                                                     |
 | Export CSV                         | Yes                   | Cond.                              | No      | No        | Contains personal data.                                                |
 | Download full backup               | Yes                   | Cond.                              | No      | No        | Contains personal data.                                                |
@@ -62,6 +64,10 @@ Legend: **Yes** = implemented; **No** = not available; **Cond.** = conditional.
 - No student or parent portal.
 - No approval workflow by a second human.
 - No server-side policy enforcement point.
+
+### 4.1 Other teachers
+
+There is no "other teacher" role in the application. A subject may carry an optional source label, and the data model keeps results per subject against one master learner ID, so results could be combined later. That is not a sharing feature. Several teachers editing the same records would require an explicit authentication, authorisation, conflict and audit design. It is **not implemented**, and MaSBA assumes one teacher per workspace.
 
 ## 5. Owner actions for real deployment
 

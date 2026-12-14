@@ -40,6 +40,23 @@ If you have no class yet, go to **Classes** and create one, or import your Excel
 
 The marks are then saved as a new class. Nothing is rounded or changed without your decision.
 
+## 3.1 Choose the subjects you teach
+
+You may teach every subject, one subject, or a few.
+
+1. Open **Classes**.
+2. Find your class and press the book icon (**Manage subjects**).
+3. For each subject:
+   - tick **I teach this** if you handle it;
+   - tick **Counts towards overall** if it must be part of the overall class position;
+   - optionally type the teacher or source name.
+4. Add your own subject with **Add subject** if it is not listed.
+5. Press **Save changes**.
+
+In **Marks Entry** you can switch between **My subjects** and **All subjects**. A single-subject teacher can work entirely in her subject: learners, marks, totals, subject positions and subject analytics. She does not have to set up or mark unrelated subjects.
+
+Overall class positions need at least two required subjects with complete results. If other teachers' results have not been supplied, MaSBA shows **Overall positions unavailable** instead of ranking from one subject.
+
 ## 4. Enter marks
 
 Open **Marks Entry**.
@@ -73,7 +90,8 @@ If you see **provisional**, it means some marks are still missing. A provisional
 ## 6. Check positions
 
 - Each subject has its own position.
-- The overall position uses the average of all subjects, with each subject counting equally unless you deliberately change the weighting in **Settings**.
+- The overall position uses the average of all required subjects, with each subject counting equally unless you deliberately change the weighting in **Settings**.
+- Overall positions appear only when at least two required subjects have complete results. One subject never gives an overall position.
 - Learners with exactly the same score share a position. The next position is skipped (1, 2, 2, 4). This matches the Excel workbook.
 
 ## 7. Look at the analytics
@@ -153,6 +171,8 @@ You can also reuse a roster for a new term in **Classes** (the copy button). Thi
 | You imported the wrong sheet  | Use **Undo** immediately, or restore a backup from Archives.                                                                                      |
 | You cannot edit a mark        | The results may be finalized. Reopen them in Results → Finalization.                                                                              |
 | Google window does not open   | Allow pop-ups for MaSBA, then try again.                                                                                                          |
+
+If the overall position is a dash or says **unavailable**, fewer than two required subjects have results. Ask the other teacher for their subject, or add the required subjects in Classes → Manage subjects.
 
 ## 15. Privacy
 

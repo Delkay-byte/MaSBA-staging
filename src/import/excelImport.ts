@@ -512,6 +512,8 @@ export function commitImport(
       code: resolution.subjectName.slice(0, 3).toUpperCase(),
       schemeId,
       includeInOverall: true,
+      assignedToMe: true,
+      teacherLabel: '',
       createdAt: timestamp,
       updatedAt: timestamp,
     };

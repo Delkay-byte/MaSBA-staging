@@ -73,6 +73,13 @@ export interface Subject {
   schemeId: Id;
   /** Participates in the overall class average. */
   includeInOverall: boolean;
+  /**
+   * The teacher using this workspace handles this subject.
+   * Missing on legacy records means true.
+   */
+  assignedToMe?: boolean;
+  /** Teacher or source label when results are combined from another teacher. */
+  teacherLabel?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -108,6 +115,7 @@ export type AuditAction =
   | 'class.create'
   | 'term.create'
   | 'subject.create'
+  | 'subject.update'
   | 'scheme.update'
   | 'results.finalize'
   | 'results.reopen'

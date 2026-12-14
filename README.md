@@ -10,9 +10,10 @@ MaSBA turns the repetitive part of terminal reporting into one workflow: import 
 
 - **Excel import with a real preview.** Reads `.xlsx`/`.xls` in the browser. Detects subject sheets, assessment components and maxima, duplicate worksheets, potential spelling discrepancies, duplicate learners and invalid marks. Nothing is committed until the teacher confirms.
 - **Master learner records.** Permanent internal IDs, not names or row numbers. Similar names are never merged automatically.
+- **Teacher subject scope.** Configure which subjects you handle. Single-subject teachers are not forced into unrelated subjects, and marks/analytics can be filtered to your subjects.
 - **Configurable assessment schemes.** Components and maxima per subject. The supplied workbook scheme (CA 50 + scaled exam 50 = 100) is the default.
 - **Fast marks grid.** Keyboard navigation, multi-cell paste, validation, missing-vs-zero distinction, live totals and positions, undo, debounced autosave.
-- **Deterministic ranking.** Competition ranking (1, 2, 2, 4) for each subject and for the overall class average. Ties are never broken alphabetically. Overall averages normalize each subject to 100 and use equal weighting by default.
+- **Deterministic ranking.** Competition ranking (1, 2, 2, 4) for each subject and for the overall class average. Ties are never broken alphabetically. Overall averages normalize each subject to 100 and use equal weighting by default. An overall position needs at least two required subjects; one subject never produces one.
 - **Honest incomplete results.** A blank mark is never zero. Provisional positions are labelled. Final positions are withheld until required results are complete.
 - **Analytics from real data.** Class and subject performance, distribution, completion, top learners, support list, individual breakdown and historical comparison only when history exists. Pass rate appears only when a pass threshold is configured.
 - **Finalization and reopen.** Finalized marks are locked. Reopening requires a reason and writes an audit entry.
@@ -90,7 +91,7 @@ Current verified results are recorded in [docs/TEST_STRATEGY.md](docs/TEST_STRAT
 
 ## Release readiness
 
-**VERIFIED:** calculation parity against the supplied workbook (294 learner-subject comparisons, 0 mismatches), 49 unit tests, 15 browser checks across desktop, tablet and mobile, accessibility scan on primary pages, production build, dependency audit.
+**VERIFIED:** calculation parity against the supplied workbook (294 learner-subject comparisons, 0 mismatches), 58 unit tests, 18 browser checks across desktop, tablet and mobile, accessibility scan on primary pages, production build, dependency audit.
 
 **OWNER ACTION REQUIRED:**
 
@@ -104,4 +105,4 @@ Current verified results are recorded in [docs/TEST_STRATEGY.md](docs/TEST_STRAT
 
 ## Privacy
 
-Student names and marks are confidential. This repository contains no real learner records. Do not commit the supplied workbook or screenshots of real data. The production data file lives in the teacher's private Google Drive and is never published by MaSBA.
+Student names and marks are confidential. This repository contains no real learner records. The supplied workbook is used only as a local calculation reference; its learners are never seeded into the application. Do not commit the workbook or screenshots of real data. The production data file lives in the teacher's private Google Drive and is never published by MaSBA.

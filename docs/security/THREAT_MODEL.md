@@ -120,6 +120,7 @@
 - No hostile browser extension is installed.
 - The GitHub repository is private and access-controlled.
 - The teacher keeps independent backups.
+- Combining results from several teachers is not assumed. MaSBA stores per-subject results against one learner ID and can carry a source label, but it has **no sharing, authorisation or concurrent-editing design** for multiple teachers.
 
 If any assumption is false, the residual risk increases.
 

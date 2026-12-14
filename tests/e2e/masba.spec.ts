@@ -145,6 +145,43 @@ test('reusing a roster in a new term keeps learners and clears marks', async ({
   expect(oldTermValues.some((value) => value !== '')).toBe(true);
 });
 
+test('a new workspace starts empty and is not seeded with reference learners', async ({ page }) => {
+  await enterApp(page);
+  await expect(page.getByText('No class yet')).toBeVisible();
+  await expect(page.locator('.marks-grid')).toHaveCount(0);
+  await page.goto('/#/classes');
+  await expect(page.getByText('No academic year yet')).toBeVisible();
+  await page.goto('/#/learners');
+  await expect(page.getByText('No class selected')).toBeVisible();
+});
+
+test('teacher scope hides subjects she does not teach and blocks one-subject overall positions', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop-only subject-scope journey.');
+  await enterApp(page);
+  await importWorkbook(page);
+
+  await page.goto('/#/classes');
+  await page
+    .getByRole('button', { name: /Manage subjects for/i })
+    .first()
+    .click();
+  const maths = page.locator('.subject-row').filter({ hasText: 'MATHEMATICS' });
+  await maths.getByRole('checkbox', { name: 'I teach this' }).uncheck();
+  await maths.getByRole('checkbox', { name: 'Counts towards overall' }).uncheck();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await page.goto('/#/marks');
+  await expect(page.getByRole('tab', { name: /MATHEMATICS/ })).toHaveCount(0);
+  await page.getByRole('tab', { name: /^All subjects/ }).click();
+  await expect(page.getByRole('tab', { name: /MATHEMATICS/ })).toBeVisible();
+
+  await page.goto('/#/results');
+  await expect(page.getByText(/Overall class positions are unavailable/)).toBeVisible();
+  await expect(page.getByText('Overall unavailable').first()).toBeVisible();
+});
+
 test('CSV export downloads an Excel-friendly file', async ({ page }) => {
   await enterApp(page);
   await importWorkbook(page);

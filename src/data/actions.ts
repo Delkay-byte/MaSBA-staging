@@ -12,6 +12,7 @@ import type {
 } from '../domain/types';
 import { markKey } from '../domain/types';
 import { newId, normalizeName, nowIso } from '../domain/ids';
+import { computeOverallResults, computeSubjectResults } from '../domain/assessment';
 import { createDefaultScheme } from './seed';
 
 function mutate(workspace: Workspace, fn: (draft: Workspace) => void): Workspace {
@@ -171,11 +172,41 @@ export function addSubject(
       code: name.trim().slice(0, 3).toUpperCase(),
       schemeId: scheme.id,
       includeInOverall: true,
+      assignedToMe: true,
+      teacherLabel: '',
       createdAt: timestamp,
       updatedAt: timestamp,
     };
     draft.subjects.push(subject);
     audit(draft, 'subject.create', 'subject', subject.id, `Added subject ${subject.name}.`);
+  });
+}
+
+export function updateSubject(
+  workspace: Workspace,
+  subjectId: string,
+  patch: Partial<Pick<Subject, 'assignedToMe' | 'includeInOverall' | 'teacherLabel' | 'name'>>,
+): Workspace {
+  return mutate(workspace, (draft) => {
+    const subject = draft.subjects.find((s) => s.id === subjectId);
+    if (!subject) throw new Error('Subject not found.');
+    if (patch.name !== undefined) {
+      const trimmed = patch.name.trim();
+      if (!trimmed) throw new Error('A subject needs a name.');
+      subject.name = trimmed;
+      subject.code = trimmed.slice(0, 3).toUpperCase();
+    }
+    if (patch.assignedToMe !== undefined) subject.assignedToMe = patch.assignedToMe;
+    if (patch.includeInOverall !== undefined) subject.includeInOverall = patch.includeInOverall;
+    if (patch.teacherLabel !== undefined) subject.teacherLabel = patch.teacherLabel.trim();
+    subject.updatedAt = nowIso();
+    audit(
+      draft,
+      'subject.update',
+      'subject',
+      subject.id,
+      `Updated subject ${subject.name} (${subject.assignedToMe === false ? 'not mine' : 'mine'}, ${subject.includeInOverall ? 'counts' : 'does not count'} towards overall).`,
+    );
   });
 }
 
@@ -272,6 +303,21 @@ export function finalizeResults(
   note?: string,
 ): Workspace {
   return mutate(workspace, (draft) => {
+    if (scope === 'overall') {
+      const overall = computeOverallResults(draft, classId);
+      if (!overall.finalReady) {
+        throw new Error(
+          overall.blockingReason === 'fewer-than-two-subjects'
+            ? 'Overall results need at least two required subjects with results.'
+            : 'Overall results cannot be finalized until every learner has complete results for all required subjects.',
+        );
+      }
+    } else if (subjectId) {
+      const subjectResults = computeSubjectResults(draft, subjectId);
+      if (subjectResults.length === 0 || subjectResults.some((result) => !result.complete)) {
+        throw new Error('Subject results cannot be finalized while marks are incomplete.');
+      }
+    }
     const id = scope === 'subject' ? `final_subject_${subjectId}` : `final_overall_${classId}`;
     draft.finalizations[id] = {
       id,

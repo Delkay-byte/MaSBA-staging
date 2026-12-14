@@ -152,13 +152,34 @@ export interface OverallComputation {
   results: OverallResult[];
   finalReady: boolean;
   includedSubjects: Subject[];
+  /** Why overall positions are unavailable, or incomplete-results when provisional. */
+  blockingReason:
+    'no-learners' | 'no-subjects' | 'fewer-than-two-subjects' | 'incomplete-results' | null;
 }
+
+/** Legacy subjects predate the scope field and belong to the teacher. */
+export function isAssignedToMe(subject: Subject): boolean {
+  return subject.assignedToMe !== false;
+}
+
+export function subjectsForTeacher(workspace: Workspace, classId: string): Subject[] {
+  return workspace.subjects.filter(
+    (subject) => subject.classId === classId && isAssignedToMe(subject),
+  );
+}
+
+/**
+ * Overall positions need at least two required subjects. A single subject is a
+ * subject result, never an overall class position.
+ */
+export const MIN_SUBJECTS_FOR_OVERALL = 2;
 
 export function computeOverallResults(workspace: Workspace, classId: string): OverallComputation {
   const learners = activeLearners(workspace, classId);
   const subjects = workspace.subjects.filter(
     (subject) => subject.classId === classId && subject.includeInOverall,
   );
+  const rankable = subjects.length >= MIN_SUBJECTS_FOR_OVERALL;
 
   const perSubject = new Map<string, Map<string, SubjectResult>>();
   for (const subject of subjects) {
@@ -189,7 +210,7 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
 
     const weightSum = weighted.reduce((sum, item) => sum + item.weight, 0);
     const average =
-      weightSum > 0
+      rankable && weightSum > 0
         ? weighted.reduce((sum, item) => sum + item.value * item.weight, 0) / weightSum
         : null;
 
@@ -204,16 +225,18 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
     };
   });
 
-  const provisional = rankScores(
-    results
-      .filter((r): r is OverallResult & { average: number } => r.average !== null)
-      .map((r) => ({ id: r.learnerId, score: r.average })),
-  );
+  const provisional = rankable
+    ? rankScores(
+        results
+          .filter((r): r is OverallResult & { average: number } => r.average !== null)
+          .map((r) => ({ id: r.learnerId, score: r.average })),
+      )
+    : new Map<string, number>();
   for (const result of results) {
     result.provisionalPosition = provisional.get(result.learnerId) ?? null;
   }
 
-  const finalReady = results.length > 0 && results.every((r) => r.complete);
+  const finalReady = rankable && results.length > 0 && results.every((r) => r.complete);
   if (finalReady) {
     const final = rankScores(results.map((r) => ({ id: r.learnerId, score: r.average ?? 0 })));
     for (const result of results) {
@@ -221,7 +244,18 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
     }
   }
 
-  return { results, finalReady, includedSubjects: subjects };
+  const blockingReason =
+    subjects.length === 0
+      ? 'no-subjects'
+      : learners.length === 0
+        ? 'no-learners'
+        : !rankable
+          ? 'fewer-than-two-subjects'
+          : results.every((result) => result.complete)
+            ? null
+            : 'incomplete-results';
+
+  return { results, finalReady, includedSubjects: subjects, blockingReason };
 }
 
 export function computeSubjectSummary(workspace: Workspace, subjectId: string): SubjectSummary {

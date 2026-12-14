@@ -64,7 +64,7 @@ tests/e2e/    Playwright journeys and synthetic workbook fixture
 All totals and positions are recomputed from the workspace in the browser.
 
 - Subject result: CA components summed (partial sums preserved, as in the workbook), raw exam scaled, total, percentage, completion flag, provisional rank and final rank when the subject is fully complete.
-- Overall result: each required subject percentage, equal-weighted average by default, completion flag, provisional rank and final rank when every active learner is complete.
+- Overall result: each required subject percentage, equal-weighted average by default, completion flag, provisional rank and final rank when every active learner is complete. At least two required subjects are needed before any overall average or position is produced.
 
 ### 3.3 Persistence and sync
 
@@ -108,11 +108,20 @@ The `Workspace` aggregate is a schema-versioned document with:
 
 - academic years, terms, classes;
 - learners with permanent IDs and a normalized name used only for matching suggestions;
-- subjects and assessment schemes (components, maxima, exam scale);
+- subjects and assessment schemes (components, maxima, exam scale); each subject records whether this teacher handles it, whether it counts towards overall positions, and an optional source label;
 - marks keyed by `subject::learner::component`, with `null` distinct from `0`;
 - finalizations (subject or overall), audits and settings.
 
 In Google Drive it is stored across tabs: `_meta`, `academic_years`, `terms`, `classes`, `learners`, `subjects`, `schemes`, `marks`, `finalizations`, `audit`, `settings`. Row numbers are never identifiers. See `src/data/google/serialize.ts`.
+
+### 4.1 Teacher scope and combined subject results
+
+`Subject.assignedToMe` separates "subjects I handle" from "subjects required for the overall position". `Subject.includeInOverall` controls the latter. Legacy subjects with no scope field are treated as the teacher's own.
+
+- Marks tabs and the analytics subject filter default to the teacher's subjects, with an **All subjects** switch.
+- Overall positions always consider every required subject, not just the teacher's.
+- One subject produces no overall average or position. The computation returns a blocking reason (`fewer-than-two-subjects`, `incomplete-results`, `no-subjects`, `no-learners`) that the UI states plainly.
+- Combining results from different teachers is supported at the data level by per-subject rows keyed by the same learner ID, plus an optional `teacherLabel`. **Sharing is not implemented.** Several teachers cannot safely share or edit one workspace without an explicit authentication, authorisation and conflict design; MaSBA does not pretend otherwise.
 
 ## 5. Calculation authority and the backend conflict
 

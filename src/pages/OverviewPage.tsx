@@ -35,12 +35,12 @@ export function OverviewPage() {
       <>
         <PageHeader
           title="Overview"
-          subtitle="Set up your first class, or bring in the existing Excel workbook."
+          subtitle="Set up your first class, or bring in your existing Excel workbook."
         />
         <EmptyState
           icon={<GraduationCap size={22} />}
           title="No class yet"
-          description="Create an academic year, term and class, or import the existing workbook to build them automatically."
+          description="Create an academic year, term and class, or import your existing workbook to build them automatically."
           action={
             <div className="row">
               <Link className="btn btn-primary" to="/classes">
@@ -100,9 +100,12 @@ export function OverviewPage() {
     });
   }
   if (!overall.finalReady) {
+    const blocked = overall.blockingReason === 'fewer-than-two-subjects';
     actionItems.push({
-      title: 'Overall positions are provisional',
-      sub: `${overall.results.filter((r) => !r.complete).length} learner result(s) still incomplete.`,
+      title: blocked ? 'Overall positions unavailable' : 'Overall positions are provisional',
+      sub: blocked
+        ? 'Results from other required subjects have not been supplied.'
+        : `${overall.results.filter((r) => !r.complete).length} learner result(s) still incomplete.`,
       to: '/results',
       tone: 'warning',
     });

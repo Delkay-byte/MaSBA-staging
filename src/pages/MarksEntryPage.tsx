@@ -6,7 +6,12 @@ import { Badge, EmptyState } from '../components/ui';
 import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useActiveContext } from '../app/selectors';
 import { useToast } from '../app/ToastProvider';
-import { computeSubjectResults, schemeById, subjectCompletion } from '../domain/assessment';
+import {
+  computeSubjectResults,
+  isAssignedToMe,
+  schemeById,
+  subjectCompletion,
+} from '../domain/assessment';
 import { setMark, setMarksBulk, type BulkMark } from '../data/actions';
 import { formatNumber, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
@@ -39,7 +44,10 @@ export function MarksEntryPage() {
   const store = useWorkspaceStore();
   const toast = useToast();
   const context = useActiveContext();
-  const subjects = context.subjects;
+  const allSubjects = context.subjects;
+  const mySubjects = useMemo(() => allSubjects.filter(isAssignedToMe), [allSubjects]);
+  const [subjectScope, setSubjectScope] = useState<'mine' | 'all'>('mine');
+  const subjects = subjectScope === 'mine' && mySubjects.length > 0 ? mySubjects : allSubjects;
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(
     subjects[0]?.id ?? null,
   );
@@ -365,6 +373,32 @@ export function MarksEntryPage() {
           </Link>
         </div>
       ) : null}
+
+      <div className="row-between" style={{ marginBottom: 10 }}>
+        <div className="segmented" role="tablist" aria-label="Subject scope">
+          <button
+            className={subjectScope === 'mine' ? 'active' : ''}
+            onClick={() => setSubjectScope('mine')}
+            role="tab"
+            aria-selected={subjectScope === 'mine'}
+            type="button"
+          >
+            My subjects ({mySubjects.length})
+          </button>
+          <button
+            className={subjectScope === 'all' ? 'active' : ''}
+            onClick={() => setSubjectScope('all')}
+            role="tab"
+            aria-selected={subjectScope === 'all'}
+            type="button"
+          >
+            All subjects ({allSubjects.length})
+          </button>
+        </div>
+        {mySubjects.length < allSubjects.length ? (
+          <span className="hint">Subjects you do not teach are hidden unless you choose All.</span>
+        ) : null}
+      </div>
 
       <div className="tabs" role="tablist" aria-label="Subjects" style={{ marginBottom: 14 }}>
         {subjects.map((item) => {

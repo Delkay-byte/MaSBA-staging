@@ -207,6 +207,31 @@ describe('overall class results', () => {
 
   it('produces shared overall positions when all results are complete', () => {
     const workspace = makeWorkspace({ learnerNames: ['A', 'B', 'C'] });
+    workspace.subjects.push({
+      ...workspace.subjects[0],
+      id: 'subject_2',
+      name: 'Mathematics',
+      schemeId: 'scheme_1',
+    });
+    for (const learnerId of ['learner_1', 'learner_2', 'learner_3']) {
+      const marks =
+        learnerId === 'learner_3'
+          ? { test1: 10, group: 10, test2: 10, project: 10, exam: 50 }
+          : { test1: 20, group: 10, test2: 10, project: 10, exam: 100 };
+      fillSubject(workspace, learnerId, marks);
+      fillSubject(workspace, learnerId, marks, 'subject_2');
+    }
+    const overall = computeOverallResults(workspace, 'class_1');
+    expect(overall.finalReady).toBe(true);
+    expect(overall.blockingReason).toBeNull();
+    const positions = new Map(overall.results.map((r) => [r.learnerId, r.finalPosition]));
+    expect(positions.get('learner_1')).toBe(1);
+    expect(positions.get('learner_2')).toBe(1);
+    expect(positions.get('learner_3')).toBe(3);
+  });
+
+  it('never produces an overall position from a single subject', () => {
+    const workspace = makeWorkspace({ learnerNames: ['A'] });
     fillSubject(workspace, 'learner_1', {
       test1: 20,
       group: 10,
@@ -214,20 +239,37 @@ describe('overall class results', () => {
       project: 10,
       exam: 100,
     });
-    fillSubject(workspace, 'learner_2', {
+    const overall = computeOverallResults(workspace, 'class_1');
+    expect(overall.includedSubjects).toHaveLength(1);
+    expect(overall.finalReady).toBe(false);
+    expect(overall.blockingReason).toBe('fewer-than-two-subjects');
+    expect(overall.results[0].provisionalPosition).toBeNull();
+    expect(overall.results[0].finalPosition).toBeNull();
+    expect(overall.results[0].average).toBeNull();
+  });
+
+  it('marks overall positions incomplete when another required subject has no results', () => {
+    const workspace = makeWorkspace({ learnerNames: ['A'] });
+    workspace.subjects.push({
+      ...workspace.subjects[0],
+      id: 'subject_2',
+      name: 'Mathematics',
+      schemeId: 'scheme_1',
+    });
+    fillSubject(workspace, 'learner_1', {
       test1: 20,
       group: 10,
       test2: 10,
       project: 10,
       exam: 100,
     });
-    fillSubject(workspace, 'learner_3', { test1: 10, group: 10, test2: 10, project: 10, exam: 50 });
     const overall = computeOverallResults(workspace, 'class_1');
-    expect(overall.finalReady).toBe(true);
-    const positions = new Map(overall.results.map((r) => [r.learnerId, r.finalPosition]));
-    expect(positions.get('learner_1')).toBe(1);
-    expect(positions.get('learner_2')).toBe(1);
-    expect(positions.get('learner_3')).toBe(3);
+    expect(overall.finalReady).toBe(false);
+    expect(overall.blockingReason).toBe('incomplete-results');
+    expect(overall.results[0].complete).toBe(false);
+    expect(overall.results[0].missingSubjectIds).toEqual(['subject_2']);
+    expect(overall.results[0].provisionalPosition).toBe(1);
+    expect(overall.results[0].finalPosition).toBeNull();
   });
 
   it('uses explicit custom weights only when configured', () => {

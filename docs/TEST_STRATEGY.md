@@ -26,16 +26,16 @@
 
 Run on 14 December 2026 on Windows, Node 22.23.2.
 
-| Command                         | Result                                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                      | **49 tests passed**, 7 files                                                                                                                                   |
-| `npm run typecheck`             | **Passed**, no errors                                                                                                                                          |
-| `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                                                |
-| `npm run format:check`          | **Passed**                                                                                                                                                     |
-| `npm run build`                 | **Passed**; static bundle with code-split import                                                                                                               |
-| `npm run e2e`                   | **15 passed, 3 skipped** (mobile repeats the accessibility scan, tablet overflow and roster-history checks, skipped because they run from the desktop project) |
-| `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                                        |
-| Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                                                 |
+| Command                         | Result                                                                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                      | **58 tests passed**, 9 files                                                                                                                                                  |
+| `npm run typecheck`             | **Passed**, no errors                                                                                                                                                         |
+| `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                                                               |
+| `npm run format:check`          | **Passed**                                                                                                                                                                    |
+| `npm run build`                 | **Passed**; static bundle with code-split import                                                                                                                              |
+| `npm run e2e`                   | **18 passed, 4 skipped** (mobile repeats the accessibility scan, tablet overflow, roster-history and subject-scope checks, skipped because they run from the desktop project) |
+| `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                                                       |
+| Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                                                                |
 
 ## 4. Calculation coverage
 
@@ -52,6 +52,8 @@ Unit tests cover:
 - a second scheme with different maxima (total 70);
 - overall normalization across different subject maxima;
 - overall final positions only when complete;
+- **one subject never yields an overall average or position**;
+- **a missing required subject marks the overall result incomplete while a provisional rank remains**;
 - explicit custom weights;
 - completion counts;
 - competition ranking, multiple tie groups, floating-point ties, negative/zero scores, median.
@@ -68,6 +70,8 @@ Synthetic workbook tests cover:
 - commit with stable learner IDs and marks;
 - confirmed merge of a name variant into one master learner;
 - refusal to commit with no selected sheets.
+
+A separate action test covers subject scope (`assignedToMe`), the one-subject overall guard and the data-layer finalization guards. A seed test proves a new workspace has no classes, learners, subjects or marks.
 
 The real workbook was additionally inspected and compared locally. Observed structure: 7 sheets, 49 learners each, one duplicate sheet, one spelling variant, missing terminal exam marks in four subjects and one English learner. No real learner data was committed.
 
@@ -92,6 +96,8 @@ Each journey runs on desktop Chromium and Pixel 5 emulation:
 7. Tablet-width overflow check (820×1180, desktop project).
 8. Roster reuse in a new term: learners and subjects copied, marks absent; the old term is reopened from Archives and its marks return.
 9. Check that no primary route causes horizontal page overflow on desktop and mobile.
+10. A fresh workspace starts empty; no reference learners are seeded.
+11. Subject scope: hiding a subject the teacher does not teach, showing it again under All subjects, and the one-subject overall-unavailable state.
 
 ## 8. Accessibility
 

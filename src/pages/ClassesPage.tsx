@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BookOpen,
   CalendarDays,
   Copy,
   FileSpreadsheet,
@@ -13,7 +14,14 @@ import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal } from '../components/ui';
 import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useToast } from '../app/ToastProvider';
-import { createAcademicYear, createClass, createTerm, reuseClassStructure } from '../data/actions';
+import {
+  addSubject,
+  createAcademicYear,
+  createClass,
+  createTerm,
+  reuseClassStructure,
+  updateSubject,
+} from '../data/actions';
 import { formatDate } from '../lib/format';
 
 type ModalKind = 'year' | 'term' | 'class' | 'reuse' | null;
@@ -28,6 +36,79 @@ export function ClassesPage() {
   const [yearId, setYearId] = useState('');
   const [termId, setTermId] = useState('');
   const [reuseClassId, setReuseClassId] = useState('');
+  const [subjectClassId, setSubjectClassId] = useState<string | null>(null);
+  const [subjectDrafts, setSubjectDrafts] = useState<
+    Record<string, { assignedToMe: boolean; includeInOverall: boolean; teacherLabel: string }>
+  >({});
+  const [newSubjectName, setNewSubjectName] = useState('');
+
+  const subjectClass = workspace.classes.find((cls) => cls.id === subjectClassId) ?? null;
+  const subjectClassSubjects = subjectClass
+    ? workspace.subjects.filter((subject) => subject.classId === subjectClass.id)
+    : [];
+
+  const openSubjects = (classId: string) => {
+    const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+    setSubjectDrafts(
+      Object.fromEntries(
+        subjects.map((subject) => [
+          subject.id,
+          {
+            assignedToMe: subject.assignedToMe !== false,
+            includeInOverall: subject.includeInOverall,
+            teacherLabel: subject.teacherLabel ?? '',
+          },
+        ]),
+      ),
+    );
+    setNewSubjectName('');
+    setSubjectClassId(classId);
+  };
+
+  const draftFor = (subjectId: string) => {
+    const subject = workspace.subjects.find((item) => item.id === subjectId);
+    return (
+      subjectDrafts[subjectId] ?? {
+        assignedToMe: subject?.assignedToMe !== false,
+        includeInOverall: subject?.includeInOverall ?? true,
+        teacherLabel: subject?.teacherLabel ?? '',
+      }
+    );
+  };
+
+  const saveSubjects = () => {
+    if (!subjectClassId) return;
+    try {
+      store.update((current) => {
+        let next = current;
+        for (const [subjectId, draft] of Object.entries(subjectDrafts)) {
+          const subject = next.subjects.find((item) => item.id === subjectId);
+          if (!subject) continue;
+          const changed =
+            (subject.assignedToMe !== false) !== draft.assignedToMe ||
+            subject.includeInOverall !== draft.includeInOverall ||
+            (subject.teacherLabel ?? '') !== draft.teacherLabel.trim();
+          if (changed) next = updateSubject(next, subjectId, draft);
+        }
+        return next;
+      });
+      toast('Subject settings saved.', 'success');
+      setSubjectClassId(null);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not save subject settings.', 'error');
+    }
+  };
+
+  const addNewSubject = () => {
+    if (!subjectClassId) return;
+    if (!newSubjectName.trim()) {
+      toast('Enter a subject name.', 'warning');
+      return;
+    }
+    store.update((current) => addSubject(current, subjectClassId, newSubjectName.trim()));
+    setNewSubjectName('');
+    toast('Subject added. Choose whether you teach it below.', 'success');
+  };
 
   const open = (kind: ModalKind) => {
     setName('');
@@ -102,7 +183,7 @@ export function ClassesPage() {
         <EmptyState
           icon={<School size={22} />}
           title="No academic year yet"
-          description="Create an academic year, then a term and a class. Or import the existing Excel workbook and MaSBA will build them for you."
+          description="Create an academic year, then a term and a class. Or import your existing Excel workbook and MaSBA will build them for you."
           action={
             <div className="row">
               <button className="btn btn-primary" onClick={() => open('year')} type="button">
@@ -179,6 +260,9 @@ export function ClassesPage() {
                                 const subjectCount = workspace.subjects.filter(
                                   (s) => s.classId === cls.id,
                                 ).length;
+                                const mySubjectCount = workspace.subjects.filter(
+                                  (s) => s.classId === cls.id && s.assignedToMe !== false,
+                                ).length;
                                 return (
                                   <div
                                     key={cls.id}
@@ -196,7 +280,7 @@ export function ClassesPage() {
                                       </div>
                                       <div className="action-sub">
                                         <Users size={11} /> {learnerCount} learners · {subjectCount}{' '}
-                                        subjects
+                                        subjects · {mySubjectCount} yours
                                       </div>
                                     </span>
                                     <span className="row" style={{ gap: 4 }}>
@@ -209,6 +293,15 @@ export function ClassesPage() {
                                           Use
                                         </button>
                                       ) : null}
+                                      <button
+                                        className="icon-btn"
+                                        title="Manage subjects"
+                                        aria-label={`Manage subjects for ${cls.name}`}
+                                        onClick={() => openSubjects(cls.id)}
+                                        type="button"
+                                      >
+                                        <BookOpen size={14} />
+                                      </button>
                                       <button
                                         className="icon-btn"
                                         title="Reuse roster in a new term"
@@ -337,6 +430,110 @@ export function ClassesPage() {
             autoFocus
           />
         </Field>
+      </Modal>
+
+      <Modal
+        open={subjectClass !== null}
+        title={`Subjects for ${subjectClass?.name ?? 'class'}`}
+        description="Choose the subjects you handle. You do not need to enter marks for subjects you do not teach."
+        onClose={() => setSubjectClassId(null)}
+        wide
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={() => setSubjectClassId(null)} type="button">
+              Cancel
+            </button>
+            <button className="btn btn-primary" onClick={saveSubjects} type="button">
+              Save changes
+            </button>
+          </>
+        }
+      >
+        <div className="stack">
+          {subjectClassSubjects.length === 0 ? (
+            <p className="muted small">
+              No subjects yet. Add the subject you teach below. Overall class positions need at
+              least two required subjects with complete results.
+            </p>
+          ) : (
+            subjectClassSubjects.map((subject) => {
+              const draft = draftFor(subject.id);
+              return (
+                <div className="subject-row card flat" key={subject.id}>
+                  <div className="row-between">
+                    <strong style={{ fontSize: 13.5 }}>{subject.name}</strong>
+                    <span className="row">
+                      <label className="row small">
+                        <input
+                          className="checkbox"
+                          type="checkbox"
+                          checked={draft.assignedToMe}
+                          onChange={(event) =>
+                            setSubjectDrafts((current) => ({
+                              ...current,
+                              [subject.id]: { ...draft, assignedToMe: event.target.checked },
+                            }))
+                          }
+                        />
+                        I teach this
+                      </label>
+                      <label className="row small">
+                        <input
+                          className="checkbox"
+                          type="checkbox"
+                          checked={draft.includeInOverall}
+                          onChange={(event) =>
+                            setSubjectDrafts((current) => ({
+                              ...current,
+                              [subject.id]: { ...draft, includeInOverall: event.target.checked },
+                            }))
+                          }
+                        />
+                        Counts towards overall
+                      </label>
+                    </span>
+                  </div>
+                  <input
+                    className="input mt-2"
+                    placeholder="Teacher or source (optional)"
+                    aria-label={`Teacher or source for ${subject.name}`}
+                    value={draft.teacherLabel}
+                    onChange={(event) =>
+                      setSubjectDrafts((current) => ({
+                        ...current,
+                        [subject.id]: { ...draft, teacherLabel: event.target.value },
+                      }))
+                    }
+                  />
+                </div>
+              );
+            })
+          )}
+
+          <div className="row">
+            <input
+              className="input"
+              style={{ flex: 1 }}
+              placeholder="New subject name"
+              aria-label="New subject name"
+              value={newSubjectName}
+              onChange={(event) => setNewSubjectName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') addNewSubject();
+              }}
+            />
+            <button className="btn" onClick={addNewSubject} type="button">
+              <Plus size={14} /> Add subject
+            </button>
+          </div>
+
+          <p className="hint">
+            Overall positions stay unavailable or provisional until every required subject has
+            complete results. A single subject never produces an overall class position. Combining
+            results from other teachers requires an explicit sharing design; this workspace does not
+            share or edit records with them.
+          </p>
+        </div>
       </Modal>
     </>
   );

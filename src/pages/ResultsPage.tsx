@@ -194,11 +194,35 @@ export function ResultsPage() {
             title="Consolidated class results"
             subtitle="One row per learner. Subject totals use each subject's own configuration."
             actions={
-              <Badge tone={overall?.finalReady ? 'success' : 'warning'}>
-                {overall?.finalReady ? 'Overall positions final' : 'Provisional positions'}
+              <Badge
+                tone={
+                  overall?.finalReady
+                    ? 'success'
+                    : overall?.blockingReason === 'fewer-than-two-subjects'
+                      ? 'danger'
+                      : 'warning'
+                }
+              >
+                {overall?.finalReady
+                  ? 'Overall positions final'
+                  : overall?.blockingReason === 'fewer-than-two-subjects'
+                    ? 'Overall unavailable'
+                    : 'Provisional positions'}
               </Badge>
             }
           />
+          {overall?.blockingReason === 'fewer-than-two-subjects' ? (
+            <div className="sync-banner warning" role="status">
+              <div>
+                <strong>Overall class positions are unavailable.</strong> Results from other
+                required subjects have not been supplied. Subject positions are still shown and are
+                valid on their own.
+              </div>
+              <Link className="btn btn-sm" to="/classes">
+                Set up subjects
+              </Link>
+            </div>
+          ) : null}
           <div className="table-wrap" tabIndex={0}>
             <table className="table">
               <thead>
@@ -482,10 +506,19 @@ export function ResultsPage() {
                 <Badge tone="success">All required subject results are complete</Badge>
               ) : (
                 <div className="stack-sm">
-                  <Badge tone="warning">Overall positions are provisional</Badge>
+                  <Badge
+                    tone={
+                      overall?.blockingReason === 'fewer-than-two-subjects' ? 'danger' : 'warning'
+                    }
+                  >
+                    {overall?.blockingReason === 'fewer-than-two-subjects'
+                      ? 'Overall positions unavailable'
+                      : 'Overall positions are provisional'}
+                  </Badge>
                   <p className="hint">
-                    {overall?.results.filter((r) => !r.complete).length} learner(s) still have
-                    missing marks. Complete them in Marks Entry before finalizing overall results.
+                    {overall?.blockingReason === 'fewer-than-two-subjects'
+                      ? 'At least two required subjects with complete results are needed. Other teachers’ results have not been supplied.'
+                      : `${overall?.results.filter((r) => !r.complete).length ?? 0} learner(s) still have missing marks. Complete them in Marks Entry before finalizing overall results.`}
                   </p>
                 </div>
               )}

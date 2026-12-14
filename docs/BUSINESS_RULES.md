@@ -68,10 +68,20 @@ No rounding is applied internally. Display uses one decimal place. Ranking compa
 
 Default and documented behaviour:
 
-- Include every subject with `includeInOverall = true` for the class.
+- Include every subject with `includeInOverall = true` for the class, regardless of who teaches it.
 - Normalize each subject to a percentage out of 100, so different maxima remain comparable.
 - Average the percentages with **equal weight**.
 - Rank descending with shared positions.
+
+**A single subject never produces an overall position or overall average.** At least two required subjects must have results before overall positions are calculated. This is deliberate: one subject is a subject result, not a class position.
+
+Overall positions are:
+
+- **unavailable** when there are fewer than two required subjects, or when no learner results exist;
+- **provisional** when at least two required subjects exist but some learner results are incomplete;
+- **final** only when every active learner is complete in every required subject.
+
+The results page states which case applies and names the missing subject count. Subject positions remain available regardless.
 
 Custom weights are allowed only when the teacher explicitly switches to custom weighting in Settings. A weight of zero excludes that subject from the average. At least one weight must be positive. There is no hidden weighting.
 
@@ -101,6 +111,26 @@ A learner's overall result is **complete** only when every included subject is c
 - Two similar names are never merged automatically.
 - Inactive and transferred learners remain in history but are not actively ranked.
 - Reusing a class roster in a new term copies active learners and subjects, clones schemes, and **does not copy marks**.
+
+## 8.1 Teacher subject scope
+
+A class may hold subjects taught by more than one teacher. Each subject records:
+
+| Field              | Meaning                                                | Default                                                         |
+| ------------------ | ------------------------------------------------------ | --------------------------------------------------------------- |
+| `assignedToMe`     | The teacher using this workspace handles this subject. | `true`; legacy records without the field are treated as `true`. |
+| `includeInOverall` | This subject is required for overall class positions.  | `true` on create/import.                                        |
+| `teacherLabel`     | Optional source or teacher label for combined results. | empty                                                           |
+
+Rules:
+
+1. Scope controls the marks tabs and analytics filter. It does **not** silently remove a subject from overall positions.
+2. A single-subject teacher can create or import only her subject, manage the shared learner list, enter marks, see subject totals and positions, and use subject analytics. She does not have to set up unrelated subjects.
+3. If other subjects exist, she can mark them "not mine"; they stay visible under **All subjects** and continue to count towards overall positions unless their `includeInOverall` is turned off.
+4. Turning off `includeInOverall` for all but one subject makes overall positions unavailable by design.
+5. Overall results always use all required subjects, never only the teacher's own subjects.
+6. Combining results from several teachers is a **data-model capability, not a sharing feature**. Results are stored per subject and keyed by the same master learner ID, with an optional source label. MaSBA does not let several teachers share or edit one workspace. That would need an explicit sharing, authentication and authorisation design, which is not implemented.
+7. Learner identity stays stable across subjects and terms through the opaque learner ID. A future merge must reconcile names to IDs explicitly, never by automatic fuzzy merge.
 
 ## 9. Import rules
 
@@ -177,3 +207,6 @@ Every one has an automated regression test unless marked otherwise.
 14. A scheme must have exactly one exam component.
 15. Finalized marks cannot be edited until reopened. (Enforced in the data layer; covered by code review, not yet by an automated test.)
 16. A stale session cannot overwrite a newer revision. (Repository check implemented; live Google path unverified.)
+17. An empty workspace has no classes, learners, subjects or marks. (Unit test and browser test.)
+18. One subject never produces an overall position or overall average. (Unit, data-layer and browser tests.)
+19. Overall finalization is refused by the data layer when required subjects are incomplete. (Unit test.)

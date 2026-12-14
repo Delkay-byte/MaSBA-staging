@@ -8,6 +8,8 @@ describe('Google Sheets serialization', () => {
     fillSubject(workspace, 'learner_1', { test1: 10, exam: 50 });
     workspace.settings.passThreshold = 40;
     workspace.settings.subjectWeights = { subject_1: 2 };
+    workspace.subjects[0].assignedToMe = false;
+    workspace.subjects[0].teacherLabel = 'Another teacher';
     workspace.audits.push({
       id: 'audit_1',
       at: '2026-01-01T00:00:00.000Z',
@@ -21,6 +23,8 @@ describe('Google Sheets serialization', () => {
     const restored = tabsToWorkspace(tabs)!;
     expect(restored.learners.map((l) => l.fullName)).toEqual(['A', 'B']);
     expect(restored.subjects).toHaveLength(1);
+    expect(restored.subjects[0].assignedToMe).toBe(false);
+    expect(restored.subjects[0].teacherLabel).toBe('Another teacher');
     expect(restored.schemes[0].components).toHaveLength(5);
     expect(Object.keys(restored.marks)).toHaveLength(2);
     expect(restored.settings.passThreshold).toBe(40);

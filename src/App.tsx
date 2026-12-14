@@ -1,10 +1,11 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Route, Routes, Link } from 'react-router-dom';
 import { FileQuestion } from 'lucide-react';
-import { WorkspaceProvider, useWorkspaceState } from './app/WorkspaceContext';
+import { WorkspaceProvider, useWorkspaceState, useWorkspaceStore } from './app/WorkspaceContext';
 import { ToastProvider, useToast } from './app/ToastProvider';
 import { AppLockProvider, useAppLock } from './app/AppLockContext';
 import { LockScreen } from './app/LockScreen';
+import { DataVaultScreen } from './app/DataVaultScreen';
 import { SyncProvider } from './offline/SyncContext';
 import { AppShell } from './app/AppShell';
 import { WelcomeScreen } from './app/WelcomeScreen';
@@ -62,6 +63,12 @@ function AppRoutes() {
   const toast = useToast();
   const lock = useAppLock();
   const sync = useSync();
+  const store = useWorkspaceStore();
+
+  // A locked vault makes the first load fail. Retry only after a real unlock.
+  useEffect(() => {
+    if (lock.dataUnlocked && state.status === 'error') void store.init();
+  }, [lock.dataUnlocked, state.status, store]);
   const [entered, setEntered] = useState(() => {
     try {
       return localStorage.getItem('masba.entered') === '1';
@@ -86,6 +93,8 @@ function AppRoutes() {
   };
 
   if (!state.loaded || !lock.loaded) return <Splash />;
+
+  if (!lock.dataUnlocked) return <DataVaultScreen />;
 
   if (lock.locked) return <LockScreen />;
 

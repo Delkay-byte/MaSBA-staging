@@ -16,6 +16,7 @@ import { setMark, setMarksBulk, type BulkMark } from '../data/actions';
 import { formatNumber, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
 import { markKey } from '../domain/types';
+import { deleteDraft, readDrafts, saveDraft } from '../offline/drafts';
 
 interface Draft {
   value: string;
@@ -54,6 +55,20 @@ export function MarksEntryPage() {
   const [query, setQuery] = useState('');
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const inputs = useRef(new Map<string, HTMLInputElement>());
+
+  useEffect(() => {
+    let active = true;
+    void readDrafts()
+      .then((restored) => {
+        if (active) setDrafts(restored);
+      })
+      .catch(() => {
+        if (active) setDrafts({});
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const subject = subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
   const scheme = subject ? schemeById(workspace, subject.schemeId) : undefined;
@@ -185,6 +200,7 @@ export function MarksEntryPage() {
       delete next[key];
       return next;
     });
+    void deleteDraft(key);
     return true;
   };
 
@@ -205,6 +221,7 @@ export function MarksEntryPage() {
         delete next[key];
         return next;
       });
+      void deleteDraft(key);
       event.currentTarget.blur();
       return;
     }
@@ -292,6 +309,9 @@ export function MarksEntryPage() {
     }
     if (rejected.length) {
       setDrafts((current) => ({ ...current, ...invalidDrafts }));
+      void Promise.all(
+        Object.entries(invalidDrafts).map(([draftKey, draft]) => saveDraft(draftKey, draft)),
+      );
       toast(`${rejected.length} value(s) rejected. Check the highlighted cells.`, 'warning');
     }
   };
@@ -330,14 +350,14 @@ export function MarksEntryPage() {
 
   const statusLabel = {
     loading: 'Loading',
-    ready: 'Ready',
-    pending: 'Unsaved changes',
-    saving: 'Saving…',
-    saved: 'Saved',
-    offline: 'Offline · retrying',
-    error: 'Save failed',
-    conflict: 'Sync conflict',
-    'auth-required': 'Reconnect Google',
+    ready: 'Saved on device',
+    pending: 'Waiting to synchronise',
+    saving: 'Saving to device',
+    saved: 'Saved on device',
+    offline: 'Saved on device · offline',
+    error: 'Local save failed',
+    conflict: 'Conflict requires attention',
+    'auth-required': 'Sign in to synchronise',
   }[state.status];
 
   return (
@@ -520,12 +540,11 @@ export function MarksEntryPage() {
                           title={draft?.error ?? `Maximum ${component.max}`}
                           value={value}
                           disabled={locked}
-                          onChange={(event) =>
-                            setDrafts((current) => ({
-                              ...current,
-                              [key]: { value: event.target.value },
-                            }))
-                          }
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setDrafts((current) => ({ ...current, [key]: { value } }));
+                            void saveDraft(key, { value });
+                          }}
                           onBlur={() => commitCell(learner.id, component.id)}
                           onKeyDown={(event) => onKeyDown(event, rowIndex, columnIndex)}
                           onPaste={(event) => onPaste(event, rowIndex, columnIndex)}

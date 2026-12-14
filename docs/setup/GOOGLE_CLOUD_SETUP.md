@@ -107,3 +107,7 @@ Record the date and result in `SECURITY_FINDINGS.md` (F-006).
 - [ ] Client ID configured in `.env.local` / GitHub variable and `GOOGLE_CLIENT_ID` set on Convex
 - [ ] Live sign-in and Drive backup verified
 - [ ] Verification result recorded
+
+## Phase 3 verification status
+
+The public client ID name is `VITE_GOOGLE_CLIENT_ID`; the Convex backend uses the non-public name `GOOGLE_CLIENT_ID`. These are configured from the owner-supplied `.env`. No client secret is used in the browser. Authorised origins are `http://localhost:5173` and `https://delkay-byte.github.io`. Live consent and Drive backup upload/download/restore require one owner gesture and are recorded as OWNER ACTION REQUIRED, not as verified.

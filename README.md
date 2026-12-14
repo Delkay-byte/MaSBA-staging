@@ -119,3 +119,7 @@ Current verified results are recorded in [docs/TEST_STRATEGY.md](docs/TEST_STRAT
 ## Privacy
 
 Student names and marks are confidential. This repository contains no real learner records. The supplied workbook is used only as a local calculation reference; its learners are never seeded into the application. Do not commit the workbook or screenshots of real data. Production records live in the teacher's Convex deployment and optional private Google Drive backups, and are never published by MaSBA.
+
+## Phase 3 status
+
+Development Convex deployed and enforcing authentication. Backend collaboration, encrypted local storage, raw mark-draft recovery and Sentry browser code implemented. Google consent, live Sentry DSN, authenticated DAST, independent penetration test and physical-device/print QA remain gated. See `docs/RELEASE_READINESS.md`.

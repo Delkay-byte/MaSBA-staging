@@ -306,3 +306,115 @@ test('no page overflows horizontally on this viewport', async ({ page }) => {
     expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1);
   }
 });
+
+test('ten entered marks survive navigation away and back', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  const values = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+  const cells = page.locator('.marks-grid tbody input');
+  for (let index = 0; index < values.length; index += 1) {
+    await cells.nth(index).fill(values[index]!);
+    await cells.nth(index).press('Enter');
+  }
+  await page.goto('/#/results');
+  await page.goto('/#/marks');
+  for (let index = 0; index < values.length; index += 1) {
+    await expect(cells.nth(index)).toHaveValue(values[index]!);
+  }
+  await expect(
+    page
+      .locator('.badge')
+      .filter({ hasText: /Saved on device/ })
+      .first(),
+  ).toBeVisible();
+});
+
+test('a partially edited mark restores its exact raw value after refresh', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+  const firstCell = page.locator('.marks-grid tbody input').first();
+  await firstCell.fill('abc');
+  await page.reload();
+  await page.goto('/#/marks');
+  await expect(page.locator('.marks-grid tbody input').first()).toHaveValue('abc');
+  await expect(page.getByText(/uncommitted cell/).first()).toBeVisible();
+});
+
+test('marks entered offline survive an application restart', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+  await page.context().setOffline(true);
+  const cells = page.locator('.marks-grid tbody input');
+  await cells.nth(0).fill('7');
+  await cells.nth(0).press('Enter');
+  await cells.nth(1).fill('8');
+  await cells.nth(1).press('Enter');
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+  await page.reload();
+  await expect(cells.nth(0)).toHaveValue('7');
+  await expect(cells.nth(1)).toHaveValue('8');
+  await expect(page.getByText(/offline/i).first()).toBeVisible();
+  await page.context().setOffline(false);
+});
+
+test('switching subjects does not lose uncommitted raw marks', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+  const tabs = page.locator('.tabs [role=tab]');
+  test.skip((await tabs.count()) < 2, 'Workbook has only one subject.');
+  const firstCell = page.locator('.marks-grid tbody input').first();
+  await firstCell.fill('abc');
+  await tabs.nth(1).click();
+  await tabs.nth(0).click();
+  await expect(page.locator('.marks-grid tbody input').first()).toHaveValue('abc');
+});
+
+test('advertised operations work while offline', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+
+  await page.context().setOffline(true);
+  await page.goto('/#/learners');
+  await page.getByRole('button', { name: /Add learner/i }).click();
+  await page.getByLabel('Full name').fill('Offline Synthetic Learner');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Offline Synthetic Learner')).toBeVisible();
+
+  await page.goto('/#/analytics');
+  await expect(page.getByText('Class average')).toBeVisible();
+  await page.goto('/#/intelligence');
+  await page.getByRole('tab', { name: 'Gender analysis' }).click();
+  await expect(page.getByText('Boys vs girls')).toBeVisible();
+
+  await page.goto('/#/learners');
+  const rosterDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Export roster/i }).click();
+  expect(await rosterDownload).toBeTruthy();
+
+  await page.goto('/#/archives');
+  const backupDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download full backup/i }).click();
+  expect(await backupDownload).toBeTruthy();
+
+  await expect(page.getByText(/offline/i).first()).toBeVisible();
+  await page.context().setOffline(false);
+});
+
+test('result pages render a printable PDF from synthetic records', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Chromium PDF generation is desktop-only.');
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/results');
+  await expect(page.getByText('Consolidated class results')).toBeVisible();
+  const pdf = await page.pdf({ format: 'A4', printBackground: false });
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(pdf.byteLength).toBeGreaterThan(2000);
+});

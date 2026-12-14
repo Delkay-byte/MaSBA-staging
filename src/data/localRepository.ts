@@ -1,4 +1,11 @@
 import type { Workspace } from '../domain/types';
+import {
+  decryptJson,
+  encryptJson,
+  getVaultKey,
+  isEncrypted,
+  VaultLockedError,
+} from '../offline/crypto';
 import { ConflictError, type SaveResult, type WorkspaceRepository } from './repository';
 
 const DB_NAME = 'masba';
@@ -19,22 +26,38 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+const SENSITIVE_KEYS = new Set([WORKSPACE_KEY, PENDING_KEY, 'recovery']);
+
+/**
+ * Reads a value, transparently decrypting it. A plaintext value left by an
+ * earlier version is re-encrypted on read when the vault is unlocked, so an
+ * interrupted migration never loses pending edits.
+ */
 async function get<T>(key: string): Promise<T | undefined> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const raw = await new Promise<unknown>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly');
     const request = tx.objectStore(STORE).get(key);
-    request.onsuccess = () => resolve(request.result as T | undefined);
+    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     tx.oncomplete = () => db.close();
   });
+  if (raw === undefined) return undefined;
+  if (isEncrypted(raw)) {
+    if (!getVaultKey()) throw new VaultLockedError();
+    return decryptJson<T>(raw as string);
+  }
+  const value = raw as T;
+  if (SENSITIVE_KEYS.has(key) && getVaultKey()) await put(key, value);
+  return value;
 }
 
 async function put(key: string, value: unknown): Promise<void> {
+  const stored = SENSITIVE_KEYS.has(key) && getVaultKey() ? await encryptJson(value) : value;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(value, key);
+    tx.objectStore(STORE).put(stored, key);
     tx.oncomplete = () => {
       db.close();
       resolve();
@@ -118,4 +141,10 @@ export class LocalRepository implements WorkspaceRepository {
     await remove(PENDING_KEY);
     await remove('recovery');
   }
+}
+
+/** Re-encrypts any plaintext records left by an older version. */
+export async function migrateLocalDataToVault(): Promise<void> {
+  if (!getVaultKey()) throw new VaultLockedError();
+  for (const key of SENSITIVE_KEYS) await get(key);
 }

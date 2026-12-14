@@ -171,3 +171,18 @@ Not performed:
 | SAST                                | Semgrep 263 rules over 126 files                                                                                                                     | 0 findings |
 
 Not covered: live Convex deployment, Google OIDC end-to-end, Drive backup against a real Google account, DAST, independent penetration testing, physical iOS/Android devices, k6 against a deployed host.
+
+## Phase 3 test additions
+
+| Layer      | New file / journey                     | Purpose                                                                                                                                                                        |
+| ---------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend    | `convex/collab.test.ts` (7 tests)      | Two teachers editing different subjects, same-mark conflict, idempotency, revoked teacher rejection, unauthenticated rejection, shared class progress, review/submit workflow. |
+| Crypto     | `src/offline/crypto.test.ts` (7 tests) | Weak passphrase rejection, AES-GCM round trip, fresh nonces, wrong passphrase, encryption at rest, plaintext migration, outbox encryption.                                     |
+| Drafts     | `src/offline/drafts.test.ts` (4 tests) | Exact raw draft restoration, invalid value preservation, explicit clearing, encrypted drafts.                                                                                  |
+| Store      | `src/data/store.test.ts` (5 tests)     | IndexedDB failure, quota failure, expired auth, conflict, pending recovery.                                                                                                    |
+| Monitoring | `src/lib/sentry.test.ts` (2 tests)     | Disabled without DSN; PII-safe options and scrubbing.                                                                                                                          |
+| Browser    | Four zero-loss Playwright journeys     | Ten marks across navigation, raw partial value after refresh, offline restart, subject switch.                                                                                 |
+| Browser    | Offline operations journey             | Add learner, analytics, gender analysis, roster CSV and full backup while offline.                                                                                             |
+| Browser    | Printable PDF journey                  | Chromium A4 PDF from synthetic results.                                                                                                                                        |
+
+Automated results for this session are recorded in `docs/RELEASE_READINESS.md`. Backend collaboration is tested with synthetic identities only; no live two-account collaboration session has been performed.

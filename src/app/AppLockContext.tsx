@@ -15,16 +15,22 @@ import {
   setPin,
   verifyPin,
 } from '../offline/appLock';
+import { createVault, lockVault, unlockVault, vaultExists } from '../offline/crypto';
 
 interface AppLockValue {
   loaded: boolean;
   enabled: boolean;
   locked: boolean;
   timeoutMinutes: number;
+  dataUnlocked: boolean;
+  vaultPresent: boolean;
   unlock: (pin: string) => Promise<boolean>;
   configure: (pin: string, timeoutMinutes: number) => Promise<void>;
   disable: (pin: string) => Promise<boolean>;
   updateTimeout: (minutes: number) => Promise<void>;
+  unlockData: (passphrase: string) => Promise<boolean>;
+  createDataVault: (passphrase: string) => Promise<void>;
+  lockData: () => void;
   lockNow: () => void;
 }
 
@@ -35,16 +41,24 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   const [enabled, setEnabled] = useState(false);
   const [locked, setLocked] = useState(false);
   const [timeoutMinutes, setTimeoutMinutes] = useState(15);
+  const [dataUnlocked, setDataUnlocked] = useState(false);
+  const [vaultPresent, setVaultPresent] = useState(false);
   const lastActivity = useRef(Date.now());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [isConfigured, minutes] = await Promise.all([lockConfigured(), lockTimeout()]);
+      const [isConfigured, minutes, hasVault] = await Promise.all([
+        lockConfigured(),
+        lockTimeout(),
+        vaultExists(),
+      ]);
       if (cancelled) return;
       setEnabled(isConfigured);
       setLocked(isConfigured);
       setTimeoutMinutes(minutes);
+      setVaultPresent(hasVault);
+      setDataUnlocked(!hasVault);
       setLoaded(true);
     })();
     return () => {
@@ -107,6 +121,26 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     setTimeoutMinutes(minutes);
   };
 
+  const unlockData = async (passphrase: string) => {
+    const ok = await unlockVault(passphrase);
+    if (ok) {
+      setDataUnlocked(true);
+      resetActivity();
+    }
+    return ok;
+  };
+
+  const createDataVault = async (passphrase: string) => {
+    await createVault(passphrase);
+    setVaultPresent(true);
+    setDataUnlocked(true);
+  };
+
+  const lockData = () => {
+    lockVault();
+    setDataUnlocked(false);
+  };
+
   return (
     <AppLockContext.Provider
       value={{
@@ -114,11 +148,22 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
         enabled,
         locked,
         timeoutMinutes,
+        dataUnlocked,
+        vaultPresent,
         unlock,
         configure,
         disable,
         updateTimeout,
-        lockNow: () => setLocked(true),
+        unlockData,
+        createDataVault,
+        lockData,
+        lockNow: () => {
+          if (vaultPresent) {
+            lockVault();
+            setDataUnlocked(false);
+          }
+          setLocked(true);
+        },
       }}
     >
       {children}

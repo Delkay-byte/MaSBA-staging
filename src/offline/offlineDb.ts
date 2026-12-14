@@ -1,6 +1,8 @@
 import { openDB, type DBSchema } from 'idb';
+import { decryptString, encryptString, getVaultKey, isEncrypted, VaultLockedError } from './crypto';
 import type {
   AppLockRecord,
+  VaultRecord,
   OutboxOperation,
   OutboxStatus,
   SyncConflict,
@@ -19,7 +21,7 @@ interface MasbaOfflineDB extends DBSchema {
     value: SyncConflict;
     indexes: { 'by-resolved': string };
   };
-  security: { key: string; value: AppLockRecord };
+  security: { key: string; value: AppLockRecord | VaultRecord };
 }
 
 const DB_NAME = 'masba-offline';
@@ -51,6 +53,42 @@ function newClientId(): string {
   return `device_${crypto.randomUUID()}`;
 }
 
+type SensitiveField = 'workspaceJson' | 'localWorkspaceJson' | 'serverWorkspaceJson';
+const SENSITIVE_FIELDS: SensitiveField[] = [
+  'workspaceJson',
+  'localWorkspaceJson',
+  'serverWorkspaceJson',
+];
+
+async function seal<T extends object>(row: T): Promise<T> {
+  if (!getVaultKey()) return row;
+  const next = { ...row } as Record<string, unknown>;
+  for (const field of SENSITIVE_FIELDS) {
+    if (typeof next[field] === 'string') next[field] = await encryptString(next[field] as string);
+  }
+  return next as T;
+}
+
+async function unseal<T extends object>(row: T, store: 'outbox' | 'conflicts'): Promise<T> {
+  const next = { ...row } as Record<string, unknown>;
+  let migrate = false;
+  for (const field of SENSITIVE_FIELDS) {
+    const value = next[field];
+    if (typeof value !== 'string' || value.length === 0) continue;
+    if (isEncrypted(value)) {
+      if (!getVaultKey()) throw new VaultLockedError();
+      next[field] = await decryptString(value);
+    } else if (getVaultKey()) {
+      migrate = true;
+    }
+  }
+  if (migrate) {
+    const database = await db();
+    await database.put(store, (await seal(next)) as unknown as OutboxOperation & SyncConflict);
+  }
+  return next as T;
+}
+
 export async function getSyncMetadata(): Promise<SyncMetadata> {
   const database = await db();
   const existing = await database.get('meta', 'sync');
@@ -73,7 +111,7 @@ export async function setSyncMetadata(meta: SyncMetadata): Promise<void> {
 
 export async function enqueueOperation(operation: OutboxOperation): Promise<void> {
   const database = await db();
-  await database.put('outbox', operation);
+  await database.put('outbox', await seal(operation));
 }
 
 export async function listOperations(status?: OutboxStatus): Promise<OutboxOperation[]> {
@@ -81,7 +119,8 @@ export async function listOperations(status?: OutboxStatus): Promise<OutboxOpera
   const rows = status
     ? await database.getAllFromIndex('outbox', 'by-status', status)
     : await database.getAll('outbox');
-  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const plain = await Promise.all(rows.map((row) => unseal(row, 'outbox')));
+  return plain.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function updateOperation(
@@ -89,10 +128,11 @@ export async function updateOperation(
   patch: Partial<OutboxOperation>,
 ): Promise<OutboxOperation | null> {
   const database = await db();
-  const existing = await database.get('outbox', operationId);
-  if (!existing) return null;
+  const stored = await database.get('outbox', operationId);
+  if (!stored) return null;
+  const existing = await unseal(stored, 'outbox');
   const next = { ...existing, ...patch, updatedAt: new Date().toISOString() };
-  await database.put('outbox', next);
+  await database.put('outbox', await seal(next));
   return next;
 }
 
@@ -109,18 +149,20 @@ export async function countPending(): Promise<number> {
 
 export async function saveConflict(conflict: SyncConflict): Promise<void> {
   const database = await db();
-  await database.put('conflicts', conflict);
+  await database.put('conflicts', await seal(conflict));
 }
 
 export async function getConflict(operationId: string): Promise<SyncConflict | undefined> {
   const database = await db();
-  return database.get('conflicts', operationId);
+  const stored = await database.get('conflicts', operationId);
+  return stored ? unseal(stored, 'conflicts') : undefined;
 }
 
 export async function listConflicts(): Promise<SyncConflict[]> {
   const database = await db();
   const rows = await database.getAll('conflicts');
-  return rows.filter((row) => !row.resolvedAt);
+  const plain = await Promise.all(rows.map((row) => unseal(row, 'conflicts')));
+  return plain.filter((row) => !row.resolvedAt);
 }
 
 export async function resolveConflictRecord(
@@ -128,23 +170,39 @@ export async function resolveConflictRecord(
   resolution: 'keep-local' | 'use-server',
 ): Promise<void> {
   const database = await db();
-  const existing = await database.get('conflicts', operationId);
-  if (!existing) return;
-  await database.put('conflicts', {
-    ...existing,
-    resolvedAt: new Date().toISOString(),
-    resolution,
-  });
+  const stored = await database.get('conflicts', operationId);
+  if (!stored) return;
+  const existing = await unseal(stored, 'conflicts');
+  await database.put(
+    'conflicts',
+    await seal({
+      ...existing,
+      resolvedAt: new Date().toISOString(),
+      resolution,
+    }),
+  );
 }
 
 export async function getAppLock(): Promise<AppLockRecord | undefined> {
   const database = await db();
-  return database.get('security', 'appLock');
+  return (await database.get('security', 'appLock')) as AppLockRecord | undefined;
 }
 
 export async function setAppLock(record: AppLockRecord): Promise<void> {
   const database = await db();
   await database.put('security', record);
+}
+
+export async function getVault(): Promise<VaultRecord | undefined> {
+  return (await db()).get('security', 'vault') as Promise<VaultRecord | undefined>;
+}
+
+export async function setVault(record: VaultRecord): Promise<void> {
+  await (await db()).put('security', record);
+}
+
+export async function deleteVault(): Promise<void> {
+  await (await db()).delete('security', 'vault');
 }
 
 export async function clearOfflineData(): Promise<void> {

@@ -102,3 +102,7 @@ Restart Vite. Without `VITE_CONVEX_URL`, MaSBA runs offline on this device and s
 | Google ID token end-to-end   | **BLOCKED** — owner OAuth client                       |
 | Production deployment        | **NOT DONE**                                           |
 | Billing                      | **NOT ACTIVATED**                                      |
+
+## Development deployment evidence
+
+The CLI version used was 1.51.2. `npx convex dev --once --env-file .env` deployed to a development deployment (`dev/saviour-amegayie`, host `fast-meerkat-264.convex.cloud`). Schema, indexes and functions were accepted. `GOOGLE_CLIENT_ID` was set on that deployment only. An unauthenticated `users:bootstrap` and `collab:classesForMe` call each returned `UNAUTHENTICATED`, confirming live server-side enforcement. Production deployment, billing and frontend deployment were not performed.

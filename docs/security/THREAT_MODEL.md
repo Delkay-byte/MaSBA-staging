@@ -184,3 +184,11 @@ If any assumption is false, the residual risk increases.
 - Physical coercion.
 - Multi-tenant isolation beyond the implemented class memberships, because MaSBA is not a multi-tenant SaaS platform.
 - Payment or financial flows, because there are none.
+
+## Phase 3 threat updates
+
+- Untrusted sync payloads are parsed and size-limited; snapshot replacement is restricted to the owning teacher. Shared edits use per-record operations with fresh authorisation, so a revoked or downgraded teacher cannot replay old permissions.
+- Concurrent edits to the same mark are detected by comparing the caller's base value. Different marks do not block each other.
+- Offline drafts and outbox records are encrypted at rest when a recovery vault is unlocked. A locked device without the passphrase exposes ciphertext only.
+- Telemetry scrubs learner names, marks, emails, tokens and headers before leaving the browser. No DSN is configured, so no events are currently transmitted.
+- Managed Convex has no owner-controlled metrics endpoint. The residual observability gap and its alternatives are recorded in the security profile.

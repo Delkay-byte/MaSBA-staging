@@ -252,3 +252,13 @@ Every one has an automated regression test unless marked otherwise.
 - Question-level analysis is explicitly unavailable because individual question marks are not captured.
 - Below-threshold and target percentages are shown only against configured thresholds.
 - An assessment is flagged unusually difficult only with enough complete results and an average below the support threshold.
+
+## Phase 3 collaboration and preservation rules
+
+- A mark cell draft is persisted before it is parsed. Incomplete and invalid raw text survives refresh, tab close, restart and subject switches. A draft is not a saved mark.
+- Blank remains distinct from zero. A blank draft is restored as blank text.
+- Shared classes use single-record operations. An operation is applied once by operation ID. A stale base value produces a visible conflict instead of an overwrite.
+- Writes from a revoked teacher are rejected on the server, including operations queued while offline. Rejected work stays in the local outbox for review.
+- Subject submission follows Draft to Reviewed to Submitted to Finalized. Only complete subject results can be submitted. Finalized results block writes until an authorised, audited reopen.
+- Overall positions remain unavailable until every required subject is complete. Subject rankings remain available independently.
+- Local learner records are encrypted at rest. Losing the recovery passphrase loses local records; recovery comes only from an authorised cloud or Drive backup. BloomCore cannot recover it.

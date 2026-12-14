@@ -13,7 +13,7 @@ const PRODUCTION_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com",
+  "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com https://*.ingest.sentry.io",
   'frame-src https://accounts.google.com',
   "object-src 'none'",
   "base-uri 'self'",
@@ -68,6 +68,10 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
+  // Dev-only host for the authorised local ZAP baseline scan.
+  server: {
+    allowedHosts: ['host.docker.internal'],
+  },
   build: {
     sourcemap: false,
     target: 'es2022',

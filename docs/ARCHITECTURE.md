@@ -20,15 +20,15 @@ flowchart LR
 
 ## 2. Components
 
-| Component                | Responsibility                                                                                                                         | Trust                                                     |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| GitHub Pages             | Static HTML, JS, CSS, icons, service worker. No server logic.                                                                          | Semi-trusted hosting; integrity from repository controls. |
-| React PWA                | UI, spreadsheet import, provisional calculations, outbox, conflict workflow, exports.                                                  | Runs on the teacher's device; fully inspectable.          |
-| Service worker           | Precaches static assets, prompts for updates, relays Background Sync nudges.                                                           | Cannot hold auth tokens. Never caches learner data.       |
-| IndexedDB                | Workspace cache, pending snapshot, outbox, conflicts, device-lock verifier.                                                            | Device-local, plaintext; protected by OS and app lock.    |
-| Convex backend           | Authoritative schema, identity mapping, authorisation, mark validation, calculations, rankings, finalization, audit, sync idempotency. | Trusted server side, managed by Convex.                   |
-| Google Identity Services | Issues a Google ID token for Convex and a short-lived Drive access token for backup.                                                   | Google-controlled; tokens are bearer credentials.         |
-| Google Drive             | Optional JSON backup files.                                                                                                            | Google-controlled private storage.                        |
+| Component                | Responsibility                                                                                                                         | Trust                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| GitHub Pages             | Static HTML, JS, CSS, icons, service worker. No server logic.                                                                          | Semi-trusted hosting; integrity from repository controls.  |
+| React PWA                | UI, spreadsheet import, provisional calculations, outbox, conflict workflow, exports.                                                  | Runs on the teacher's device; fully inspectable.           |
+| Service worker           | Precaches static assets, prompts for updates, relays Background Sync nudges.                                                           | Cannot hold auth tokens. Never caches learner data.        |
+| IndexedDB                | Workspace cache, pending snapshot, outbox, conflicts, raw mark drafts, device-lock verifier and recovery vault.                        | Device-local; sensitive records AES-GCM encrypted at rest. |
+| Convex backend           | Authoritative schema, identity mapping, authorisation, mark validation, calculations, rankings, finalization, audit, sync idempotency. | Trusted server side, managed by Convex.                    |
+| Google Identity Services | Issues a Google ID token for Convex and a short-lived Drive access token for backup.                                                   | Google-controlled; tokens are bearer credentials.          |
+| Google Drive             | Optional JSON backup files.                                                                                                            | Google-controlled private storage.                         |
 
 Source layout:
 
@@ -90,10 +90,11 @@ Stable identity:
 
 1. The teacher edits locally. The workspace is saved in IndexedDB.
 2. `SyncEngine.enqueueWorkspace` diffs the previous and next workspace and stores an outbox operation with a stable operation ID and base revision.
-3. When online, the Convex gateway pushes the workspace snapshot.
-4. `sync.pushWorkspace` checks the operation ID for a replay, checks the base revision, parses and validates the payload, applies it to normalized tables, recomputes results and advances the revision.
-5. On success the outbox entry is deleted. On conflict the teacher must choose. On transient failure the operation stays queued with backoff.
-6. A pull projects normalized tables back into the workspace shape and writes it to local storage.
+3. When online, the Convex gateway pushes the workspace snapshot for the owning teacher.
+4. Shared classes use `convex/collab.ts` single-record operations instead of snapshot replacement. Each operation is re-authorised, idempotent by operation ID and checked against the value the caller last saw.
+5. `sync.pushWorkspace` checks the operation ID for a replay, checks the base revision, parses and validates the payload, applies it to normalized tables, recomputes results and advances the revision.
+6. On success the outbox entry is deleted. On conflict the teacher must choose. On transient failure the operation stays queued with backoff.
+7. A pull projects normalized tables back into the workspace shape and writes it to local storage.
 
 See `docs/operations/OFFLINE_AND_SYNC.md` for the full contract.
 
@@ -125,8 +126,8 @@ See `docs/operations/OFFLINE_AND_SYNC.md` for the full contract.
 ## 10. Known limitations
 
 - Live Convex authentication and sync are unverified until the owner deploys.
-- Simultaneous multi-teacher editing is not implemented; the schema models the roles but there is no shared-editing concurrency design.
+- Shared editing is implemented in the backend through incremental operations. The frontend still synchronises the owner's workspace as a snapshot; the incremental collaboration UI wiring remains outstanding.
 - IndexedDB is not application-encrypted. The PIN lock stores only a one-way verifier and protects against casual access.
 - Workbook parsing runs on the main thread, bounded by file and row limits.
 - No DAST, independent penetration test or physical-device matrix has been completed.
-- Sentry is not configured, and Prometheus/Grafana are not applicable to a managed backend we do not operate.
+- Sentry browser SDK is implemented but disabled until a DSN is supplied. Prometheus/Grafana are not applicable to a managed backend we do not operate; Convex logs and dashboard are the substitute.

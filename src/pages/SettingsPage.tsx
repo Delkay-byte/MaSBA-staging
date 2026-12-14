@@ -5,6 +5,7 @@ import {
   Database,
   KeyRound,
   LockKeyhole,
+  ShieldCheck,
   LogOut,
   Plus,
   Save,
@@ -42,6 +43,8 @@ export function SettingsPage() {
   const [confirmPin, setConfirmPin] = useState('');
   const [disablePin, setDisablePin] = useState('');
   const [lockTimeoutDraft, setLockTimeoutDraft] = useState(String(lock.timeoutMinutes));
+  const [vaultPassphrase, setVaultPassphrase] = useState('');
+  const [vaultConfirm, setVaultConfirm] = useState('');
 
   const [teacherName, setTeacherName] = useState(workspace.settings.teacherName);
   const [schoolName, setSchoolName] = useState(workspace.settings.schoolName);
@@ -712,6 +715,81 @@ export function SettingsPage() {
             <p className="hint">
               Use a PIN you can remember. Only a one-way verifier is stored on this device. It
               protects against casual access, not against malware or a determined attacker.
+            </p>
+          </div>
+        )}
+      </Card>
+
+      <Card className="mt-4">
+        <CardHead
+          title="Local data encryption"
+          subtitle="Learner records saved on this device are encrypted with AES-GCM when a recovery vault exists."
+          actions={
+            <Badge tone={lock.vaultPresent ? 'success' : 'default'}>
+              {lock.vaultPresent ? 'Encrypted' : 'Not enabled'}
+            </Badge>
+          }
+        />
+        {lock.vaultPresent ? (
+          <div className="row">
+            <button className="btn" onClick={lock.lockData} type="button">
+              <LockKeyhole size={14} /> Lock encrypted records
+            </button>
+            <p className="hint">
+              Forgetting the passphrase loses local records. Recover them from an authorised cloud
+              backup or Drive backup.
+            </p>
+          </div>
+        ) : (
+          <div className="stack">
+            <div className="row">
+              <input
+                className="input"
+                style={{ maxWidth: 220 }}
+                type="password"
+                autoComplete="off"
+                placeholder="Recovery passphrase"
+                aria-label="New recovery passphrase"
+                value={vaultPassphrase}
+                onChange={(event) => setVaultPassphrase(event.target.value)}
+              />
+              <input
+                className="input"
+                style={{ maxWidth: 220 }}
+                type="password"
+                autoComplete="off"
+                placeholder="Confirm passphrase"
+                aria-label="Confirm recovery passphrase"
+                value={vaultConfirm}
+                onChange={(event) => setVaultConfirm(event.target.value)}
+              />
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={async () => {
+                  if (vaultPassphrase !== vaultConfirm) {
+                    toast('The passphrase entries do not match.', 'warning');
+                    return;
+                  }
+                  try {
+                    await lock.createDataVault(vaultPassphrase);
+                    setVaultPassphrase('');
+                    setVaultConfirm('');
+                    toast('Local data encryption enabled.', 'success');
+                  } catch (error) {
+                    toast(
+                      error instanceof Error ? error.message : 'Could not enable encryption.',
+                      'error',
+                    );
+                  }
+                }}
+              >
+                <ShieldCheck size={14} /> Enable encryption
+              </button>
+            </div>
+            <p className="hint">
+              Use at least 12 characters with non-digit characters. The passphrase is never stored
+              and cannot be recovered by BloomCore.
             </p>
           </div>
         )}

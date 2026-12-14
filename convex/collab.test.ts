@@ -1,0 +1,319 @@
+// @vitest-environment edge-runtime
+/// <reference types="vite/client" />
+import { convexTest } from 'convex-test';
+import type { TestConvex } from 'convex-test';
+import { makeFunctionReference } from 'convex/server';
+import { describe, expect, it } from 'vitest';
+import schema from './schema';
+
+export const modules = import.meta.glob(['./**/*.ts', '!./**/*.test.ts']);
+
+type Base = TestConvex<typeof schema>;
+type IdentityTester = ReturnType<Base['withIdentity']>;
+
+const refs = {
+  bootstrap: makeFunctionReference<'mutation'>('users:bootstrap'),
+  me: makeFunctionReference<'query'>('users:me'),
+  createYear: makeFunctionReference<'mutation'>('academic:createYear'),
+  createTerm: makeFunctionReference<'mutation'>('academic:createTerm'),
+  createClass: makeFunctionReference<'mutation'>('classes:create'),
+  addLearner: makeFunctionReference<'mutation'>('learners:create'),
+  addSubject: makeFunctionReference<'mutation'>('subjects:create'),
+  getScheme: makeFunctionReference<'query'>('subjects:getScheme'),
+  listMarks: makeFunctionReference<'query'>('marks:listBySubject'),
+  invite: makeFunctionReference<'mutation'>('invitations:invite'),
+  accept: makeFunctionReference<'mutation'>('invitations:accept'),
+  assignTeacher: makeFunctionReference<'mutation'>('subjects:assignTeacher'),
+  applyOperations: makeFunctionReference<'mutation'>('collab:applyOperations'),
+  classesForMe: makeFunctionReference<'query'>('collab:classesForMe'),
+  classProgress: makeFunctionReference<'query'>('collab:classProgress'),
+  revokeMembership: makeFunctionReference<'mutation'>('collab:revokeMembership'),
+  finalizeSubject: makeFunctionReference<'mutation'>('results:finalizeSubject'),
+};
+
+function identity(subject: string) {
+  return {
+    subject,
+    issuer: 'https://accounts.google.com',
+    tokenIdentifier: `https://accounts.google.com|${subject}`,
+    name: subject,
+    email: `${subject}@example.com`,
+  };
+}
+
+async function teacher(t: Base, subject: string) {
+  const asTeacher = t.withIdentity(identity(subject));
+  await asTeacher.mutation(refs.bootstrap, {});
+  return asTeacher;
+}
+
+async function setup(t: Base) {
+  const owner = await teacher(t, 'owner');
+  const yearId = await owner.mutation(refs.createYear, { name: '2026/2027' });
+  const termId = await owner.mutation(refs.createTerm, { academicYearId: yearId, name: 'Term 1' });
+  const classId = await owner.mutation(refs.createClass, {
+    termId,
+    name: 'Synthetic Class',
+    level: 'Synthetic Class',
+  });
+  const learnerId = await owner.mutation(refs.addLearner, {
+    classId,
+    fullName: 'Synthetic Learner',
+  });
+  const first = await addSubject(owner, classId, 'Mathematics');
+  const second = await addSubject(owner, classId, 'Literacy');
+  const secondTester = await teacher(t, 'subject-teacher');
+  const asSecond = await addSubject(owner, classId, 'Science');
+  const secondUserId = (await secondTester.query(refs.me, {}))!.userId;
+  const invitationId = await owner.mutation(refs.invite, {
+    classId,
+    email: 'subject-teacher@example.com',
+    role: 'teacher',
+    permissions: { view: true, enterMarks: true, edit: false, finalize: true },
+  });
+  await secondTester.mutation(refs.accept, { invitationId });
+  const secondSubjectId = (await owner.query(refs.listMarks, { subjectId: asSecond.subjectId }))
+    .subject._id as string;
+  await owner.mutation(refs.assignTeacher, {
+    subjectId: secondSubjectId,
+    teacherUserId: secondUserId,
+    canEnterMarks: true,
+    canFinalize: true,
+  });
+  return { owner, classId, learnerId, first, second, secondTester, secondSubject: asSecond };
+}
+
+async function addSubject(asTeacher: IdentityTester, classId: string, name: string) {
+  const subjectId = await asTeacher.mutation(refs.addSubject, { classId, name });
+  const scheme = (await asTeacher.query(refs.getScheme, { subjectId }))!;
+  return { subjectId: subjectId as string, scheme };
+}
+
+interface MarkOperation {
+  operationId: string;
+  classId: string;
+  entityType: 'mark';
+  entityId: string;
+  action: 'upsert';
+  subjectClientId: string;
+  learnerClientId: string;
+  componentClientId: string;
+  value: number | null;
+  baseValue: number | null;
+}
+
+async function markOp(
+  asTeacher: IdentityTester,
+  classId: string,
+  subjectId: string,
+  learnerId: string,
+  componentIndex: number,
+  value: number | null,
+  baseValue: number | null,
+  operationId: string,
+): Promise<MarkOperation> {
+  const rows = await asTeacher.query(refs.listMarks, { subjectId });
+  return {
+    operationId,
+    classId,
+    entityType: 'mark',
+    entityId: `${subjectId}:${learnerId}:${componentIndex}`,
+    action: 'upsert',
+    subjectClientId: rows.subject.clientId as string,
+    learnerClientId: rows.learners[0]!.clientId as string,
+    componentClientId: rows.components[componentIndex]!.clientId as string,
+    value,
+    baseValue,
+  };
+}
+
+describe('incremental collaboration', () => {
+  it('lets two teachers edit different subjects without overwriting each other', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first, secondTester, secondSubject } = await setup(t);
+    const firstOp = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      12,
+      null,
+      'op-first',
+    );
+    const secondOp = await markOp(
+      secondTester,
+      classId,
+      secondSubject.subjectId,
+      learnerId,
+      0,
+      17,
+      null,
+      'op-second',
+    );
+    const firstResult = await owner.mutation(refs.applyOperations, { operations: [firstOp] });
+    const secondResult = await secondTester.mutation(refs.applyOperations, {
+      operations: [secondOp],
+    });
+    expect(firstResult[0].status).toBe('applied');
+    expect(secondResult[0].status).toBe('applied');
+    const firstMarks = (await owner.query(refs.listMarks, { subjectId: first.subjectId })).marks;
+    const secondMarks = (await owner.query(refs.listMarks, { subjectId: secondSubject.subjectId }))
+      .marks;
+    expect(firstMarks.find((mark: { value: number | null }) => mark.value === 12)).toBeDefined();
+    expect(secondMarks.find((mark: { value: number | null }) => mark.value === 17)).toBeDefined();
+    expect(secondMarks.some((mark: { value: number | null }) => mark.value === 12)).toBe(false);
+  });
+
+  it('detects conflicting edits to the same mark and keeps the server value', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    const initial = await markOp(owner, classId, first.subjectId, learnerId, 0, 9, null, 'op-init');
+    await owner.mutation(refs.applyOperations, { operations: [initial] });
+    const staleA = await markOp(owner, classId, first.subjectId, learnerId, 0, 11, 9, 'op-stale-a');
+    const staleB = await markOp(owner, classId, first.subjectId, learnerId, 0, 13, 9, 'op-stale-b');
+    const results = await owner.mutation(refs.applyOperations, {
+      operations: [staleA, staleB],
+    });
+    expect(results.map((result: { status: string }) => result.status)).toEqual([
+      'applied',
+      'conflict',
+    ]);
+    expect(results[1].currentValue).toBe(11);
+    const marks = (await owner.query(refs.listMarks, { subjectId: first.subjectId })).marks;
+    expect(marks.filter((mark: { value: number | null }) => mark.value === 13)).toHaveLength(0);
+  });
+
+  it('is idempotent for replayed operation IDs', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    const op = await markOp(owner, classId, first.subjectId, learnerId, 0, 8, null, 'op-replay');
+    await owner.mutation(refs.applyOperations, { operations: [op] });
+    const replay = await owner.mutation(refs.applyOperations, { operations: [op] });
+    expect(replay[0].status).toBe('duplicate');
+    expect(replay[0].changed).toBe(false);
+  });
+
+  it('rejects writes after assignment revocation, including old pending operations', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, secondTester, secondSubject } = await setup(t);
+    const pending = await markOp(
+      secondTester,
+      classId,
+      secondSubject.subjectId,
+      learnerId,
+      0,
+      15,
+      null,
+      'op-pending-revoked',
+    );
+    const me = await secondTester.query(refs.me, {});
+    await owner.mutation(refs.revokeMembership, {
+      classId,
+      userId: me!.userId as string,
+    });
+    const result = await secondTester.mutation(refs.applyOperations, {
+      operations: [pending],
+    });
+    expect(result[0].status).toBe('rejected');
+    expect(result[0].message).toMatch(/not accessible|not assigned|Permission/i);
+  });
+
+  it('requires authentication for collaboration operations', async () => {
+    const t = convexTest(schema, modules);
+    const { classId } = await setup(t);
+    await expect(
+      t.mutation(refs.applyOperations, {
+        operations: [
+          {
+            operationId: 'op-anon',
+            classId,
+            entityType: 'mark' as const,
+            entityId: 'mark-anon',
+            action: 'upsert' as const,
+            subjectClientId: 'subject',
+            learnerClientId: 'learner',
+            componentClientId: 'component',
+            value: 1,
+            baseValue: null,
+          },
+        ],
+      }),
+    ).rejects.toThrow(/Sign in|Unauthenticated/i);
+  });
+
+  it('exposes shared classes and a class-teacher progress view', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester, secondSubject } = await setup(t);
+    const classes = await secondTester.query(refs.classesForMe, {});
+    expect(classes.some((row: { classId: string }) => row.classId === classId)).toBe(true);
+    const progress = await owner.query(refs.classProgress, { classId });
+    expect(
+      progress.subjects.some(
+        (row: { subjectId: string }) => row.subjectId === secondSubject.subjectId,
+      ),
+    ).toBe(true);
+    const subject = progress.subjects.find(
+      (row: { subjectId: string }) => row.subjectId === secondSubject.subjectId,
+    )!;
+    expect(subject.state).toBe('draft');
+    expect(subject.teachers.some((row: { name: string }) => row.name === 'subject-teacher')).toBe(
+      true,
+    );
+  });
+
+  it('records reviewed and submitted workflow states', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester, secondSubject } = await setup(t);
+    const rows = await secondTester.query(refs.listMarks, { subjectId: secondSubject.subjectId });
+    const learners = rows.learners as Array<{ clientId: string }>;
+    const components = rows.components as Array<{ clientId: string; _id: string; max: number }>;
+    const learnerClientId = learners[0]!.clientId;
+    const subjectClientId = rows.subject.clientId as string;
+    const review = {
+      operationId: 'op-review',
+      classId,
+      entityType: 'subjectSubmission' as const,
+      entityId: 'submission-1',
+      action: 'review' as const,
+      subjectClientId,
+      baseState: 'draft' as const,
+      note: 'Checked against the class register.',
+    };
+    const reviewed = await secondTester.mutation(refs.applyOperations, { operations: [review] });
+    expect(reviewed[0].status).toBe('applied');
+    const marks = components.map((component, index) => ({
+      operationId: `op-mark-${index}`,
+      classId,
+      entityType: 'mark' as const,
+      entityId: `mark-${index}`,
+      action: 'upsert' as const,
+      subjectClientId: subjectClientId,
+      learnerClientId: learnerClientId,
+      componentClientId: component.clientId,
+      value: component.max,
+      baseValue: null,
+    }));
+    await secondTester.mutation(refs.applyOperations, { operations: marks });
+    const submit = {
+      operationId: 'op-submit',
+      classId,
+      entityType: 'subjectSubmission' as const,
+      entityId: 'submission-1',
+      action: 'submit' as const,
+      subjectClientId,
+      baseState: 'reviewed' as const,
+    };
+    const submitted = await secondTester.mutation(refs.applyOperations, { operations: [submit] });
+    expect(submitted[0].status).toBe('applied');
+    const progress = await owner.query(refs.classProgress, { classId });
+    const entry = progress.subjects.find(
+      (row: { subjectId: string }) => row.subjectId === secondSubject.subjectId,
+    )!;
+    expect(entry.state).toBe('submitted');
+    expect(entry.completionPercentage).toBe(100);
+    await expect(
+      owner.mutation(refs.finalizeSubject, { subjectId: secondSubject.subjectId }),
+    ).resolves.toBeDefined();
+  });
+});

@@ -227,3 +227,9 @@ If the overall position is a dash or says **unavailable**, fewer than two requir
 Learner names and marks are private. Use a computer with a password or screen lock. Do not use a shared computer. When you finish, open **Settings → Sign out and clear device cache** if others use the machine.
 
 Never send a backup file through public email or put it in a public folder. If something goes wrong, see `docs/operations/INCIDENT_RESPONSE.md` or contact BloomCore.
+
+## Marks safety and local encryption
+
+Each cell is saved to your device before anything is sent to the cloud. Half-typed values, including text that is not a valid mark, are restored exactly after a refresh, subject switch or restart. Saved on device is not the same as Synced with school records; the separate sync badge shows cloud state.
+
+Enable local data encryption in Settings with a recovery passphrase of at least 12 characters. Learner records saved on this device are then encrypted with AES-GCM. Keep the passphrase safe: nobody at BloomCore can recover it, and losing it means restoring from an authorised cloud or Drive backup. The short device PIN only locks the app; it does not encrypt records.

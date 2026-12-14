@@ -96,3 +96,17 @@ There is no automatic "other teacher" access. A subject may carry an optional so
 - Use a device lock and a dedicated browser profile.
 - Confirm school approval before storing real learner data.
 - Deploy Convex and configure Google OIDC before claiming cloud access.
+
+## Phase 3 server enforcement
+
+| Capability                               | Workspace administrator | Class teacher                  | Subject teacher |
+| ---------------------------------------- | ----------------------- | ------------------------------ | --------------- |
+| Enter marks in assigned subject          | Yes                     | Only if assigned               | Yes             |
+| Enter marks in another teacher's subject | No                      | No                             | No              |
+| View shared roster                       | Yes                     | Yes                            | Yes             |
+| Add / remove / transfer learners         | Yes                     | No                             | No              |
+| Submit assigned subject                  | Yes                     | If assigned                    | Yes             |
+| Finalize overall class results           | Yes                     | If granted finalize permission | No              |
+| Revoke membership and assignments        | Yes                     | No                             | No              |
+
+All rows are enforced in Convex functions. `convex/collab.ts` re-checks membership and teaching assignments when each deferred operation is applied, not only when it was created.

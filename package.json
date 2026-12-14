@@ -20,6 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@sentry/react": "^11.27.0",
     "convex": "^1.51.2",
     "idb": "^8.0.4",
     "lucide-react": "^0.468.0",

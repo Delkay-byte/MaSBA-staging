@@ -229,6 +229,26 @@ export default defineSchema({
     .index('by_classId', ['classId'])
     .index('by_learnerId', ['learnerId']),
 
+  subjectSubmissions: defineTable({
+    classId: v.id('classes'),
+    subjectId: v.id('subjects'),
+    state: v.union(
+      v.literal('draft'),
+      v.literal('reviewed'),
+      v.literal('submitted'),
+      v.literal('finalized'),
+    ),
+    submittedBy: v.optional(v.id('users')),
+    submittedAt: v.optional(v.string()),
+    reviewedBy: v.optional(v.id('users')),
+    note: v.optional(v.string()),
+    revision: v.number(),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_subjectId', ['subjectId'])
+    .index('by_classId', ['classId']),
+
   finalizations: defineTable({
     classId: v.id('classes'),
     clientId: v.string(),

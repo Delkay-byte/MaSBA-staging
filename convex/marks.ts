@@ -6,7 +6,7 @@ import { recomputeClassResults, validateMarkValue } from './lib/assessment';
 import type { MutationCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 
-async function assertNotFinalized(
+export async function assertNotFinalized(
   ctx: MutationCtx,
   classId: Id<'classes'>,
   subjectId: Id<'subjects'>,

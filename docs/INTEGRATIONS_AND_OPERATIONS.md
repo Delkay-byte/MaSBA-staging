@@ -136,3 +136,10 @@ The UI shows **auth-required** or **Reconnect**. Sign in again. Queued marks sta
 ### 7.7 Deployment
 
 Prepared but not authorised. See `GITHUB_PAGES_DEPLOYMENT.md`. Nothing is deployed.
+
+## Phase 3 operations
+
+- Development Convex deployment: `npx convex dev --once --env-file .env` pushed the schema, indexes and functions. `GOOGLE_CLIENT_ID` is set on the dev deployment. The production deployment was not touched.
+- Google identity uses a Google ID token verified by Convex; the Drive access token is separate and used only with `drive.file`. Live consent has not been performed, so Google flows remain owner-action-required.
+- Browser Sentry is implemented but off until `VITE_SENTRY_DSN` is supplied. Events scrub headers, tokens, learner names and marks. Convex cannot run a Node Sentry SDK and does not expose an owner-controlled `/metrics` endpoint.
+- OWASP ZAP passive baseline scope and results: `docs/security/DAST_SCOPE.md` and `docs/security/SECURITY_FINDINGS.md`.

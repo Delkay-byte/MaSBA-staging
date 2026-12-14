@@ -39,6 +39,16 @@ export interface SyncConflict {
   resolution?: 'keep-local' | 'use-server';
 }
 
+export interface VaultRecord {
+  key: 'vault';
+  version: 1;
+  salt: string;
+  iterations: number;
+  wrappedKey: { iv: string; data: string };
+  check: { iv: string; data: string };
+  createdAt: string;
+}
+
 export interface AppLockRecord {
   key: 'appLock';
   enabled: boolean;

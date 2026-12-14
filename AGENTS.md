@@ -64,3 +64,7 @@ Use synthetic learner data in tests. Never commit the real workbook, real learne
 - Do not push, merge, change repository permissions, change production settings, rotate live credentials or deploy without explicit owner approval.
 - Report exact commands, results, limitations, verified facts, assumptions and remaining risks.
 - Separate findings, recommended changes and implemented changes in reports.
+
+## Phase 3 status note
+
+Development Convex is deployed with live server-side authorisation. Shared editing uses `convex/collab.ts` incremental operations; frontend wiring for those operations is still outstanding. Local sensitive records use AES-GCM encryption with a passphrase-derived wrapping key. Sentry browser code is present but disabled without a DSN. No push, merge, billing activation or frontend deployment.

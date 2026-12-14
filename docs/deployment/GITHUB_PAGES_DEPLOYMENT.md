@@ -107,3 +107,7 @@ There is no HSTS/header-level CSP control at the origin. The CSP meta tag does n
 - Deploy Convex and configure Google Cloud and both public variables.
 - Confirm school approval for real learner data.
 - Decide whether the repository and Pages site should be private (GitHub Pages visibility follows plan/permissions; the site itself must not expose learner data because none is served).
+
+## Deployment gate
+
+No frontend deployment has been performed. Before publishing, the owner must approve release, configure repository variables `VITE_GOOGLE_CLIENT_ID` and `VITE_CONVEX_URL`, and decide whether to set `VITE_SENTRY_DSN`. Do not activate billing or change repository permissions as part of deployment.

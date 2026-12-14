@@ -79,3 +79,7 @@ Factually:
 ## 9. Handling backups safely
 
 Backups are confidential. Do not email them, commit them to GitHub, or leave them in Downloads on a shared computer. Delete them when no longer needed, subject to school policy.
+
+## Encrypted local migration and recovery
+
+Existing plaintext records are re-encrypted lazily when a recovery vault is unlocked; a pending snapshot is never silently cleared. If encryption migration is interrupted, the next unlock re-encrypts the remaining records. Keep a recovery copy before replacing or restoring a workspace. Losing the recovery passphrase makes local records unreadable and requires restore from an authorised cloud or Drive backup.

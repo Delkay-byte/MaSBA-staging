@@ -1,0 +1,6 @@
+# Generated tool evidence
+docs/security/masba-zap-report.html
+dist
+coverage
+test-results
+playwright-report

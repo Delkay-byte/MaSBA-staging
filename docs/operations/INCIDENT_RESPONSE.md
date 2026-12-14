@@ -130,3 +130,10 @@ Write a short review: what happened, impact, root cause, what worked, corrective
 - Never copy access tokens, passwords, client secrets or full learner records into an incident report.
 - Use learner IDs or redacted names.
 - Record times in ISO 8601 and the timezone.
+
+## Phase 3 incident notes
+
+- Suspected revoked teacher still writing: revoke membership in Convex; the server rejects deferred operations at apply time. Review retained local outbox items and `syncOperations` audit rows.
+- Lost recovery passphrase: do not attempt to bypass encryption. Restore from an authoritative cloud or Drive backup after verifying its checksum.
+- Suspected token exposure: tokens are memory-only; ask the owner to revoke Google grants and rotate the affected OAuth client. Never paste tokens into issues.
+- Sentry is not yet live; until a DSN is configured, use in-app messages, Convex logs and the audit trail for diagnosis.

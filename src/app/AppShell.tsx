@@ -3,8 +3,10 @@ import { useState } from 'react';
 import {
   Archive,
   BarChart3,
+  Brain,
   ClipboardList,
   GraduationCap,
+  HeartHandshake,
   LayoutDashboard,
   Settings,
   Table2,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Brand } from '../components/Logo';
 import { SyncBadge } from '../components/SyncBadge';
+import { OfflineBanner, UpdatePrompt } from './UpdatePrompt';
 import { Modal } from '../components/ui';
 import { useWorkspaceState, useWorkspaceStore } from './WorkspaceContext';
 import { contextLabel, useActiveContext } from './selectors';
@@ -24,6 +27,8 @@ const NAV = [
   { to: '/marks', label: 'Marks Entry', icon: Table2 },
   { to: '/results', label: 'Results', icon: ClipboardList },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/intelligence', label: 'Intelligence', icon: Brain },
+  { to: '/interventions', label: 'Interventions', icon: HeartHandshake },
   { to: '/archives', label: 'Archives', icon: Archive },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -35,6 +40,8 @@ const TITLES: Record<string, string> = {
   '/marks': 'Marks Entry',
   '/results': 'Results',
   '/analytics': 'Analytics',
+  '/intelligence': 'Intelligence',
+  '/interventions': 'Interventions',
   '/archives': 'Archives',
   '/settings': 'Settings',
   '/import': 'Import workbook',
@@ -181,6 +188,8 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
         </header>
 
         <main id="main-content" className="content" tabIndex={-1}>
+          <OfflineBanner />
+          <UpdatePrompt />
           <SyncBanner onReconnect={onReconnect} />
           <Outlet />
         </main>

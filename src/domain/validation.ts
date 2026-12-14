@@ -96,7 +96,70 @@ export function validateWorkspace(workspace: Workspace): ValidationIssue[] {
     if (activeLearners(workspace, cls.id).length === 0) {
       push('empty-class', `Class ${cls.name} has no active learners.`, cls.id);
     }
+    const masterIds = new Set<string>();
+    for (const learner of workspace.learners.filter((l) => l.classId === cls.id)) {
+      const masterId = learner.masterId ?? learner.id;
+      if (masterIds.has(masterId)) {
+        push(
+          'duplicate-master',
+          `Two learner records in ${cls.name} share the same person identity.`,
+          learner.id,
+        );
+      }
+      masterIds.add(masterId);
+    }
   }
+
+  for (const intervention of workspace.interventions ?? []) {
+    if (!classIds.has(intervention.classId)) {
+      push('orphan', 'An intervention references a missing class.', intervention.id);
+    }
+    if (intervention.learnerId) {
+      const learner = workspace.learners.find((item) => item.id === intervention.learnerId);
+      if (!learner || learner.classId !== intervention.classId) {
+        push('orphan', 'An intervention references a learner outside its class.', intervention.id);
+      }
+    }
+    if (intervention.improvementStatus === 'improved') {
+      if (intervention.subsequentPerformance === null || !intervention.evidence.trim()) {
+        push(
+          'intervention-evidence',
+          'An intervention is marked improved without later evidence.',
+          intervention.id,
+        );
+      }
+    }
+  }
+
+  for (const observation of workspace.observations ?? []) {
+    const learner = workspace.learners.find((item) => item.id === observation.learnerId);
+    if (!learner || learner.classId !== observation.classId) {
+      push('orphan', 'An observation references a learner outside its class.', observation.id);
+    }
+  }
+
+  for (const risk of workspace.riskAcknowledgements ?? []) {
+    const learner = workspace.learners.find((item) => item.id === risk.learnerId);
+    if (!learner || learner.classId !== risk.classId) {
+      push('orphan', 'A risk acknowledgement references a learner outside its class.', risk.id);
+    }
+  }
+
+  const { strengthThreshold, supportThreshold, targetThreshold, declineThreshold } =
+    workspace.settings;
+  for (const [label, value] of Object.entries({
+    strengthThreshold,
+    supportThreshold,
+    targetThreshold,
+  })) {
+    if (!(value >= 0 && value <= 100)) {
+      push('threshold', `${label} must be between 0 and 100.`);
+    }
+  }
+  if (supportThreshold >= strengthThreshold) {
+    push('threshold', 'The support threshold must be lower than the strength threshold.');
+  }
+  if (!(declineThreshold >= 0)) push('threshold', 'The decline threshold cannot be negative.');
 
   return issues;
 }

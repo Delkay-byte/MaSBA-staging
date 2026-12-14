@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   CalendarDays,
+  Cloud,
   Download,
   FileJson,
   FileSpreadsheet,
   History,
+  RefreshCw,
   RotateCcw,
   Upload,
 } from 'lucide-react';
@@ -24,6 +26,14 @@ import {
 } from '../lib/exports';
 import { formatDate, formatDateTime } from '../lib/format';
 import type { Workspace } from '../domain/types';
+import {
+  connectDriveBackup,
+  downloadBackup as downloadDriveBackup,
+  driveBackupConnected,
+  listBackups,
+  uploadBackup,
+  type DriveBackupFile,
+} from '../cloud/driveBackup';
 
 export function ArchivesPage() {
   const state = useWorkspaceState();
@@ -36,10 +46,29 @@ export function ArchivesPage() {
   const [recoveryConfirm, setRecoveryConfirm] = useState(false);
   const [subjectId, setSubjectId] = useState(workspace.subjects[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
+  const [driveConnected, setDriveConnected] = useState(driveBackupConnected());
+  const [driveFiles, setDriveFiles] = useState<DriveBackupFile[]>([]);
+  const [driveBusy, setDriveBusy] = useState(false);
 
   useEffect(() => {
     void store.readRecovery().then((value) => setRecovery(value ?? null));
   }, [store]);
+
+  const refreshDrive = async () => {
+    try {
+      setDriveFiles(await listBackups());
+      setDriveConnected(true);
+    } catch (error) {
+      setDriveConnected(false);
+      toast(error instanceof Error ? error.message : 'Could not list Drive backups.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (driveBackupConnected()) void refreshDrive();
+    // Run once on mount; token state is in memory.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeClassId = workspace.settings.activeClassId ?? workspace.classes[0]?.id ?? null;
 
@@ -206,6 +235,154 @@ export function ArchivesPage() {
           </button>
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardHead
+          title="Google Drive backups"
+          subtitle="Optional. Stores complete JSON backups in your Drive. Google Sheets is not used as a database."
+          actions={
+            <Badge tone={driveConnected ? 'success' : 'default'}>
+              {driveConnected ? 'Connected' : 'Not connected'}
+            </Badge>
+          }
+        />
+        {!driveConnected ? (
+          <div className="stack-sm">
+            <button
+              className="btn"
+              disabled={driveBusy || !import.meta.env.VITE_GOOGLE_CLIENT_ID}
+              onClick={async () => {
+                setDriveBusy(true);
+                try {
+                  await connectDriveBackup(import.meta.env.VITE_GOOGLE_CLIENT_ID!);
+                  setDriveConnected(true);
+                  await refreshDrive();
+                  toast('Google Drive backup connected.', 'success');
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : 'Could not connect.', 'error');
+                } finally {
+                  setDriveBusy(false);
+                }
+              }}
+              type="button"
+            >
+              <Cloud size={15} /> Connect Google Drive
+            </button>
+            {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+              <p className="hint">Google OAuth client ID is not configured in this build.</p>
+            ) : (
+              <p className="hint">
+                MaSBA asks only for access to files it creates. It cannot see the rest of your
+                Drive.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="stack">
+            <div className="row">
+              <button
+                className="btn btn-primary"
+                disabled={driveBusy}
+                onClick={async () => {
+                  setDriveBusy(true);
+                  try {
+                    await uploadBackup(workspace);
+                    await refreshDrive();
+                    toast('Backup uploaded to Google Drive.', 'success');
+                  } catch (error) {
+                    toast(error instanceof Error ? error.message : 'Backup failed.', 'error');
+                  } finally {
+                    setDriveBusy(false);
+                  }
+                }}
+                type="button"
+              >
+                <Upload size={15} /> Back up now
+              </button>
+              <button className="btn" onClick={() => void refreshDrive()} type="button">
+                <RefreshCw size={15} /> Refresh
+              </button>
+            </div>
+            {driveFiles.length === 0 ? (
+              <p className="muted small">No Drive backups yet.</p>
+            ) : (
+              <div className="table-wrap" tabIndex={0}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Backup</th>
+                      <th>Created</th>
+                      <th className="num">Size</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {driveFiles.map((file) => (
+                      <tr key={file.id}>
+                        <td className="name">{file.name}</td>
+                        <td>{formatDateTime(file.createdTime)}</td>
+                        <td className="num">
+                          {file.size ? `${Math.round(Number(file.size) / 1024)} KB` : '—'}
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              className="btn btn-sm"
+                              onClick={async () => {
+                                try {
+                                  const raw = await downloadDriveBackup(file.id);
+                                  downloadTextFile(
+                                    file.name,
+                                    JSON.stringify(raw, null, 2),
+                                    'application/json',
+                                  );
+                                  toast('Backup downloaded.', 'success');
+                                } catch (error) {
+                                  toast(
+                                    error instanceof Error ? error.message : 'Download failed.',
+                                    'error',
+                                  );
+                                }
+                              }}
+                              type="button"
+                            >
+                              <Download size={13} /> Download
+                            </button>
+                            <button
+                              className="btn btn-sm"
+                              onClick={async () => {
+                                try {
+                                  const raw = await downloadDriveBackup(file.id);
+                                  const result = await inspectBackup(raw);
+                                  setPreview(result);
+                                } catch (error) {
+                                  toast(
+                                    error instanceof Error
+                                      ? error.message
+                                      : 'Restore check failed.',
+                                    'error',
+                                  );
+                                }
+                              }}
+                              type="button"
+                            >
+                              <RotateCcw size={13} /> Restore
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="hint">
+              Backups contain learner names and marks. Keep the Drive account private and download
+              copies only to a trusted device.
+            </p>
+          </div>
+        )}
+      </Card>
 
       {recovery ? (
         <Card className="mt-4">

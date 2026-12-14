@@ -1,24 +1,27 @@
 # Role and Permission Matrix
 
-MaSBA is a single-teacher application. It has **no application-level user accounts, no student accounts and no administrator console**. Authorisation is therefore split between:
+MaSBA has **Convex-authenticated users and class memberships** for a class owner plus explicitly invited teachers or viewers. There are **no student accounts and no administrator console**. Authorisation is split between:
 
-1. **Google account and OAuth scope** for the Drive data file.
-2. **Device/browser access** for the local IndexedDB cache and in-memory session.
-3. **Application business rules** for what the teacher can do to records (for example, locking finalized results).
+1. **Google identity** (an ID token verified by Convex) for cloud identity.
+2. **Google OAuth scope** (`drive.file`) for optional Drive backups.
+3. **Convex class memberships and teaching assignments** for record access.
+4. **Device/browser access** for the local IndexedDB cache and in-memory session.
 
-This is not a multi-tenant system. Do not describe it as one.
+It is not a multi-tenant SaaS platform. Do not describe it as one.
 
 ## 1. Principals
 
-| Principal            | Description                                                      | Authority                                                                                  |
-| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Teacher (data owner) | The single human user, signed in with her own Google account.    | Full use of her own data.                                                                  |
-| Google account owner | Same person in normal operation. Owns the Drive file.            | Full Drive access outside MaSBA, by virtue of ownership.                                   |
-| Device user          | Anyone who can use the unlocked browser profile.                 | Can read cached learner data and an active in-memory session.                              |
-| Student              | Learner whose marks are recorded.                                | No account, no access.                                                                     |
-| Administrator        | None in the application.                                         | Not applicable.                                                                            |
-| Anonymous visitor    | Anyone opening the public URL.                                   | Sees the application shell and welcome screen only. No learner data is served by the host. |
-| Attacker             | Malicious site, stolen token, stolen device, malicious workbook. | Depends on compromise. See threat model.                                                   |
+| Principal            | Description                                                      | Authority                                                                                                 |
+| -------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Teacher (data owner) | The single human user, signed in with her own Google account.    | Full use of her own data.                                                                                 |
+| Teacher member       | A teacher invited by the class owner and accepted.               | View, and optionally enter marks, edit or finalize, limited by class permissions and subject assignments. |
+| Viewer member        | An invited read-only member.                                     | View only, if the invitation is accepted.                                                                 |
+| Google account owner | Same person in normal operation. Owns the Drive file.            | Full Drive access outside MaSBA, by virtue of ownership.                                                  |
+| Device user          | Anyone who can use the unlocked browser profile.                 | Can read cached learner data and an active in-memory session.                                             |
+| Student              | Learner whose marks are recorded.                                | No account, no access.                                                                                    |
+| Administrator        | None in the application.                                         | Not applicable.                                                                                           |
+| Anonymous visitor    | Anyone opening the public URL.                                   | Sees the application shell and welcome screen only. No learner data is served by the host.                |
+| Attacker             | Malicious site, stolen token, stolen device, malicious workbook. | Depends on compromise. See threat model.                                                                  |
 
 ## 2. Capability matrix
 
@@ -67,11 +70,29 @@ Legend: **Yes** = implemented; **No** = not available; **Cond.** = conditional.
 
 ### 4.1 Other teachers
 
-There is no "other teacher" role in the application. A subject may carry an optional source label, and the data model keeps results per subject against one master learner ID, so results could be combined later. That is not a sharing feature. Several teachers editing the same records would require an explicit authentication, authorisation, conflict and audit design. It is **not implemented**, and MaSBA assumes one teacher per workspace.
+There is no automatic "other teacher" access. A subject may carry an optional source label, and the data model keeps results per subject against one master learner ID, so results could be combined later. That is not a sharing feature. Several teachers editing the same records would require an explicit authentication, authorisation, conflict and audit design. It is **not implemented**, and MaSBA assumes one active editor per workspace.
 
-## 5. Owner actions for real deployment
+## 5. Phase 2 membership and assignment rules
+
+| Action                              | Class owner | Teacher member                                                  | Viewer member           |
+| ----------------------------------- | ----------- | --------------------------------------------------------------- | ----------------------- |
+| View class, learners and results    | Yes         | With `view`                                                     | With `view`             |
+| Enter marks in a subject            | Yes         | `enterMarks` **and** a teaching assignment with `canEnterMarks` | No                      |
+| Edit learners or subjects           | Yes         | With `edit`                                                     | No                      |
+| Finalize subject or overall results | Yes         | With `finalize`, and `canFinalize` for the subject              | No                      |
+| Invite another teacher              | Yes         | No                                                              | No                      |
+| Revoke an invitation                | Yes         | No                                                              | No                      |
+| Accept an invitation                | n/a         | Only the addressed user                                         | Only the addressed user |
+| Share a class by knowing its ID     | No          | No                                                              | No                      |
+
+- Invitations must be accepted before access is active.
+- A teaching assignment never grants class-level access by itself.
+- Class-level permission never grants an unassigned subject's marks.
+- Simultaneous multi-teacher editing is not implemented.
+
+## 6. Owner actions for real deployment
 
 - Secure the Google account with a strong password and MFA.
 - Use a device lock and a dedicated browser profile.
 - Confirm school approval before storing real learner data.
-- Decide whether a backend is required to satisfy BloomCore's server-authority principle.
+- Deploy Convex and configure Google OIDC before claiming cloud access.

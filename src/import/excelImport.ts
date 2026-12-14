@@ -472,10 +472,13 @@ export function commitImport(
           classId: classId!,
           fullName: assigned,
           normalizedName: key,
+          masterId: '',
+          gender: 'unspecified',
           status: 'active',
           createdAt: timestamp,
           updatedAt: timestamp,
         };
+        learner.masterId = learner.id;
         workspace.learners.push(learner);
         masterByName.set(key, learner);
       }

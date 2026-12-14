@@ -1,168 +1,132 @@
 # MaSBA Architecture
 
-**Status:** implemented locally; not deployed. Google Drive path is implemented but not verified against a live Google Cloud project. See [Security profile](security/SECURITY_PROFILE.md).
+**Status:** Phase 2 implemented locally. Convex backend code and offline client are tested with mocks; no Convex deployment, Google OAuth project or GitHub Pages deployment exists yet.
 
 ## 1. Context
 
-MaSBA is a static single-page application. There is no application backend. The browser is the only runtime. Persistent records live in a private Google Sheets workbook inside the teacher's own Google Drive. A device-local IndexedDB copy provides offline work and crash recovery.
+MaSBA is a static, installable React application. GitHub Pages serves the frontend. Convex is the authoritative backend and database. The browser keeps an IndexedDB workspace and outbox so the teacher can keep working offline. Google Drive is an optional backup destination.
 
 ```mermaid
 flowchart LR
-  T[Teacher] -->|uses| B[Browser: MaSBA SPA]
-  B -->|OAuth token request| GIS[Google Identity Services]
-  B -->|REST + bearer token| D[Google Drive API]
-  B -->|REST + bearer token| S[Google Sheets API]
-  D --> F[(Private MaSBA Data spreadsheet<br/>in teacher's Drive)]
-  S --> F
-  B <-->|workspace, pending edits,<br/>recovery copy| I[(IndexedDB on device)]
-  B -->|reads only| X[Local .xlsx workbook]
-  H[GitHub Pages] -->|serves static assets| B
+  T[Teacher] --> B[Browser: MaSBA PWA]
+  H[GitHub Pages static frontend] --> B
+  B -->|Google ID token| G[Google Identity Services]
+  B -->|authenticated functions| C[Convex backend]
+  C --> DB[(Convex database)]
+  B <-->|workspace, outbox, conflicts| I[(IndexedDB)]
+  B -->|optional JSON backup| D[Google Drive]
+  SW[Service worker asset cache] --> B
 ```
 
-## 2. Containers and components
+## 2. Components
 
-| Container                | Responsibility                                                            | Trust                                                            |
-| ------------------------ | ------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| GitHub Pages             | Serves HTML, CSS, JS, icons. No server logic.                             | Semi-trusted hosting; content integrity via repository controls. |
-| MaSBA SPA                | UI, validation, import, calculation, ranking, export, sync orchestration. | Runs in the teacher's browser; fully inspectable.                |
-| Google Identity Services | Issues short-lived OAuth access tokens.                                   | Google-controlled; token is a bearer credential.                 |
-| Google Drive API         | Finds or creates the MaSBA data file.                                     | Google-controlled; scoped to `drive.file`.                       |
-| Google Sheets API        | Reads and writes the data workbook tabs.                                  | Google-controlled; same file scope.                              |
-| IndexedDB                | Workspace cache, pending unsaved edits, pre-restore recovery copy.        | Device-local; readable by anyone with browser profile access.    |
-| Imported workbook        | Teacher-supplied `.xlsx`/`.xls` bytes.                                    | Untrusted input; parsed in-browser by SheetJS.                   |
+| Component                | Responsibility                                                                                                                         | Trust                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| GitHub Pages             | Static HTML, JS, CSS, icons, service worker. No server logic.                                                                          | Semi-trusted hosting; integrity from repository controls. |
+| React PWA                | UI, spreadsheet import, provisional calculations, outbox, conflict workflow, exports.                                                  | Runs on the teacher's device; fully inspectable.          |
+| Service worker           | Precaches static assets, prompts for updates, relays Background Sync nudges.                                                           | Cannot hold auth tokens. Never caches learner data.       |
+| IndexedDB                | Workspace cache, pending snapshot, outbox, conflicts, device-lock verifier.                                                            | Device-local, plaintext; protected by OS and app lock.    |
+| Convex backend           | Authoritative schema, identity mapping, authorisation, mark validation, calculations, rankings, finalization, audit, sync idempotency. | Trusted server side, managed by Convex.                   |
+| Google Identity Services | Issues a Google ID token for Convex and a short-lived Drive access token for backup.                                                   | Google-controlled; tokens are bearer credentials.         |
+| Google Drive             | Optional JSON backup files.                                                                                                            | Google-controlled private storage.                        |
 
 Source layout:
 
 ```
+convex/       schema, auth config, functions, server-side libs, backend tests
 src/
-  app/        Shell, navigation, context, welcome, selectors, toasts
-  components/ Design-system primitives, charts, sync badge, logo
-  data/       Workspace store, sync queue, IndexedDB repository, actions
-  data/google Auth, REST client, spreadsheet serialization, Sheets repository
-  domain/     Types, assessment engine, ranking, validation, CSV, backup
-  import/     SheetJS workbook analysis, reconciliation and commit
-  lib/        Formatting and export helpers
-  pages/      Overview, Classes, Learners, Marks, Results, Analytics, Archives, Settings, Import
-  styles/     Design tokens and component CSS
-tests/e2e/    Playwright journeys and synthetic workbook fixture
+  app/        shell, lock, welcome, toasts, context
+  cloud/      Convex gateway, Google identity, Drive backup
+  components/ design system, charts, sync badge
+  data/       workspace store, local repository, actions
+  domain/     assessment, ranking, advanced analytics, validation, CSV, backup
+  import/     workbook parsing and reconciliation
+  offline/    IndexedDB, outbox, sync engine, lock verifier
+  pages/      Overview, Classes, Learners, Marks, Results, Analytics, Intelligence,
+              Interventions, Archives, Settings, Import
+  styles/     design tokens and responsive CSS
+tests/e2e/    Playwright journeys and synthetic fixtures
 ```
 
-## 3. Data flow
+## 3. Authority model
 
-### 3.1 Workbook import
+- Convex is authoritative for persisted records, identity, permissions, mark validation, subject and overall results, rankings, finalization and audit.
+- The frontend may compute provisional results for responsiveness. It must label them provisional.
+- `convex/lib/assessment.ts` recomputes and persists subject and overall results after mark or structure changes.
+- Finalization mutations recompute and refuse incomplete results.
+- A single required subject never produces an overall average or position. At least two required subjects are needed.
 
-1. Teacher chooses a local workbook in the Import page.
-2. The file is read as bytes. A 20 MB limit and a 5,000-row-per-sheet limit apply.
-3. SheetJS parses the workbook **in the browser**. It is never uploaded.
-4. Each sheet with a `Student Name` header is analysed: component headers and maxima, exam column, learner rows, invalid values, duplicate fingerprints and roster differences.
-5. The teacher reviews. Duplicate sheets require an explicit decision. Possible spelling matches require an explicit decision. Invalid marks must be corrected.
-6. Only on confirmation is a new class/term structure, subjects, schemes, learners and marks committed to the workspace.
-7. The original file is never modified.
+## 4. Identity and authorisation
 
-### 3.2 Live calculation
+- Google ID tokens are verified by Convex using OIDC discovery for `https://accounts.google.com` and an audience equal to the Web OAuth client ID.
+- The Drive access token is separate and is never accepted as identity.
+- `users` maps `tokenIdentifier` to one user. `teacherProfiles` and `teacherSettings` are per user.
+- `classMemberships` grant class-level permissions: view, enterMarks, edit, finalize. The owner has all.
+- `teachingAssignments` grant subject-level scope. A teacher without an assignment cannot enter that subject's marks.
+- `invitations` require an explicit invite by the owner and acceptance by the invited user. A class ID alone grants nothing.
+- Every function derives the caller from `ctx.auth`, never from an argument.
+- Missing membership and a missing class return the same not-found error to prevent ID probing.
 
-All totals and positions are recomputed from the workspace in the browser.
+## 5. Data model
 
-- Subject result: CA components summed (partial sums preserved, as in the workbook), raw exam scaled, total, percentage, completion flag, provisional rank and final rank when the subject is fully complete.
-- Overall result: each required subject percentage, equal-weighted average by default, completion flag, provisional rank and final rank when every active learner is complete. At least two required subjects are needed before any overall average or position is produced.
+Main Convex tables:
 
-### 3.3 Persistence and sync
+- identity and configuration: `users`, `teacherProfiles`, `teacherSettings`;
+- academic structure: `academicYears`, `terms`, `classes`;
+- access: `classMemberships`, `invitations`, `teachingAssignments`;
+- learners and subjects: `learners`, `subjects`, `assessmentSchemes`, `assessmentComponents`;
+- marks and results: `marks`, `subjectResults`, `overallResults`, `finalizations`;
+- support and history: `interventions`, `observations`, `riskAcknowledgements`, `performanceSnapshots`;
+- operations: `auditRecords`, `syncOperations`, `syncMetadata`, `backupRecords`.
 
-```mermaid
-sequenceDiagram
-  participant UI
-  participant Store
-  participant Cache as IndexedDB
-  participant Repo as GoogleSheetsRepository
-  participant Sheets
-  UI->>Store: update(workspace)
-  Store->>Cache: cache pending snapshot
-  Store-->>UI: status pending
-  Note over Store: debounce 700 ms
-  Store->>Repo: save(workspace, baseRevision)
-  Repo->>Sheets: read _meta revision
-  alt revision matches
-    Repo->>Sheets: write data tabs
-    Repo->>Sheets: write _meta revision last
-    Repo-->>Store: new revision + timestamp
-    Store->>Cache: clear pending
-    Store-->>UI: status saved
-  else revision differs
-    Repo-->>Store: ConflictError
-    Store-->>UI: status conflict (choose stored or local copy)
-  else network / 5xx / 429
-    Repo-->>Store: retryable error
-    Store->>Store: exponential backoff (1s → 60s)
-    Store-->>UI: status offline, retrying
-  else token expired
-    Repo-->>Store: AuthExpiredError
-    Store-->>UI: status auth-required
-  end
-```
+Stable identity:
 
-The `_meta` tab is written last. An interrupted save therefore never looks complete. The pending snapshot is kept until storage confirms the write.
+- Convex document IDs are the server identity.
+- Every syncable record also has a `clientId`, so offline-created records keep one identity across retries.
+- `learners.masterId` links the same person across classes and terms.
+- Names are never identity. Similar names are reconciled explicitly.
 
-## 4. Data model
+## 6. Offline-first flow
 
-The `Workspace` aggregate is a schema-versioned document with:
+1. The teacher edits locally. The workspace is saved in IndexedDB.
+2. `SyncEngine.enqueueWorkspace` diffs the previous and next workspace and stores an outbox operation with a stable operation ID and base revision.
+3. When online, the Convex gateway pushes the workspace snapshot.
+4. `sync.pushWorkspace` checks the operation ID for a replay, checks the base revision, parses and validates the payload, applies it to normalized tables, recomputes results and advances the revision.
+5. On success the outbox entry is deleted. On conflict the teacher must choose. On transient failure the operation stays queued with backoff.
+6. A pull projects normalized tables back into the workspace shape and writes it to local storage.
 
-- academic years, terms, classes;
-- learners with permanent IDs and a normalized name used only for matching suggestions;
-- subjects and assessment schemes (components, maxima, exam scale); each subject records whether this teacher handles it, whether it counts towards overall positions, and an optional source label;
-- marks keyed by `subject::learner::component`, with `null` distinct from `0`;
-- finalizations (subject or overall), audits and settings.
+See `docs/operations/OFFLINE_AND_SYNC.md` for the full contract.
 
-In Google Drive it is stored across tabs: `_meta`, `academic_years`, `terms`, `classes`, `learners`, `subjects`, `schemes`, `marks`, `finalizations`, `audit`, `settings`. Row numbers are never identifiers. See `src/data/google/serialize.ts`.
+## 7. PWA
 
-### 4.1 Teacher scope and combined subject results
+- `vite-plugin-pwa` injectManifest with a custom `src/sw.ts`.
+- Workbox precaches static assets. No learner data is cached by the service worker.
+- Prompt-based updates. The user chooses when to reload.
+- Background Sync only notifies open clients, because tokens stay in memory.
+- Manifest icons: 192, 512, maskable 512 and SVG.
 
-`Subject.assignedToMe` separates "subjects I handle" from "subjects required for the overall position". `Subject.includeInOverall` controls the latter. Legacy subjects with no scope field are treated as the teacher's own.
+## 8. Routing and GitHub Pages
 
-- Marks tabs and the analytics subject filter default to the teacher's subjects, with an **All subjects** switch.
-- Overall positions always consider every required subject, not just the teacher's.
-- One subject produces no overall average or position. The computation returns a blocking reason (`fewer-than-two-subjects`, `incomplete-results`, `no-subjects`, `no-learners`) that the UI states plainly.
-- Combining results from different teachers is supported at the data level by per-subject rows keyed by the same learner ID, plus an optional `teacherLabel`. **Sharing is not implemented.** Several teachers cannot safely share or edit one workspace without an explicit authentication, authorisation and conflict design; MaSBA does not pretend otherwise.
-
-## 5. Calculation authority and the backend conflict
-
-BC-SEC-STD-001 requires business-critical calculations to be validated by a trusted server-side authority. The product owner's hosting constraint excludes a custom backend and limits hosting to GitHub Pages with Google Drive storage.
-
-**Recorded conflict:** the browser is not a trusted authority, and Google Sheets is not an application backend with server-side authorisation for MaSBA's business rules. A determined user can alter browser code or the Drive file because they own both.
-
-**Implemented approach within the constraint:**
-
-- The calculation engine is deterministic and independently unit-tested, including against the supplied workbook.
-- Persisted totals can be compared with independently computed totals (`totalsAgree`).
-- Finalization is blocked while required results are incomplete.
-- Sheets writes use an optimistic revision check in `_meta`, so a stale session cannot silently overwrite a newer one.
-- The data file is private and app-scoped, not public.
-
-**What this protects:** accidental arithmetic errors, stale overwrites, incomplete publication, naive tampering by another browser tab, and silent data loss.
-
-**What it does not protect:** a malicious owner of the Google account or browser, deliberate alteration of local code or the Drive workbook, and any server-enforced separation between users. There is one human user.
-
-**Owner decision required:** accept this residual risk for a single-teacher tool, or approve a backend that would change the hosting constraint. MaSBA does not pretend the browser is backend-secure.
-
-## 6. Routing and GitHub Pages base path
-
-- HashRouter is used (`/#/marks`). GitHub Pages has no SPA rewrite, so hash routing guarantees direct refresh and deep links work without a 404 fallback.
-- Vite `base` comes from `VITE_BASE_PATH`. CI sets it to `/<repository-name>/` for a project site.
+- HashRouter (`/#/marks`) avoids SPA 404s on GitHub Pages.
+- Vite base is `VITE_BASE_PATH` (`/<repository>/` in CI).
 - Public assets use `%BASE_URL%`.
-- `.nojekyll` is in `public/`.
-- The production build injects a restrictive CSP meta tag. GitHub Pages cannot set response headers, so a clickjacking frame-buster runs from `public/security/frame-buster.js`.
+- `.nojekyll` is included.
+- The production build injects a restrictive CSP meta tag. GitHub Pages cannot set response headers, so an external frame-buster script covers clickjacking.
 
-## 7. Deployment
+## 9. Deployment
 
-| State       | Fact                                                                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| Proposed    | GitHub Actions builds and deploys `dist/` to GitHub Pages after manual dispatch and environment approval. |
-| Implemented | `.github/workflows/ci.yml`, `.github/workflows/pages.yml`, Vite base-path support, CSP injection.         |
-| Deployed    | Nothing. No deployment has been performed.                                                                |
+| State       | Fact                                                                        |
+| ----------- | --------------------------------------------------------------------------- |
+| Proposed    | GitHub Pages frontend, Convex cloud backend, manual approval for deployment |
+| Implemented | CI and manual Pages workflow, Convex functions, PWA build                   |
+| Deployed    | Nothing. No Convex production deployment, no Pages deployment.              |
+| Billing     | Not activated.                                                              |
 
-## 8. Known limitations
+## 10. Known limitations
 
-- Google Drive integration cannot be verified without the owner's Google Cloud OAuth client and account.
-- No backend means no server-side rate limiting, tenant isolation or authoritative calculation. This is an accepted architectural constraint pending owner decision.
-- IndexedDB cache contains learner data on the device until sign-out or browser cleanup.
-- Parsing a malicious workbook can block the browser tab (SheetJS runs on the main thread). File-size and row caps reduce, but do not remove, this risk.
-- Hash routing gives less clean URLs than history routing. This is a deliberate reliability trade-off for GitHub Pages.
+- Live Convex authentication and sync are unverified until the owner deploys.
+- Simultaneous multi-teacher editing is not implemented; the schema models the roles but there is no shared-editing concurrency design.
+- IndexedDB is not application-encrypted. The PIN lock stores only a one-way verifier and protects against casual access.
+- Workbook parsing runs on the main thread, bounded by file and row limits.
+- No DAST, independent penetration test or physical-device matrix has been completed.
+- Sentry is not configured, and Prometheus/Grafana are not applicable to a managed backend we do not operate.

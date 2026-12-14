@@ -28,12 +28,12 @@ Run on 14 December 2026 on Windows, Node 22.23.2.
 
 | Command                         | Result                                                                                                                                                                        |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                      | **58 tests passed**, 9 files                                                                                                                                                  |
+| `npm test`                      | **84 tests passed**, 12 files                                                                                                                                                 |
 | `npm run typecheck`             | **Passed**, no errors                                                                                                                                                         |
 | `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                                                               |
 | `npm run format:check`          | **Passed**                                                                                                                                                                    |
 | `npm run build`                 | **Passed**; static bundle with code-split import                                                                                                                              |
-| `npm run e2e`                   | **18 passed, 4 skipped** (mobile repeats the accessibility scan, tablet overflow, roster-history and subject-scope checks, skipped because they run from the desktop project) |
+| `npm run e2e`                   | **24 passed, 4 skipped** (mobile repeats the accessibility scan, tablet overflow, roster-history and subject-scope checks, skipped because they run from the desktop project) |
 | `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                                                       |
 | Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                                                                |
 
@@ -79,7 +79,7 @@ The real workbook was additionally inspected and compared locally. Observed stru
 
 - IndexedDB repository: exercised by browser E2E through autosave, reload-free navigation and backup restore.
 - Save-status lifecycle: E2E checks the Saved badge after a mark commit.
-- Spreadsheet serialization round-trip: workspace structure, marks, settings and audits survive tabs → workspace → tabs.
+- Convex workspace payload round-trip: structure, marks, settings and audit projection survive push → pull in `convex-test`.
 - Backup: checksum verification, tamper rejection, unsupported schema rejection, restore with recovery snapshot (E2E).
 - Conflict, retry, revoked authorization and live Google API failure paths: **not exercised automatically** because a live Google project is an owner dependency. They are implemented in `src/data/store.ts` and `src/data/google/`.
 
@@ -150,3 +150,24 @@ Not performed:
 - The real workbook stays outside the repository and is read only by a temporary local test.
 - Production data is never seeded into tests.
 - Test artifacts (`test-results/`, `playwright-report/`, `coverage/`, `dist/`) are gitignored.
+
+## 13. Phase 2 additions
+
+| Area                                | Coverage                                                                                                                                             | Result     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Convex authentication               | Unauthenticated mutation rejected; bootstrap creates one profile and settings row                                                                    | Passed     |
+| Cross-user isolation                | Another user cannot read a class or its learners by ID                                                                                               | Passed     |
+| Invitations and subject assignments | Accepted invitation is required; unassigned teacher cannot enter marks; owner assignment allows it                                                   | Passed     |
+| Authoritative marks                 | Range validation, idempotent same-value save, stale revision conflict                                                                                | Passed     |
+| Overall results                     | One subject never yields an average or position; finalization refused; two complete subjects produce final positions                                 | Passed     |
+| Subject finalization                | Incomplete results refused; complete results finalized                                                                                               | Passed     |
+| Gender analytics                    | Recorded gender only; unspecified excluded from two-group comparison with sample sizes                                                               | Passed     |
+| Sync contract                       | Operation replay returns the original result; stale base revision rejected; pull returns the workspace; malformed and out-of-range payloads rejected | Passed     |
+| Outbox                              | Queue, push once, replay, conflict and keep-local rebase, transient retry, auth expiry                                                               | Passed     |
+| Advanced analytics                  | Gender, learner profile reasons, class subject analysis, trends from actual scores, at-risk evidence and acknowledgement, component quality          | Passed     |
+| Device lock                         | PBKDF2 verifier, wrong PIN rejected, disable path                                                                                                    | Passed     |
+| PWA                                 | Manifest link, active service worker, online reload, offline reload, offline mark entry and local save                                               | Passed     |
+| Intelligence UI                     | Gender, learner profile and assessment quality views render from imported records                                                                    | Passed     |
+| SAST                                | Semgrep 263 rules over 126 files                                                                                                                     | 0 findings |
+
+Not covered: live Convex deployment, Google OIDC end-to-end, Drive backup against a real Google account, DAST, independent penetration testing, physical iOS/Android devices, k6 against a deployed host.

@@ -3,7 +3,7 @@
 **Product:** MaSBA
 **Owner:** BloomCore Technologies
 **Prepared:** 14 December 2026
-**Status:** implemented locally; not deployed; Google integration unverified.
+**Status:** Phase 2 implemented locally; not deployed; live Convex and Google authentication unverified.
 
 ## 1. Adopted standards
 
@@ -20,125 +20,153 @@ No compliance or certification is claimed. These are frameworks.
 
 ## 2. Owners and contacts
 
-| Role                    | Owner                                          |
-| ----------------------- | ---------------------------------------------- |
-| Product owner           | BloomCore Technologies                         |
-| Technical owner         | BloomCore engineering                          |
-| Deployment owner        | Repository owner (`Delkay-byte`)               |
-| Data owner / operator   | The teacher's Google account                   |
-| Emergency contact route | The repository owner's private contact channel |
+| Role                    | Owner                                              |
+| ----------------------- | -------------------------------------------------- |
+| Product owner           | BloomCore Technologies                             |
+| Technical owner         | BloomCore engineering                              |
+| Deployment owner        | Repository owner (`Delkay-byte`)                   |
+| Data owner / operator   | The teacher's Google account and Convex deployment |
+| Emergency contact route | The repository owner's private contact channel     |
 
-No phone numbers or personal contact details are committed.
+No personal contact details are committed.
 
 ## 3. Purpose and users
 
-MaSBA records continuous assessment and examination marks, calculates subject and overall positions, and prepares results for report cards. The only user role is **teacher**. There are no student or administrator accounts, and no multi-tenant sharing.
+MaSBA records continuous assessment and examination marks, calculates subject and overall positions, analyses performance and manages support interventions. The human roles modelled are:
+
+- **Owner/teacher:** full access to their classes.
+- **Teacher member:** access only after an accepted invitation, limited by class permissions and subject teaching assignments.
+- **Viewer member:** read-only if invited.
+- **Learner:** no account and no access.
+
+Simultaneous multi-teacher editing is **not implemented**. The schema models membership and assignments for future work, but shared editing needs an explicit concurrency and authorisation design.
 
 ## 4. System components and deployment
 
-| Layer         | Actual implementation                                  |
-| ------------- | ------------------------------------------------------ |
-| Frontend      | React 19 + TypeScript + Vite 6 static SPA              |
-| Hosting       | GitHub Pages (prepared, **not deployed**)              |
-| Backend       | **None.** No custom server, no serverless functions.   |
-| Database      | None. Google Sheets workbook in the teacher's Drive.   |
-| Identity      | Google Identity Services, `drive.file` scope           |
-| File import   | SheetJS in the browser                                 |
-| Device cache  | IndexedDB                                              |
-| Observability | In-app status and audit only. No Sentry, no analytics. |
+| Layer         | Actual implementation                                        |
+| ------------- | ------------------------------------------------------------ |
+| Frontend      | React 19 + TypeScript + Vite 6 static PWA                    |
+| Hosting       | GitHub Pages (prepared, **not deployed**)                    |
+| Backend       | **Convex** (managed serverless backend)                      |
+| Database      | **Convex database**                                          |
+| Identity      | Google OpenID Connect ID token verified by Convex            |
+| Drive backup  | Google Identity Services access token, `drive.file` scope    |
+| Local storage | IndexedDB workspace, outbox, conflicts, device-lock verifier |
+| Offline       | Workbox service worker, static assets only                   |
+| Observability | In-app status, audit records, Convex dashboard. No Sentry.   |
 
-No Render, Firebase, Supabase, Netlify, Cloudflare Workers or external database is used.
+## 5. Security tier and exceptions
 
-## 5. Security tier and rationale
+**Runtime tier: Tier 2.** A backend runtime exists, authenticated traffic is accepted, and confidential learner data is processed.
 
-**Runtime tier: Tier 1.** There is no backend process that can serve `/metrics`; Prometheus/Grafana are explicitly out of scope. Sentry is optional and is not enabled.
+| Tier 2 control                    | Status                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gitleaks pinned binary            | CI workflow prepared; **not run locally** (binary unavailable)                                                                                                      |
+| Semgrep SAST                      | **Completed locally:** 263 rules, 126 files, 0 findings after remediation                                                                                           |
+| Dependency audit                  | **Completed:** `npm audit` 0 vulnerabilities                                                                                                                        |
+| Sentry frontend and backend       | **NOT CONFIGURED.** No DSN and no owner approval. Recorded gap.                                                                                                     |
+| k6 threshold and rate-limit tests | Script prepared; **BLOCKED** with no deployed target                                                                                                                |
+| Prometheus + Grafana `/metrics`   | **Not applicable to our code:** Convex is managed and does not expose a `/metrics` endpoint we control. Use the Convex dashboard and logs. Owner decision recorded. |
+| Server-side authorisation         | **Implemented** in Convex functions and tested across users                                                                                                         |
+| Audit records                     | **Implemented** in Convex                                                                                                                                           |
 
-**Elevated data-protection profile.** The app handles confidential educational records, holds a short-lived OAuth bearer token in memory, and writes personal data to a Drive file. The following Tier 2-style controls are applied where they make sense without a backend: dependency audit, secret scanning, least-privilege OAuth, threat modelling, explicit trust boundaries, backup/restore testing, access-control documentation and a server-authority conflict record.
-
-**Not applicable:** backend Sentry, `/metrics`, Prometheus/Grafana, server-side tenant isolation, server rate limits.
+The tier follows the runtime, not the release. These exceptions are documented rather than hidden.
 
 ## 6. Data classification
 
-| Data                           | Classification                       | Stored where                                | Who can read                                              | Retention                                                      |
-| ------------------------------ | ------------------------------------ | ------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
-| Learner full name              | Personal, confidential               | Google Drive file; IndexedDB cache; exports | Teacher; anyone with the device profile or Google account | Until the teacher deletes it; school policy may require longer |
-| Marks and positions            | Personal educational, confidential   | Same                                        | Same                                                      | Same                                                           |
-| Class, term, subject structure | Internal                             | Same                                        | Same                                                      | Same                                                           |
-| Subject scope / source label   | Internal; may contain a teacher name | Same                                        | Same                                                      | Same                                                           |
-| Audit trail                    | Internal, confidential               | Same                                        | Same                                                      | Kept in workspace, capped at 500 entries                       |
-| Google access token            | Secret                               | **Memory only**                             | The running browser process                               | About 1 hour, then discarded                                   |
-| Google OAuth client ID         | Public                               | Build configuration                         | Anyone                                                    | Not sensitive                                                  |
-| Drive file ID                  | Internal locator                     | `localStorage`                              | Device user                                               | Until sign-out/browser clear                                   |
-| OAuth client secret            | **Never used**                       | Nowhere                                     | Nobody                                                    | Not applicable                                                 |
-| Backup JSON / CSV exports      | Confidential personal                | Wherever the teacher saves them             | Whoever has the files                                     | Teacher-controlled                                             |
-| Source code                    | Proprietary                          | Repository                                  | Authorised collaborators                                  | Repository policy                                              |
-| Test fixtures                  | Synthetic, non-personal              | Repository                                  | Anyone with repository access                             | Repository policy                                              |
+| Data                               | Classification                     | Stored where                     | Who can read                                       | Retention                                     |
+| ---------------------------------- | ---------------------------------- | -------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| Learner full name                  | Personal, confidential             | Convex; IndexedDB cache; exports | Authorised teacher; anyone with the device profile | Until owner deletes; school policy            |
+| Marks, positions, analytics        | Personal educational, confidential | Same                             | Same                                               | Same                                          |
+| Gender (optional)                  | Personal, confidential             | Convex; IndexedDB; exports       | Same                                               | Same                                          |
+| Intervention and observation notes | Personal, confidential             | Convex; IndexedDB; exports       | Same                                               | Same                                          |
+| Academic structure                 | Internal                           | Convex; IndexedDB                | Same                                               | Same                                          |
+| Audit records                      | Internal, confidential             | Convex                           | Same                                               | Deployment policy, capped in workspace export |
+| Google ID token                    | Secret                             | **Memory only**                  | Running browser process                            | About 1 hour                                  |
+| Google Drive access token          | Secret                             | **Memory only**                  | Running browser process                            | About 1 hour                                  |
+| Google OAuth client ID             | Public                             | Build configuration              | Anyone                                             | Not sensitive                                 |
+| Convex deployment URL              | Public locator                     | Build configuration              | Anyone                                             | Not sensitive                                 |
+| Convex deploy key                  | Secret                             | Owner/CI secret store only       | CI deployment job                                  | Rotated by owner                              |
+| Backup JSON / CSV                  | Confidential personal              | Teacher-chosen storage           | Whoever has the files                              | Teacher-controlled                            |
+| Device-lock verifier               | Sensitive local verifier           | IndexedDB                        | Device profile                                     | Until removed                                 |
 
-There is no automatic retention or deletion engine. Deletion is an owner action in Google Drive and on the device. Retention must follow school policy and applicable law; no legal conclusion is made here.
+There is no automatic retention or deletion engine. Deletion is an owner action. School policy and applicable law must define retention. No legal conclusion is made.
 
 ## 7. Authentication and session
 
-- Google Identity Services browser token model.
-- Scope: `https://www.googleapis.com/auth/drive.file` only.
-- Access token kept in module memory with an expiry timestamp.
-- No refresh token, no cookie session, no password handled by MaSBA.
+- Google ID tokens for Convex; verified issuer, audience, signature and expiry.
+- A Google access token is used only for Drive backup and never as identity.
+- Tokens are held in module memory with expiry. No refresh token, cookie session or password is stored.
 - Reconnect requires a user gesture.
-- Sign-out revokes the token where Google supports it, clears the token and clears the local workspace cache.
-- There are no MaSBA user accounts or passwords to hash.
+- The device lock uses a salted PBKDF2-SHA-256 verifier (210,000 iterations). The PIN itself is never stored. It protects against casual access, not a determined attacker with the device.
+- Sign-out clears local workspace, outbox and conflict records after confirmation.
 
-## 8. Authorisation and trust boundaries
+## 8. Authorisation
 
-Trust boundaries:
+- Convex functions derive the caller from `ctx.auth`, never from arguments.
+- Class access requires an active `classMemberships` row.
+- Subject access additionally requires a `teachingAssignments` row unless the caller is the owner.
+- View, marks entry, edit and finalize permissions are separate.
+- Invitations require owner action and recipient acceptance.
+- Missing membership and missing class return the same error to prevent ID probing.
+- Cross-user tests cover class, learner and subject access.
 
-1. Browser application ↔ Google APIs (bearer token, TLS).
-2. Browser ↔ imported workbook (untrusted bytes).
-3. Browser ↔ IndexedDB/localStorage (device-local, not a security boundary against the device user).
-4. Teacher's Google account ↔ Drive file (Google's account security).
+## 9. Trust boundaries
 
-The browser is not trusted for authoritative decisions. See `docs/ARCHITECTURE.md` §5 for the recorded backend-authority conflict and residual risk.
+1. Browser ↔ Convex (authenticated functions, TLS).
+2. Browser ↔ Google Identity and Drive (bearer tokens, TLS).
+3. Browser ↔ imported workbook (untrusted bytes).
+4. Browser ↔ IndexedDB/localStorage (device-local, not a boundary against the device user).
+5. Service worker ↔ page (static assets only).
+6. Teacher Google account ↔ Drive backups (Google account security).
 
-## 9. Implemented controls
+## 10. Implemented controls
 
-- Restrictive CSP in the production HTML; no inline scripts or event handlers; external frame-buster.
-- Least-privilege Google scope; private Drive file; no sharing changes by the app.
-- In-memory tokens; no credentials in local storage or logs.
-- Optimistic revision check to prevent stale overwrites.
-- Pending-edit cache and recovery; explicit conflict resolution.
-- Validated marks, scheme structure and workspace referential integrity.
+- Backend authorisation and resource ownership checks.
+- Server-authoritative mark validation, calculations, rankings and finalization.
+- Idempotent sync by operation ID and optimistic revision checks.
+- Audit records for sensitive mutations.
+- Restrictive CSP in the production HTML; external scripts only; frame-buster.
+- Least-privilege Google scopes; private Drive backups; no sharing changes by the app.
+- In-memory tokens; no credentials in local storage.
+- Validated workspace payloads, referential integrity and size limits.
 - Blank-versus-zero handling.
-- Backup checksum and review-before-restore, with a recovery snapshot.
+- Backup checksum, review and recovery snapshot.
 - CSV formula-injection protection.
-- File size (20 MB) and sheet row (5,000) caps.
-- No third-party tracking, no advertising pixels, no analytics.
-- Source maps disabled in production.
-- Dependency audit clean at the time of writing.
-- Secret scanning configuration and CI workflow.
+- Service-worker caches exclude learner data.
+- Device PIN lock and inactivity timeout.
+- No tracking, analytics or advertising SDK.
+- Source maps disabled.
+- Dependency audit clean; Semgrep clean; GitHub Actions pinned by commit SHA; Dependabot cooldown.
 - Synthetic test data only.
 
-## 10. Known limitations and residual risks
+## 11. Known limitations and residual risk
 
-| Risk                                                                      | Status                                                                                                                       |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| No trusted server authority for calculations or authorisation             | **Open architectural conflict.** Owner decision required. Browser code and the owned Drive file can be altered by the owner. |
-| Google integration not verified against a live OAuth client               | **Owner action required.**                                                                                                   |
-| Device cache holds learner data until sign-out or browser cleanup         | Residual risk on a shared/unlocked device. Mitigate with device lock and sign-out.                                           |
-| Malicious workbook can consume CPU/memory in the tab                      | Mitigated partially by size caps. No worker isolation.                                                                       |
-| Browser extensions or malware can read memory and IndexedDB               | Out of MaSBA's control.                                                                                                      |
-| `style-src 'unsafe-inline'` is required for React inline style attributes | Accepted low risk; no inline scripts are allowed.                                                                            |
-| GitHub Pages cannot set security headers                                  | CSP meta plus frame-buster; no HSTS/CSP header control at origin.                                                            |
-| No remote monitoring or alerting                                          | Accepted for Tier 1; in-app status and audit only.                                                                           |
-| No MFA enforcement inside MaSBA                                           | Google account responsibility. Owner should enable MFA.                                                                      |
-| Retention and deletion are manual                                         | Owner/school policy required.                                                                                                |
+| Risk                                                                           | Status                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Live Convex deployment, Google OIDC and sync not verified                      | **Owner action required**                                        |
+| Sentry absent                                                                  | **Open Tier 2 gap**, owner decision                              |
+| No Prometheus/Grafana for managed Convex                                       | **Documented exception**                                         |
+| No DAST or independent penetration test                                        | **Open**                                                         |
+| No physical-device matrix (Windows Chrome/Firefox, Android, iPhone, iPad)      | **Blocked**                                                      |
+| IndexedDB is plaintext                                                         | Residual; mitigate with device lock, disk encryption and app PIN |
+| Snapshot sync supports the class owner, not simultaneous multi-teacher editing | Documented limitation                                            |
+| Background Sync only nudges open clients                                       | By design: no tokens in service worker                           |
+| Malicious workbook can consume CPU in the tab                                  | Mitigated by size caps; no worker isolation                      |
+| Browser extension or malware can read memory/storage                           | Outside app control                                              |
 
-## 11. Owner actions before real learner data
+## 12. Owner actions before real learner data
 
-1. Create the Google Cloud project, consent screen and Web OAuth client (`docs/setup/GOOGLE_CLOUD_SETUP.md`).
-2. Enable MFA on the teacher's Google account.
-3. Obtain school approval for processing learner data and confirm retention expectations.
-4. Decide whether the no-backend residual risk is acceptable.
-5. Approve deployment explicitly.
-6. Use a device lock and a dedicated browser profile.
+1. Deploy Convex and configure Google OIDC (`docs/setup/CONVEX_SETUP.md`).
+2. Configure the Google OAuth client for sign-in and Drive backup (`docs/setup/GOOGLE_CLOUD_SETUP.md`).
+3. Enable MFA on the Google account.
+4. Obtain school approval and confirm retention.
+5. Decide on Sentry and on a paid Convex plan.
+6. Approve deployment.
+7. Commission DAST/penetration testing against an isolated staging deployment.
+8. Test on real devices.
 
-## 12. Verification statement
+## 13. Verification statement
 
-Verified in this workspace: production build, unit and browser tests, accessibility scan, responsive overflow checks, dependency audit, calculation parity against the supplied workbook. Not verified: live Google OAuth/Drive/Sheets, deployed GitHub Pages site, real-device browser matrix, DAST, penetration testing.
+Verified locally: backend typecheck, 84 unit/backend tests, 24 browser checks, axe scan, offline PWA reload, device lock, workbook parity, dependency audit and Semgrep.
+Not verified: live Convex, live Google OAuth/Drive, deployed site, DAST, penetration test, physical devices, k6 load test.

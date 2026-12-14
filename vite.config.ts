@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
 
 // GitHub Pages project sites are served from /<repo>/. Set VITE_BASE_PATH in CI.
@@ -35,7 +36,38 @@ function cspPlugin(): Plugin {
 
 export default defineConfig({
   base,
-  plugins: [react(), tailwindcss(), cspPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    cspPlugin(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        name: 'MaSBA',
+        short_name: 'MaSBA',
+        description: 'Assessment management for teachers, by BloomCore Technologies.',
+        start_url: './',
+        scope: './',
+        display: 'standalone',
+        background_color: '#111318',
+        theme_color: '#111318',
+        icons: [
+          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
+        ],
+      },
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+      },
+      devOptions: { enabled: false },
+    }),
+  ],
   build: {
     sourcemap: false,
     target: 'es2022',
@@ -51,7 +83,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'convex/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

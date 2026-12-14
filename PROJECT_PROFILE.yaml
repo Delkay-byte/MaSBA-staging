@@ -1,11 +1,12 @@
 product: MaSBA
 owner: BloomCore Technologies
-runtime_tier: 1
-data_protection_profile: elevated
+runtime_tier: 2
+data_protection_profile: standard_tier_2_with_managed_backend_exceptions
 hosting: GitHub Pages
-backend: none
-storage: Google Sheets in the teacher's Google Drive
+backend: Convex
+storage: Convex database
 local_cache: IndexedDB
+backup: Google Drive JSON (optional)
 standards:
   - id: BC-SEC-STD-001
     version: v1.0
@@ -18,8 +19,8 @@ standards_source:
   commit: 59628098dc76b1c3922b607c9024aad3391beb0b
   toolkit_version: v1.2.1
   verified_at: '2026-12-14'
-sentry: disabled
-prometheus_grafana: not_applicable
+sentry: not_configured
+prometheus_grafana: not_applicable_managed_backend
 deployment_status: prepared_not_deployed
 google_oauth:
   scope: https://www.googleapis.com/auth/drive.file

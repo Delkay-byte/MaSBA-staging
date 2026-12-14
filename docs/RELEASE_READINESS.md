@@ -1,119 +1,112 @@
 # Release Readiness
 
 **Date:** 14 December 2026
-**Repository state:** local Git repository, branch `main`. Nothing pushed or deployed.
-**Decision:** **Ready for owner review. Not yet ready for real learner data.**
+**Repository:** local `main`, no remote configured. Nothing pushed or deployed.
+**Decision:** **Ready for owner review. Not production-ready.**
 
-The application is complete and tested locally. Real classroom use is blocked by Google Cloud setup, school data approval and an owner decision about the backend-authority conflict.
+The local product passes its automated checks. Production readiness is blocked by live Convex/Google configuration, security testing against a deployed staging target, physical-device QA, and owner decisions on billing and monitoring.
 
-## 1. Final acceptance criteria
+## 1. Final release gates
 
-|   # | Criterion                                                       | Status                                  | Evidence                                                                                                      |
-| --: | --------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-|   1 | Application launches correctly                                  | **VERIFIED**                            | Production build; Playwright journeys on desktop and mobile                                                   |
-|   2 | Brand and monogram implemented                                  | **VERIFIED**                            | SVG monogram, wordmark in sidebar and welcome screen, favicon, app icon, manifest; visual QA                  |
-|   3 | Approved palette and visual reference followed                  | **VERIFIED**                            | Graphite/navy/blue/silver tokens; dark dashboard; visual QA at 1440 and 390                                   |
-|   4 | Google Drive connects correctly                                 | **BLOCKED**                             | Code implemented; no OAuth client ID or owner account. See F-006.                                             |
-|   5 | Data saved and retrieved correctly                              | **VERIFIED (local) / BLOCKED (Google)** | IndexedDB autosave, reload and restore in E2E; live Drive not verified                                        |
-|   6 | Supplied Excel workbook can be imported                         | **VERIFIED**                            | Real workbook parsed locally; 294 learner-subject parity comparisons, 0 mismatches; synthetic import E2E      |
-|   7 | Learners mapped across subjects                                 | **VERIFIED**                            | Master learner IDs; explicit spelling decisions; unit tests                                                   |
-|   8 | Assessment components configurable                              | **VERIFIED**                            | Scheme editor; unit tests with different maxima                                                               |
-|   9 | Marks entered quickly through the grid                          | **VERIFIED**                            | Keyboard navigation, paste, subject tabs, E2E                                                                 |
-|  10 | Marks validated and automatically saved                         | **VERIFIED (local)**                    | Over-maximum rejection, saved badge, autosave debounce                                                        |
-|  11 | Continuous assessment totals correct                            | **VERIFIED**                            | Unit tests and workbook parity                                                                                |
-|  12 | Examination marks scaled correctly                              | **VERIFIED**                            | Unit tests and workbook parity                                                                                |
-|  13 | Final subject totals correct                                    | **VERIFIED**                            | Unit tests and workbook parity                                                                                |
-|  14 | Individual subject positions correct                            | **VERIFIED**                            | Competition ranking tests and workbook parity                                                                 |
-|  15 | Overall class positions correct                                 | **VERIFIED**                            | Equal weighting, normalization and tie tests; single-subject guard; requires two or more required subjects    |
-|  16 | Tied positions handled correctly                                | **VERIFIED**                            | `1,2,2,4`, multiple tie groups, floating-point ties                                                           |
-|  17 | Incomplete marks cannot silently generate final results         | **VERIFIED**                            | Final positions withheld; finalization gated; unit tests                                                      |
-|  18 | Analytics dashboard uses actual records                         | **VERIFIED**                            | Derived from the workspace; E2E on imported synthetic data                                                    |
-|  19 | Results summary convenient for report cards                     | **VERIFIED**                            | Learner results view, CSV, print stylesheet                                                                   |
-|  20 | CSV exports work                                                | **VERIFIED**                            | Unit tests for escaping; E2E download of class results                                                        |
-|  21 | Complete backups and restoration work                           | **VERIFIED**                            | Checksum tests; E2E download → review → restore                                                               |
-|  22 | Historical terms remain retrievable                             | **VERIFIED**                            | E2E: reuse roster in a new term (marks cleared), reopen old term from Archives (marks return)                 |
-|  23 | Security and data protection documented and tested              | **PARTIAL**                             | Profile, threat model, findings, data protection; dependency and secret hygiene. No DAST or penetration test. |
-|  24 | All critical automated tests pass                               | **VERIFIED**                            | 58 unit tests; 18 Playwright checks passed, 4 intentionally skipped                                           |
-|  25 | Desktop, tablet and mobile QA completed                         | **VERIFIED with limitation**            | Desktop and mobile visual QA; tablet (820) overflow check; no real-device matrix                              |
-|  26 | No known broken buttons, links, controls or unfinished sections | **VERIFIED for exercised journeys**     | No known breakage. Exhaustive control-by-control audit not performed.                                         |
-|  27 | GitHub Actions builds the deployable static app                 | **IMPLEMENTED BUT NOT VERIFIED**        | Workflows written; local build verified; workflows have not run on GitHub                                     |
-|  28 | Owner setup tasks and release blockers identified               | **VERIFIED**                            | This document and F-005/F-006/F-015                                                                           |
+|   # | Gate                                                 | Status                                               | Evidence / blocker                                                                     |
+| --: | ---------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+|   1 | Convex backend operational                           | **BLOCKED**                                          | Code typechecks and 12 backend tests pass; no deployment exists.                       |
+|   2 | Backend authorisation verified                       | **VERIFIED (local)** / live blocked                  | Cross-user, invitation and subject-assignment tests pass in `convex-test`.             |
+|   3 | Data isolation tested                                | **VERIFIED (local)**                                 | Another user cannot read a class or learners by ID.                                    |
+|   4 | Offline marks entry works                            | **VERIFIED**                                         | Playwright: offline reload, mark entry, local save.                                    |
+|   5 | Offline restart and recovery works                   | **VERIFIED**                                         | Offline reload of the PWA; pending recovery unit tests.                                |
+|   6 | Sync works without data loss                         | **VERIFIED (mock)** / live blocked                   | Idempotent replay, stale revision rejection, conflict rebase, retry.                   |
+|   7 | Conflict resolution works                            | **VERIFIED (mock)**                                  | No silent last-write-wins; explicit keep-local/use-cloud.                              |
+|   8 | PWA installation works on supported devices          | **IMPLEMENTED BUT NOT VERIFIED on physical devices** | Manifest, icons, service worker and offline shell verified in Chromium.                |
+|   9 | Gender analysis accurate                             | **VERIFIED**                                         | Unit/backend tests; unspecified excluded from two-group comparison.                    |
+|  10 | Strengths and weaknesses accurate                    | **VERIFIED**                                         | Threshold-based tests with reasons.                                                    |
+|  11 | Intervention tracking works                          | **VERIFIED**                                         | Evidence requirement tested in frontend and backend.                                   |
+|  12 | All critical automated tests pass                    | **VERIFIED**                                         | 84 unit/backend; 24 browser checks passed, 4 skipped.                                  |
+|  13 | DAST completed and findings addressed                | **BLOCKED**                                          | No staging deployment; not performed.                                                  |
+|  14 | Penetration testing completed or retained as blocker | **BLOCKED**                                          | Retained as a release blocker.                                                         |
+|  15 | Real-device QA completed                             | **BLOCKED**                                          | No physical Windows/Android/iOS/iPad devices.                                          |
+|  16 | Printing verified                                    | **IMPLEMENTED BUT NOT VERIFIED**                     | Print CSS exists; no PDF/physical printer test.                                        |
+|  17 | Backups and restoration verified                     | **VERIFIED (local + Drive code)**                    | Local restore E2E; Drive backup code; live Drive blocked.                              |
+|  18 | Documentation current                                | **VERIFIED**                                         | Updated Phase 2 docs.                                                                  |
+|  19 | Owner decisions recorded                             | **PARTIAL**                                          | Convex approved; billing, Sentry, shared editing and deployment still owner decisions. |
+|  20 | Release pipeline passes                              | **IMPLEMENTED BUT NOT VERIFIED**                     | Workflows prepared with SHA-pinned actions; never run on GitHub.                       |
 
-Legend: **VERIFIED**, **IMPLEMENTED BUT NOT VERIFIED**, **BLOCKED**, **OWNER ACTION REQUIRED**, **NOT IMPLEMENTED**.
+## 2. Phase 2 requirement status
 
-## 2. Product requirement verification
-
-### 2.1 Empty and reusable class setup
-
-**VERIFIED.**
-
-- `createEmptyWorkspace` has no academic years, terms, classes, learners, subjects, marks or finalizations. Unit test: `src/data/seed.test.ts`.
-- No workbook learner record is seeded in application code. The supplied workbook is read only by a temporary local parity test, which was deleted.
-- Browser test: a fresh workspace shows **No class yet**, no marks grid, **No academic year yet** in Classes, and **No class selected** in Learners.
-- Live browser verification: the synthetic demo data was cleared from IndexedDB and localStorage; MaSBA returned to the welcome screen and then to an empty Overview. The app is currently empty in the browser.
-- The teacher creates years, terms, classes, subjects and learners, or explicitly imports her own workbook.
-
-### 2.2 All-subject and single-subject teachers
-
-**VERIFIED for teacher scope and overall-position safety. Multi-teacher sharing is NOT IMPLEMENTED by design.**
-
-- Each subject has `assignedToMe` (teacher scope), `includeInOverall` (required for overall) and an optional source label.
-- Classes → Manage subjects lets the teacher choose which subjects she handles, which count towards overall, and add her own subject.
-- Marks Entry defaults to **My subjects** with an **All subjects** switch. Analytics has the same scope filter.
-- A single-subject teacher can manage learners, enter marks, see totals, subject positions and subject analytics without setting up unrelated subjects.
-- Overall positions need at least two required subjects. With one required subject, no overall average or position is produced and the UI says **Overall positions unavailable**.
-- With two or more required subjects but missing results, positions are provisional and incomplete subjects are listed.
-- Data-layer finalization refuses an overall finalization unless every required subject is complete.
-- Combining teachers is supported only at the data level (per-subject results keyed by one learner ID plus a source label). MaSBA does not let several teachers share or edit one workspace. That needs an explicit sharing and authorisation design, which is not implemented.
-- Evidence: assessment unit tests, action-guard tests, serialization round-trip, browser subject-scope journey, desktop and mobile QA.
+| Area                                                         | Status                                | Notes                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Governance and standards                                     | **VERIFIED**                          | Standards read at commit `5962809`; product AGENTS updated.                                 |
+| Approved architecture direction                              | **VERIFIED (design)**                 | Convex authoritative, IndexedDB offline, PWA, Drive backup.                                 |
+| Convex platform review, auth, cost, portability              | **VERIFIED (documented)**             | `CONVEX_SETUP.md`, `CONVEX_COST_MODEL.md`, `ARCHITECTURE.md`.                               |
+| Complete Convex schema                                       | **VERIFIED (local)**                  | Requested entity families modelled, including memberships, interventions and sync metadata. |
+| Server-side identity and resource authorisation              | **VERIFIED (local)**                  | Google OIDC config, membership and subject assignment checks.                               |
+| Multi-teacher model without shared editing                   | **IMPLEMENTED BUT NOT VERIFIED live** | Invitations accepted explicitly; no simultaneous editing.                                   |
+| PWA manifest, icons, service worker, update prompt           | **VERIFIED in Chromium**              | Real-device install blocked.                                                                |
+| IndexedDB local database                                     | **VERIFIED**                          | Workspace, outbox, conflicts, lock verifier.                                                |
+| Offline operations list                                      | **VERIFIED for the exercised set**    | See `OFFLINE_AND_SYNC.md`.                                                                  |
+| Sync outbox, idempotency, retry, conflicts                   | **VERIFIED (mock)**                   | Live Convex blocked.                                                                        |
+| Offline privacy: app lock, timeout, sign-out                 | **VERIFIED**                          | PIN verifier only; dev-only browser test.                                                   |
+| Gender analytics                                             | **VERIFIED**                          | Sample sizes, no inference, no causal claims.                                               |
+| Learner profiles, subject analysis, trends, at-risk, quality | **VERIFIED**                          | Domain tests and Intelligence UI journey.                                                   |
+| Intervention register                                        | **VERIFIED**                          | Evidence rule enforced.                                                                     |
+| Google Drive backup                                          | **IMPLEMENTED BUT NOT VERIFIED live** | Drive API JSON backup/restore; OAuth owner setup required.                                  |
+| Security testing: SAST, SCA, types, secrets                  | **PARTIAL**                           | Semgrep 0, audit 0, typecheck pass. Gitleaks binary not available locally; CI prepared.     |
+| DAST and API security testing                                | **BLOCKED**                           | No staging target.                                                                          |
+| Independent penetration test                                 | **BLOCKED**                           | No independent tester engaged.                                                              |
+| Real-device matrix                                           | **BLOCKED**                           | No physical devices.                                                                        |
+| Automated tests for backend/offline/analytics                | **VERIFIED**                          | 84 unit/backend tests.                                                                      |
+| Cost and infrastructure controls                             | **VERIFIED (estimate)**               | Free plan expected; no billing activated.                                                   |
 
 ## 3. Release blockers
 
-| Blocker                                     | Status                           | Owner action                                                                                          |
-| ------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Google OAuth client and APIs not configured | **Owner action required**        | Follow `docs/setup/GOOGLE_CLOUD_SETUP.md`                                                             |
-| Live Drive/Sheets integration not verified  | **Blocked by the above**         | Run the verification checklist with the teacher's account                                             |
-| Backend-authority conflict not accepted     | **Owner decision**               | Accept the residual risk for a single-teacher tool, or approve a backend (changes hosting constraint) |
-| School data approval not confirmed          | **Owner action required**        | Confirm with the school before real learner data                                                      |
-| Deployment not approved                     | **Owner action required**        | Review, then approve the manual Pages workflow                                                        |
-| CI workflows not executed on GitHub         | **Implemented but not verified** | Push to the repository only after owner approval, then run CI                                         |
+| Blocker                      | Status                    | Owner action                                      |
+| ---------------------------- | ------------------------- | ------------------------------------------------- |
+| No Convex deployment         | **BLOCKED**               | Create/deploy and set `GOOGLE_CLIENT_ID`.         |
+| No Google OAuth project      | **OWNER ACTION REQUIRED** | Configure the Web client and origins.             |
+| No school data approval      | **OWNER ACTION REQUIRED** | Confirm with the school.                          |
+| No deployment approval       | **OWNER ACTION REQUIRED** | Approve Pages deployment.                         |
+| Sentry missing (Tier 2 gap)  | **OWNER ACTION REQUIRED** | Approve Sentry with a DSN or record an exception. |
+| DAST not run                 | **BLOCKED**               | Approve staging and scope.                        |
+| Penetration test not run     | **BLOCKED**               | Commission an independent test.                   |
+| Physical-device QA not run   | **BLOCKED**               | Provide devices or a device service.              |
+| Shared multi-teacher editing | **NOT IMPLEMENTED**       | Decide whether it is required.                    |
+| Paid Convex plan             | **NOT ACTIVATED**         | Free plan expected sufficient.                    |
 
-## 4. What is not implemented
+## 4. Verified test results
 
-- A backend or server-side authority. Excluded by the hosting requirement.
-- Remote error monitoring (Sentry). Optional at Tier 1; not approved.
-- Prometheus/Grafana. Not applicable to a static host.
-- Automated scheduled backups. The teacher downloads backups.
-- Multi-teacher sharing or roles. **Not implemented.** Combining subject results is supported at the data level, but shared editing needs an explicit authentication and authorisation design.
-- Automatic merging of another teacher's workspace or live records.
-- Student/parent access. Not required.
-- Automated legal retention or deletion. Owner/school policy required.
-- App-level encryption of the IndexedDB cache.
+| Command                        | Result                            |
+| ------------------------------ | --------------------------------- |
+| `npm test`                     | 84 passed, 12 files               |
+| `npm run e2e`                  | 24 passed, 4 skipped              |
+| `npm run typecheck`            | Passed                            |
+| `npm run typecheck:convex`     | Passed                            |
+| `npm run build`                | Passed                            |
+| `npm run format:check`         | Passed                            |
+| `npm run lint`                 | 0 errors, 3 fast-refresh warnings |
+| `npm audit --audit-level=high` | 0 vulnerabilities                 |
+| Semgrep                        | 263 rules, 126 files, 0 findings  |
+| Workbook parity                | 294 comparisons, 0 mismatches     |
 
-## 5. Exact steps to publish
+## 5. Publish steps
 
-1. Owner reviews this repository and approves the release.
-2. Create the GitHub repository (private recommended) and configure the remote.
-3. Push `main` **only after approval**.
-4. In the repository, add `VITE_GOOGLE_CLIENT_ID` as an Actions variable.
-5. Enable Pages with **Source: GitHub Actions**.
-6. Create the `github-pages` environment with the owner as required reviewer.
-7. Confirm CI passes on the commit.
-8. Run **Actions → Deploy MaSBA to GitHub Pages → Run workflow**.
+Do not run until the owner approves.
+
+1. Owner reviews this repository and approves release.
+2. Create the GitHub repository and add the remote.
+3. Push `main`.
+4. Set repository variables `VITE_GOOGLE_CLIENT_ID` and `VITE_CONVEX_URL`.
+5. Create the `github-pages` environment with the owner as required reviewer.
+6. Enable Pages with **Source: GitHub Actions**.
+7. Confirm CI passes.
+8. Run **Deploy MaSBA to GitHub Pages** manually.
 9. Approve the environment deployment.
-10. Verify the deployed URL: connect Google, import, enter a mark, confirm saved, open Results, download a backup.
-
-Commands for step 3 (do not run without approval):
-
-```bash
-git remote add origin https://github.com/<owner>/<repository>.git
-git push -u origin main
-```
+10. Verify sign-in, sync, import, marks, results, intelligence, offline reload and backup on the deployed URL.
 
 ## 6. Residual risks
 
-See `docs/security/SECURITY_FINDINGS.md` and `docs/security/THREAT_MODEL.md`. The main ones are the absence of a backend authority, unverified Google integration, plaintext device cache, main-thread workbook parsing and the lack of DAST/penetration testing.
-
-## 7. Release decision
-
-**Do not declare the product production-ready for real learner data yet.** It is production-_quality_ in implementation and local verification, but three things are outside engineering's power to verify here: the owner's Google configuration, the school's data approval, and the owner's acceptance of the architecture constraint. Once those are resolved and the deployed smoke test passes, the blocker set is cleared.
+- The backend is authoritative in code, but no live deployment exists.
+- Snapshot sync is owner-oriented; shared multi-teacher editing is not designed.
+- IndexedDB is plaintext; the PIN lock is a verifier, not encryption.
+- Sentry and owner-controlled metrics are missing.
+- No independent security assessment has been completed.
+- Real iOS/Android printing and PWA behaviour are unknown.

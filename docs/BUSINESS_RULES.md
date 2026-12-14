@@ -210,3 +210,45 @@ Every one has an automated regression test unless marked otherwise.
 17. An empty workspace has no classes, learners, subjects or marks. (Unit test and browser test.)
 18. One subject never produces an overall position or overall average. (Unit, data-layer and browser tests.)
 19. Overall finalization is refused by the data layer when required subjects are incomplete. (Unit test.)
+
+## 16. Cloud authority and synchronisation
+
+- Convex is the authoritative store for persisted records, permissions, mark validation, calculations, rankings, finalization and audit.
+- The browser may calculate provisional values for speed. It must label them provisional.
+- Every local change gets an operation ID. A replayed operation must not apply twice.
+- A push must match the cloud base revision. A mismatch is a conflict shown to the teacher, never a silent last-write-wins.
+- Conflict choices: keep the local copy (rebased onto the cloud revision) or use the cloud copy. Both are explicit.
+- Transient failures stay queued with exponential backoff. Authorisation expiry stops retrying and asks for sign-in.
+- Snapshot sync is limited to the class owner. Simultaneous multi-teacher editing is **not implemented**.
+- Background Sync may only nudge open clients. It never holds credentials.
+
+## 17. Gender analysis
+
+- Gender is optional: boy, girl, or unspecified/not recorded.
+- Gender is never inferred from a name.
+- The boys-versus-girls comparison excludes unspecified learners. Whole-class analytics still include them.
+- Every comparison shows group sample sizes.
+- Differences are descriptive. MaSBA makes no causal claim and no individual ability judgement.
+- Pass marks, grades or ability labels are never derived from gender.
+
+## 18. Performance thresholds and at-risk indicators
+
+- Strength, support, target and decline thresholds are teacher-configurable.
+- A subject is a strength at or above the strength threshold, support at or below the support threshold, and developing in between.
+- At-risk indicators are rule-based and must show their exact evidence: low overall average, multiple low subjects, missing marks or decline across terms.
+- Indicators are not diagnoses of any learning difficulty.
+- A teacher can acknowledge, dismiss or mark an indicator for follow-up with a note.
+
+## 19. Interventions
+
+- An intervention records learner or group, subject, topic, difficulty, suggested action, actual action, dates and notes.
+- An intervention can only be marked **improved** when a later performance value and written evidence are recorded.
+- Improvement is never claimed from attendance or effort alone.
+- Pending, overdue, completed and continued-support states are visible.
+
+## 20. Assessment quality
+
+- Component-level analysis is shown only where component marks exist.
+- Question-level analysis is explicitly unavailable because individual question marks are not captured.
+- Below-threshold and target percentages are shown only against configured thresholds.
+- An assessment is flagged unusually difficult only with enough complete results and an average below the support threshold.

@@ -7,6 +7,10 @@ function learnerName(workspace: Workspace, learnerId: string): string {
   return workspace.learners.find((l) => l.id === learnerId)?.fullName ?? learnerId;
 }
 
+function learnerGender(workspace: Workspace, learnerId: string): string {
+  return workspace.learners.find((l) => l.id === learnerId)?.gender ?? 'unspecified';
+}
+
 export function classResultsCsv(workspace: Workspace, classId: string): string {
   const subjects = workspace.subjects.filter((s) => s.classId === classId);
   const overall = computeOverallResults(workspace, classId);
@@ -17,6 +21,7 @@ export function classResultsCsv(workspace: Workspace, classId: string): string {
     [
       'Learner ID',
       'Student name',
+      'Gender',
       ...subjects.map((s) => s.name),
       'Overall average',
       'Overall position',
@@ -25,6 +30,7 @@ export function classResultsCsv(workspace: Workspace, classId: string): string {
     overall.results.map((result) => [
       result.learnerId,
       learnerName(workspace, result.learnerId),
+      learnerGender(workspace, result.learnerId),
       ...subjects.map(
         (subject) =>
           perSubject.get(subject.id)?.find((r) => r.learnerId === result.learnerId)?.total ?? '',

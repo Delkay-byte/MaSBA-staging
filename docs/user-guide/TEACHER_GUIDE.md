@@ -76,6 +76,22 @@ Open **Marks Entry**.
 - The badge at the top shows **Unsaved**, **Saving**, **Saved**, **Offline** or **Reconnect**. Wait for **Saved** before closing the computer.
 - Press **Undo** if you made a mistake.
 
+## 4.1 Work offline
+
+MaSBA keeps working without the internet.
+
+- The app opens from the device after it has loaded once.
+- Marks are saved on the device. The badge must say **Saved**.
+- A cloud icon or banner shows **Offline** when the connection is gone.
+- When the internet returns, pending changes sync. You can also press **Sync now** in Settings.
+- If a change conflicts with a newer cloud copy, MaSBA asks you to choose. It never silently overwrites.
+
+Do not clear browser data while changes are waiting to sync.
+
+## 4.2 Use the device lock
+
+In **Settings → Device lock**, set a 4–8 digit PIN and an inactivity time. On the next visit, enter the PIN to open MaSBA. The PIN is checked on the device and is never sent to a server. It slows someone using an unlocked browser; it is not a substitute for a device password.
+
 ## 5. Review the results
 
 Open **Results**.
@@ -107,6 +123,34 @@ Open **Analytics** to see:
 - one learner's subject breakdown.
 
 A **pass rate** appears only if you set an official pass mark in Settings. MaSBA does not invent one.
+
+## 7.1 Use the Intelligence page
+
+Open **Intelligence** for deeper analysis:
+
+- **Class overview** – averages, strongest and weakest subject, completion, learners with indicators.
+- **Gender analysis** – boys versus girls, with the number of learners in each group. Learners with no recorded gender are left out of that comparison. This is a description, not proof that gender caused a result.
+- **Subject performance** – averages, spread, learners needing support and completion.
+- **Learner performance** – one learner's strengths, subjects needing support, history and notes.
+- **Strengths & weaknesses** – how many subjects each learner has in each category.
+- **At-risk learners** – exact reasons, such as a low average, several low subjects or missing marks. These are not diagnoses.
+- **Interventions** – pending, overdue and completed support.
+- **Performance trends** – score changes across terms, not just position changes.
+- **Assessment quality** – how each assessment performed.
+
+Thresholds are in **Settings → Performance thresholds**. Change them only for a real school reason.
+
+## 7.2 Record support for a learner
+
+Open **Interventions**.
+
+1. Press **Record intervention**.
+2. Choose a learner or name a group, choose the subject, and describe the difficulty and action.
+3. Set the follow-up date.
+4. Later, press **Record outcome**. To mark it **Improved**, you must enter a later score and written evidence. MaSBA will not claim success without evidence.
+5. Use **Start** and **Mark completed** to track the work.
+
+Teacher observation notes can be added on the same page.
 
 ## 8. Finish the term
 
@@ -142,6 +186,8 @@ CSV files open in Excel. They are safe for formulas. They are **not** a full bac
 
 Do this after a big marks-entry session and before any restore or term change. Use at least two copies in different places if you can, and keep one away from the school computer.
 
+To keep a copy in Google Drive, open **Archives → Google Drive backups**, connect your account and press **Back up now**. MaSBA can see only files it creates, not the rest of your Drive.
+
 ## 12. Restore a backup
 
 1. Open **Archives** and press **Restore backup**.
@@ -151,6 +197,8 @@ Do this after a big marks-entry session and before any restore or term change. U
 5. Press **Restore this backup**.
 
 MaSBA keeps a copy of your current data on the device before replacing it. If the backup is damaged, it refuses.
+
+A backup stored in Google Drive can be restored from **Archives → Google Drive backups → Restore**.
 
 ## 13. Go back to an old term
 

@@ -41,6 +41,9 @@ export interface Learner {
   fullName: string;
   /** Lower-cased, punctuation-collapsed name used only for matching suggestions. */
   normalizedName: string;
+  /** Stable person identity across terms and classes. Falls back to id for legacy records. */
+  masterId?: string;
+  gender?: 'boy' | 'girl' | 'unspecified';
   status: LearnerStatus;
   createdAt: string;
   updatedAt: string;
@@ -120,7 +123,11 @@ export type AuditAction =
   | 'results.finalize'
   | 'results.reopen'
   | 'backup.restore'
-  | 'settings.update';
+  | 'settings.update'
+  | 'intervention.create'
+  | 'intervention.update'
+  | 'observation.create'
+  | 'risk.acknowledge';
 
 export interface AuditEntry {
   id: Id;
@@ -140,9 +147,59 @@ export interface Settings {
   overallWeighting: 'equal' | 'custom';
   /** Only used when overallWeighting is custom. */
   subjectWeights: Record<Id, number>;
+  /** Percentage at or above which a subject is a strength. */
+  strengthThreshold: number;
+  /** Percentage at or below which a subject needs support. */
+  supportThreshold: number;
+  /** Target used by assessment-quality analysis. */
+  targetThreshold: number;
+  /** Points of decline that trigger an at-risk indicator. */
+  declineThreshold: number;
+  lockTimeoutMinutes: number;
   activeAcademicYearId: Id | null;
   activeTermId: Id | null;
   activeClassId: Id | null;
+}
+
+export interface Intervention {
+  id: Id;
+  classId: Id;
+  learnerId?: Id;
+  groupLabel?: string;
+  subjectId?: Id;
+  topic: string;
+  observedDifficulty: string;
+  suggestedIntervention: string;
+  actionTaken: string;
+  startedAt: string;
+  followUpAt: string;
+  status: 'planned' | 'in-progress' | 'completed' | 'cancelled';
+  improvementStatus: 'pending' | 'improved' | 'not-improved' | 'continued-support';
+  teacherNotes: string;
+  subsequentPerformance: number | null;
+  evidence: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Observation {
+  id: Id;
+  classId: Id;
+  learnerId: Id;
+  subjectId?: Id;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RiskAcknowledgement {
+  id: Id;
+  classId: Id;
+  learnerId: Id;
+  indicatorKey: string;
+  status: 'acknowledged' | 'dismissed' | 'follow-up';
+  note: string;
+  updatedAt: string;
 }
 
 export interface Workspace {
@@ -157,6 +214,9 @@ export interface Workspace {
   marks: Record<string, MarkEntry>;
   finalizations: Record<string, Finalization>;
   audits: AuditEntry[];
+  interventions: Intervention[];
+  observations: Observation[];
+  riskAcknowledgements: RiskAcknowledgement[];
   settings: Settings;
   createdAt: string;
   updatedAt: string;

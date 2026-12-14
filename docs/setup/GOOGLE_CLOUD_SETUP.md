@@ -5,7 +5,7 @@
 ## 1. What you are creating
 
 - A Google Cloud project for MaSBA.
-- Drive API and Sheets API enabled.
+- Drive API enabled for optional JSON backups.
 - An OAuth consent screen with only the `drive.file` scope.
 - A **Web application** OAuth client ID.
 - Authorised JavaScript origins for local development and GitHub Pages.
@@ -20,12 +20,7 @@ You do **not** need a service account, API key, client secret in the app, or a p
 
 ## 3. Enable APIs
 
-In **APIs & Services → Library**, enable:
-
-- **Google Drive API**
-- **Google Sheets API**
-
-Google Identity Services is loaded from `accounts.google.com` and needs no API enablement.
+In **APIs & Services → Library**, enable **Google Drive API**. Google Identity Services is loaded from `accounts.google.com` and needs no API enablement. Google Sheets is not used.
 
 ## 4. OAuth consent screen
 
@@ -37,7 +32,7 @@ Google Identity Services is loaded from `accounts.google.com` and needs no API e
 6. **Test users**: add the teacher's Google account while the app is in testing. Otherwise the app will be blocked for her.
 7. Review the data access summary.
 
-`drive.file` is the scope MaSBA requests. It gives per-file access to files the app creates or the user opens with the app.
+`drive.file` is the scope MaSBA requests for Drive backup. It gives per-file access to files the app creates. Convex identity uses a Google ID token; Drive access is never accepted as identity.
 
 ## 5. Create the OAuth client
 
@@ -74,11 +69,11 @@ Restart the dev server after changing the variable.
 2. Choose **Connect Google Drive**.
 3. Sign in as the teacher.
 4. Confirm the consent screen asks only to "see, edit, create and delete only the specific Google Drive files you use with this app" (wording may vary).
-5. Confirm `MaSBA Data` appears in her Drive.
-6. Enter a mark, wait for **Saved**, then reload and confirm it persisted.
+5. Open Archives → Connect Google Drive → Back up now. Confirm a `MaSBA-backup-*.json` file appears in Drive.
+6. Enter a mark, wait for **Saved**, then reload and confirm it persisted locally.
 7. Disconnect the network and confirm the offline state, then reconnect.
-8. Let the token expire (or revoke it) and confirm the **Reconnect** flow.
-9. Download a full backup.
+8. Let the token expire (or revoke it) and confirm the reconnect flow.
+9. Download a full backup and restore it after the integrity review.
 
 Record the date and result in `SECURITY_FINDINGS.md` (F-006).
 
@@ -97,19 +92,18 @@ Record the date and result in `SECURITY_FINDINGS.md` (F-006).
 
 - Publishing the consent screen to production may be required to avoid testing-mode limits. `drive.file` is a non-sensitive scope, but Google's current review requirements still apply.
 - Keep the Google account protected with MFA.
-- The Drive file is private by default. MaSBA never changes sharing.
+- Drive backup files are private by default. MaSBA never changes sharing.
 - Decide whether the teacher's personal account or a school-managed account should own the data. This is a school decision.
 
 ## 10. Checklist
 
 - [ ] Project created
 - [ ] Drive API enabled
-- [ ] Sheets API enabled
 - [ ] Consent screen configured
 - [ ] Only `drive.file` scope requested
 - [ ] Teacher added as test user (or app published)
 - [ ] Web OAuth client created
 - [ ] JavaScript origins added
-- [ ] Client ID configured in `.env.local` / GitHub variable
-- [ ] Live connection verified
+- [ ] Client ID configured in `.env.local` / GitHub variable and `GOOGLE_CLIENT_ID` set on Convex
+- [ ] Live sign-in and Drive backup verified
 - [ ] Verification result recorded

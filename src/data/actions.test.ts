@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { addSubject, finalizeResults, updateSubject } from './actions';
+import {
+  addSubject,
+  createIntervention,
+  finalizeResults,
+  updateIntervention,
+  updateSubject,
+} from './actions';
 import { makeWorkspace, fillSubject } from '../test/factories';
 import { computeOverallResults } from '../domain/assessment';
 
@@ -18,6 +24,33 @@ describe('subject teaching scope', () => {
     });
     expect(workspace.subjects[0].assignedToMe).toBe(false);
     expect(workspace.subjects[0].teacherLabel).toBe('Another teacher');
+  });
+});
+
+describe('intervention evidence', () => {
+  it('never claims improvement without later evidence', () => {
+    const workspace = makeWorkspace({ learnerNames: ['A'] });
+    const withIntervention = createIntervention(workspace, {
+      classId: 'class_1',
+      learnerId: 'learner_1',
+      topic: 'Fractions',
+      observedDifficulty: 'Cannot compare unlike denominators',
+      suggestedIntervention: 'Concrete fraction strips',
+      actionTaken: 'Small-group session',
+      startedAt: '2026-12-01',
+      followUpAt: '2026-12-10',
+      teacherNotes: '',
+    });
+    const id = withIntervention.interventions[0].id;
+    expect(() =>
+      updateIntervention(withIntervention, id, { improvementStatus: 'improved' }),
+    ).toThrow(/evidence/i);
+    const improved = updateIntervention(withIntervention, id, {
+      improvementStatus: 'improved',
+      subsequentPerformance: 72,
+      evidence: 'Follow-up test improved from 40% to 72%.',
+    });
+    expect(improved.interventions[0].improvementStatus).toBe('improved');
   });
 });
 

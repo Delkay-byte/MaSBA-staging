@@ -105,7 +105,15 @@ test('primary pages pass an automated accessibility scan', async ({ page }, test
 
   await enterApp(page);
   await importWorkbook(page);
-  for (const route of ['/#/', '/#/marks', '/#/results', '/#/analytics', '/#/settings']) {
+  for (const route of [
+    '/#/',
+    '/#/marks',
+    '/#/results',
+    '/#/analytics',
+    '/#/intelligence',
+    '/#/interventions',
+    '/#/settings',
+  ]) {
     await page.goto(route);
     const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(
@@ -197,7 +205,15 @@ test('tablet layout has no horizontal overflow', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await enterApp(page);
   await importWorkbook(page);
-  for (const route of ['/#/', '/#/marks', '/#/results', '/#/analytics', '/#/settings']) {
+  for (const route of [
+    '/#/',
+    '/#/marks',
+    '/#/results',
+    '/#/analytics',
+    '/#/intelligence',
+    '/#/interventions',
+    '/#/settings',
+  ]) {
     await page.goto(route);
     await page.waitForTimeout(250);
     const overflow = await page.evaluate(
@@ -207,10 +223,81 @@ test('tablet layout has no horizontal overflow', async ({ page }, testInfo) => {
   }
 });
 
+test('installs the PWA shell and keeps marks editable while offline', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration.active) throw new Error('No active service worker');
+  });
+  const manifest = await page.evaluate(() =>
+    document.querySelector('link[rel=manifest]')?.getAttribute('href'),
+  );
+  expect(manifest).toBeTruthy();
+
+  // One online reload lets the active service worker control this page.
+  await page.reload();
+  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+  await expect(page.getByText(/You are offline/)).toBeVisible();
+
+  const firstCell = page.locator('.marks-grid tbody tr').first().locator('input').first();
+  await firstCell.fill('7');
+  await firstCell.press('Enter');
+  await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
+
+  await page.context().setOffline(false);
+});
+
+test('device lock requires the PIN after a reload', async ({ page }) => {
+  await enterApp(page);
+  await page.goto('/#/settings');
+  await page.getByLabel('New device PIN').fill('4821');
+  await page.getByLabel('Confirm device PIN').fill('4821');
+  await page.getByLabel('Lock timeout in minutes').fill('15');
+  await page.getByRole('button', { name: /Enable lock/ }).click();
+  await expect(page.getByText('Device lock enabled.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('MaSBA is locked')).toBeVisible();
+  await page.getByLabel('Device PIN').fill('1111');
+  await page.getByRole('button', { name: /Unlock/ }).click();
+  await expect(page.getByText('That PIN is not correct.')).toBeVisible();
+  await page.getByLabel('Device PIN').fill('4821');
+  await page.getByRole('button', { name: /Unlock/ }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+});
+
+test('intelligence views render from imported records', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/intelligence');
+  await expect(page.getByRole('heading', { name: 'Intelligence' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Gender analysis' }).click();
+  await expect(page.getByText('Boys vs girls')).toBeVisible();
+  await page.getByRole('tab', { name: 'Learner performance' }).click();
+  await expect(page.getByText('Learner performance profile')).toBeVisible();
+  await page.getByRole('tab', { name: 'Assessment quality' }).click();
+  await expect(page.getByText(/Question-level analysis is not available/)).toBeVisible();
+});
+
 test('no page overflows horizontally on this viewport', async ({ page }) => {
   await enterApp(page);
   await importWorkbook(page);
-  for (const route of ['/#/', '/#/marks', '/#/results', '/#/analytics', '/#/settings']) {
+  for (const route of [
+    '/#/',
+    '/#/marks',
+    '/#/results',
+    '/#/analytics',
+    '/#/intelligence',
+    '/#/interventions',
+    '/#/settings',
+  ]) {
     await page.goto(route);
     await page.waitForTimeout(250);
     const overflow = await page.evaluate(

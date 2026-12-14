@@ -29,12 +29,13 @@ Contact details are not committed. Use the owner's private contact channel.
 1. **Stop the harm, do not delete evidence.**
 2. If the device is lost or the account may be compromised:
    - change the Google account password;
-   - revoke MaSBA's access at `https://myaccount.google.com/permissions`;
+   - revoke MaSBA's Google access at `https://myaccount.google.com/permissions`;
+   - rotate Convex deploy keys if CI or a developer device is involved;
    - sign out other sessions;
    - in MaSBA, use Settings → sign out and clear device cache (if the device is available).
-3. If the Drive file was shared accidentally, remove the share in Google Drive and record who had access.
-4. If data was corrupted or wrongly imported, stop editing. Do not overwrite the Drive file again.
-5. Preserve: Drive version history, the `audit` tab, the backup file, the browser console text (without tokens), and timestamps.
+3. If the Drive backup folder was shared accidentally, remove the share in Google Drive and record who had access. Check Convex sharing/team access too.
+4. If data was corrupted or wrongly synced, stop editing. Do not push again. Preserve the outbox and current server revision.
+5. Preserve: Convex audit records, syncOperations, the local outbox, Drive version history, backup files, browser console text (without tokens), and timestamps.
 6. Notify the incident owner in writing.
 
 ## 4. Scenario playbooks
@@ -88,6 +89,23 @@ Contact details are not committed. Use the owner's private contact channel.
 - Review the repository, workflow permissions and dependencies.
 - Preserve artifacts and logs.
 - Do not redeploy until the cause is fixed and the owner approves.
+
+### 4.8 Convex backend compromise or abuse
+
+- Revoke and rotate Convex deploy keys.
+- Inspect the Convex dashboard: deployments, team members, function logs, audit records and sync operations.
+- If unauthorised records exist, preserve evidence before deleting anything.
+- Restore a known-good backup after the owner approves.
+- Check `classMemberships`, `invitations` and `teachingAssignments` for unexpected access.
+- Re-run cross-user authorisation tests after remediation.
+
+### 4.9 Offline outbox loss or bad push
+
+- Preserve the browser profile and IndexedDB if possible.
+- Export any remaining backup first.
+- Compare the outbox base revision with the Convex server revision.
+- Resolve conflicts explicitly. Never force a stale workspace over newer confirmed marks.
+- If the outbox is lost, recover from Convex or the latest JSON backup.
 
 ## 5. Recovery
 

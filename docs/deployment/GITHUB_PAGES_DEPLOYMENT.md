@@ -4,13 +4,14 @@
 
 ## 1. What will be deployed
 
-A static Vite build (`dist/`) served from GitHub Pages. There is no server, database or secret in the artifact. The public Google OAuth client ID is compiled into the frontend (it is not a secret).
+A static Vite PWA build (`dist/`) served from GitHub Pages. The artifact contains no backend credential or database secret. The public Convex deployment URL and Google OAuth client ID are compiled into the frontend (they are not secrets).
 
 ## 2. Prerequisites
 
 - A GitHub repository containing this project (private recommended).
 - Repository owner permission.
-- Google OAuth client configured first: see `GOOGLE_CLOUD_SETUP.md`.
+- Convex backend deployed first: see `CONVEX_SETUP.md`.
+- Google OAuth client configured: see `GOOGLE_CLOUD_SETUP.md`.
 - The owner's explicit deployment approval.
 - GitHub Pages enabled with **Source: GitHub Actions**.
 
@@ -20,9 +21,10 @@ A static Vite build (`dist/`) served from GitHub Pages. There is no server, data
 
 In **Settings → Secrets and variables → Actions → Variables**, add:
 
-| Name                    | Value                                 | Why variable, not secret               |
-| ----------------------- | ------------------------------------- | -------------------------------------- |
-| `VITE_GOOGLE_CLIENT_ID` | `xxxxxxxx.apps.googleusercontent.com` | OAuth client IDs are public by design. |
+| Name                    | Value                                 | Why variable, not secret                              |
+| ----------------------- | ------------------------------------- | ----------------------------------------------------- |
+| `VITE_GOOGLE_CLIENT_ID` | `xxxxxxxx.apps.googleusercontent.com` | OAuth client IDs are public by design.                |
+| `VITE_CONVEX_URL`       | `https://<deployment>.convex.cloud`   | Deployment URLs are public locators, not credentials. |
 
 Do not add an OAuth client secret. MaSBA never uses one.
 
@@ -53,12 +55,12 @@ If a custom domain or user site serves from the root, set `VITE_BASE_PATH: /` in
 ## 5. Publish steps (owner approval required)
 
 1. Confirm all CI checks pass on the selected commit.
-2. Confirm the Google client ID variable exists.
+2. Confirm the Google client ID and Convex URL variables exist.
 3. Confirm the OAuth client allows the origin `https://<owner>.github.io`.
 4. In GitHub: **Actions → Deploy MaSBA to GitHub Pages → Run workflow**, choose the branch and run.
 5. Approve the `github-pages` environment deployment.
 6. Open `https://<owner>.github.io/<repository>/`.
-7. Verify: welcome screen, connect Google Drive, import the workbook, enter a mark, confirm the saved badge, open Results and Analytics, download a backup.
+7. Verify: welcome screen, Google sign-in, cloud sync status, workbook import, mark entry and saved badge, Results, Intelligence, offline reload, and a backup download/restore.
 8. Record the deployed commit and verification result.
 
 No command in this document has been executed against a GitHub remote.
@@ -84,7 +86,7 @@ There is no HSTS/header-level CSP control at the origin. The CSP meta tag does n
 
 - Re-run the deploy workflow from the last known-good commit, or revert the bad commit and redeploy.
 - GitHub environment deployment history shows what was published.
-- Learner data lives in Google Drive, not in the deployment, so a frontend rollback does not roll back data. Do not restore data unless a data incident is confirmed.
+- Learner data lives in Convex and optional Drive backups, not in the static deployment, so a frontend rollback does not roll back data. Do not restore data unless a data incident is confirmed.
 
 ## 9. Troubleshooting
 
@@ -93,6 +95,8 @@ There is no HSTS/header-level CSP control at the origin. The CSP meta tag does n
 | Blank page, 404 on assets     | Wrong `VITE_BASE_PATH`                   | Set `/<repo>/`, rebuild                         |
 | Google popup: origin mismatch | Missing authorized JavaScript origin     | Add `https://<owner>.github.io` in Google Cloud |
 | Google popup: access blocked  | Test user not added / consent screen     | Add the teacher, or publish the app             |
+| Cloud sync says `local-only`  | `VITE_CONVEX_URL` missing                | Add the variable and rebuild                    |
+| Convex says Unauthenticated   | OIDC audience mismatch                   | Set `GOOGLE_CLIENT_ID` on the deployment        |
 | `403` from Drive              | Drive API not enabled or wrong account   | Enable API, check account                       |
 | Marks not saving              | Token expired or network                 | Reconnect, retry                                |
 | Wrong app appears on the URL  | Another deployment on the same host/path | Check repository Pages settings                 |
@@ -100,6 +104,6 @@ There is no HSTS/header-level CSP control at the origin. The CSP meta tag does n
 ## 10. What remains an owner action
 
 - Approve deployment.
-- Configure Google Cloud and the client ID.
+- Deploy Convex and configure Google Cloud and both public variables.
 - Confirm school approval for real learner data.
 - Decide whether the repository and Pages site should be private (GitHub Pages visibility follows plan/permissions; the site itself must not expose learner data because none is served).

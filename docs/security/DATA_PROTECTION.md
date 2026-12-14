@@ -4,85 +4,92 @@
 
 ## 1. Data inventory (from the actual schema)
 
-| Field / asset                                   | Class                              | Stored where                           | Protection                                          | Who can read                                | Retention                                         |
-| ----------------------------------------------- | ---------------------------------- | -------------------------------------- | --------------------------------------------------- | ------------------------------------------- | ------------------------------------------------- |
-| `Learner.fullName`                              | Personal, confidential             | Drive Sheets; IndexedDB cache; exports | TLS to Google; Drive access control; device profile | Teacher, Google account holder, device user | Until deleted by owner                            |
-| `MarkEntry.value`                               | Personal educational, confidential | Same                                   | Same                                                | Same                                        | Same                                              |
-| Derived totals and positions                    | Personal educational               | Recomputed; snapshots in exports       | Same                                                | Same                                        | Same                                              |
-| `ClassGroup`, `Term`, `AcademicYear`, `Subject` | Internal                           | Same                                   | Same                                                | Same                                        | Same                                              |
-| `AuditEntry`                                    | Internal / confidential            | Same                                   | Same                                                | Same                                        | Capped at 500 in workspace                        |
-| Google access token                             | Secret                             | **RAM only**                           | Short-lived bearer token                            | Running browser process                     | About 1 hour                                      |
-| OAuth client ID                                 | Public                             | Build config                           | None needed                                         | Anyone                                      | Repository life                                   |
-| Drive file ID                                   | Internal locator                   | `localStorage`                         | None needed without a token                         | Device user                                 | Until cleared                                     |
-| Backup JSON                                     | Confidential personal              | Teacher-chosen location                | Whatever storage the teacher uses                   | Whoever has the file                        | Teacher-controlled                                |
-| CSV exports                                     | Confidential personal              | Teacher-chosen location                | Same                                                | Same                                        | Teacher-controlled                                |
-| IndexedDB workspace / pending / recovery        | Confidential personal              | Browser profile                        | OS account and disk encryption only                 | Device user                                 | Until save confirmed, sign-out or browser cleanup |
+| Field / asset                          | Class                                  | Stored where                              | Protection                                           | Who can read                           | Retention                          |
+| -------------------------------------- | -------------------------------------- | ----------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ---------------------------------- |
+| Learner full name                      | Personal, confidential                 | Convex database; IndexedDB cache; exports | TLS to Convex; Convex access control; device profile | Authorised teacher/member, device user | Until deleted by owner             |
+| Gender (optional)                      | Personal, confidential                 | Same                                      | Same                                                 | Same                                   | Same                               |
+| Marks, totals, positions               | Personal educational, confidential     | Same                                      | Same                                                 | Same                                   | Same                               |
+| Subject scope and source label         | Internal; may contain a teacher's name | Same                                      | Same                                                 | Same                                   | Same                               |
+| Intervention and observation notes     | Personal, confidential                 | Same                                      | Same                                                 | Same                                   | Same                               |
+| Class/term/subject structure           | Internal                               | Same                                      | Same                                                 | Same                                   | Same                               |
+| Audit records                          | Internal, confidential                 | Convex                                    | Same                                                 | Authorised teacher/member              | Deployment policy                  |
+| Google ID token                        | Secret                                 | **RAM only**                              | Short-lived bearer token                             | Running browser process                | About 1 hour                       |
+| Google Drive access token              | Secret                                 | **RAM only**                              | Short-lived bearer token, `drive.file` scope         | Running browser process                | About 1 hour                       |
+| OAuth client ID                        | Public                                 | Build config                              | None needed                                          | Anyone                                 | Repository life                    |
+| Convex deployment URL                  | Public locator                         | Build config                              | None needed                                          | Anyone                                 | Deployment life                    |
+| Convex deploy key                      | Secret                                 | Owner/CI secret store                     | Protected environment                                | Deployment job only                    | Rotated by owner                   |
+| Backup JSON / CSV exports              | Confidential personal                  | Teacher-chosen storage (Drive or device)  | Depends on storage and sharing                       | Whoever has the files                  | Teacher/school policy              |
+| IndexedDB workspace, outbox, conflicts | Confidential personal                  | Browser profile                           | OS account, disk encryption, app PIN verifier        | Device user                            | Until saved, cleared or signed out |
+| Device-lock verifier                   | Sensitive local verifier               | IndexedDB                                 | PBKDF2-SHA-256, 210k iterations                      | Device profile                         | Until removed                      |
 
-Collected data is limited to learner names, class/term/subject structure and assessment marks. MaSBA does not collect date of birth, address, phone, email, photograph, health data or guardian details for learners.
+MaSBA collects learner names, optional gender, class structure, marks, and teacher observations/interventions. It does not collect learner date of birth, address, phone, email, photograph, health data or guardian details.
 
-## 2. Why the data is processed
+## 2. Purpose
 
-The declared purpose is recording and reporting teacher assessment marks for a class. Any additional use is outside MaSBA.
+Recording and reporting teacher assessment marks and supporting learners. Any other use is outside MaSBA.
 
 ## 3. Third parties and transfers
 
-- **Google LLC** provides identity, Drive and Sheets. Data may be processed on Google infrastructure outside Ghana. This is a technical fact about the integration, not a legal assessment of transfer requirements.
-- No analytics, advertising, tracking, crash-reporting or other third-party SDK is included.
-- No data is sold.
+- **Convex** hosts the authoritative database and backend functions.
+- **Google** provides identity and optional Drive backup storage.
+- Data may be processed outside Ghana by these providers. That is a technical fact, not a legal assessment.
+- No analytics, advertising, tracking or crash-reporting SDK is included.
+- No learner data is sent to an AI service.
 
 ## 4. Encryption
 
-| Layer                 | Fact                                                                                                                       |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| In transit            | HTTPS/TLS to GitHub Pages and Google APIs.                                                                                 |
-| Drive at rest         | Google encrypts customer content at rest under its own platform controls. MaSBA relies on that, not on its own encryption. |
-| Device cache          | **Not application-encrypted.** Protected only by the OS account, device lock and any full-disk encryption.                 |
-| Backups / CSV exports | **Not encrypted by MaSBA.** Depends on where the teacher stores them.                                                      |
-
-Owner action: store exports in an access-controlled location and consider encrypting them.
+| Layer                 | Fact                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| In transit            | HTTPS/TLS to GitHub Pages, Convex and Google.                                                                                                |
+| Convex at rest        | Managed by Convex under its platform controls. MaSBA relies on that, not on its own encryption.                                              |
+| Drive backups at rest | Managed by Google.                                                                                                                           |
+| Device cache          | **Not application-encrypted.** Protected by OS account, device lock, disk encryption and the in-app PIN lock (which stores only a verifier). |
+| Backups / CSV exports | **Not encrypted by MaSBA.** Depends on where the teacher stores them.                                                                        |
 
 ## 5. Access control
 
-- One teacher account. No sharing inside MaSBA.
-- The Drive file is created private. MaSBA never changes sharing.
+- Convex class memberships and subject teaching assignments.
+- A single owner per class in the initial workflow.
+- Invitations require acceptance.
 - The device cache is accessible to anyone using the browser profile.
+- The device PIN slows casual access; it is not encryption.
 
 ## 6. Retention and deletion
 
-No automatic retention or deletion is implemented.
+No automatic retention or deletion engine exists.
 
-| Data                  | Deletion route                                                       | Notes                                                      |
-| --------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Drive data file       | Delete or trash in Google Drive by the owner                         | Google version history/trash may retain copies temporarily |
-| Local workspace/cache | Settings → sign out and clear device cache, or clear browser storage | Sign-out does not delete the Drive file                    |
-| Pending/recovery copy | Cleared after confirmed save, or manually in Settings                |                                                            |
-| Backup JSON / CSV     | Delete the files where saved                                         | MaSBA has no copy                                          |
-| Browser downloads     | Delete from the device                                               |                                                            |
+| Data                   | Deletion route                                                          | Notes                          |
+| ---------------------- | ----------------------------------------------------------------------- | ------------------------------ |
+| Convex records         | Owner action through the app or Convex dashboard                        | Backups may outlive the record |
+| Drive backups          | Delete in Google Drive                                                  | MaSBA has no copy              |
+| Local workspace/outbox | Settings → sign out and clear device cache, or browser storage settings | Warns about unsynced changes   |
+| Backup JSON / CSV      | Delete where saved                                                      | MaSBA has no copy              |
+| Performance snapshots  | Deleted with the class or by owner                                      |                                |
 
-**Retention period: OWNER DECISION REQUIRED.** The school's policy and applicable law must define how long marks and backups are kept. MaSBA makes no assumption. A reasonable starting point, for the owner to approve, is to keep the current academic year plus the period the school requires for report disputes, and then delete. Do not treat this sentence as a legal requirement.
+**Retention period: OWNER DECISION REQUIRED.** School policy and applicable law must define it. MaSBA assumes nothing.
 
-## 7. Data subject requests
+## 7. Data-subject requests
 
-There is no automated data-subject request workflow. A parent or learner request should go through the school and the teacher. MaSBA can provide the learner's record view, a learner CSV and correction through the Learners page. Deletion would be an owner action in Drive and on saved exports.
+There is no automated workflow. Requests should go through the school and teacher. MaSBA can show a learner's record, export a learner CSV and correct details in Learners. Deletion is an owner action across Convex, Drive and saved exports.
 
 ## 8. Logging and error leakage
 
-- No learner name or mark is written to application logs by MaSBA.
-- Google error bodies are not echoed to the UI.
-- Browser developer tools and Google API request logs may still contain file IDs and metadata. Access tokens are not logged by MaSBA.
-- The audit trail stores summaries that may include a learner name and mark, because that is its purpose. It is stored in the same private Drive file.
+- MaSBA does not log learner names or marks.
+- Convex audit records intentionally store summaries that may include a learner name and a mark.
+- Google and Convex provider logs may contain metadata. Access tokens are not logged by MaSBA.
+- Browser developer tools remain a local exposure path.
 
 ## 9. Security incidents
 
-Follow `docs/operations/INCIDENT_RESPONSE.md`. Whether notification is required is a decision for the school and its counsel, not something MaSBA can determine.
+Follow `docs/operations/INCIDENT_RESPONSE.md`. Notification decisions belong to the school and its counsel.
 
 ## 10. Questions the school must answer before real use
 
 1. Is the school the data controller, the teacher, or both?
 2. What lawful basis applies?
-3. What retention period and deletion process are required?
-4. May learner data be stored in a teacher's personal Google Drive, or must a school-controlled account be used?
-5. Are cross-border storage and Google terms acceptable?
+3. What retention and deletion process is required?
+4. May learner data be stored in a teacher's Google Drive and a Convex deployment, or must the school control both accounts?
+5. Are cross-border storage and the Convex and Google terms acceptable?
 6. Who handles parent requests and breach notification?
 7. Is a data protection impact assessment required?
 

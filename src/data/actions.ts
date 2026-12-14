@@ -9,6 +9,9 @@ import type {
   Workspace,
   AcademicYear,
   MarkEntry,
+  Intervention,
+  Observation,
+  RiskAcknowledgement,
 } from '../domain/types';
 import { markKey } from '../domain/types';
 import { newId, normalizeName, nowIso } from '../domain/ids';
@@ -118,10 +121,13 @@ export function addLearner(workspace: Workspace, classId: string, fullName: stri
       classId,
       fullName: fullName.trim(),
       normalizedName: normalizeName(fullName),
+      masterId: '',
+      gender: 'unspecified',
       status: 'active',
       createdAt: timestamp,
       updatedAt: timestamp,
     };
+    learner.masterId = learner.id;
     draft.learners.push(learner);
     audit(draft, 'learner.create', 'learner', learner.id, `Added learner ${learner.fullName}.`);
   });
@@ -130,7 +136,7 @@ export function addLearner(workspace: Workspace, classId: string, fullName: stri
 export function updateLearner(
   workspace: Workspace,
   learnerId: string,
-  patch: Partial<Pick<Learner, 'fullName' | 'status'>>,
+  patch: Partial<Pick<Learner, 'fullName' | 'status' | 'gender'>>,
 ): Workspace {
   return mutate(workspace, (draft) => {
     const learner = draft.learners.find((l) => l.id === learnerId);
@@ -140,6 +146,7 @@ export function updateLearner(
       learner.normalizedName = normalizeName(patch.fullName);
     }
     if (patch.status) learner.status = patch.status;
+    if (patch.gender) learner.gender = patch.gender;
     learner.updatedAt = nowIso();
     audit(draft, 'learner.update', 'learner', learner.id, `Updated learner ${learner.fullName}.`);
   });
@@ -369,6 +376,173 @@ export function updateSettings(
   });
 }
 
+export interface InterventionInput {
+  classId: string;
+  learnerId?: string;
+  groupLabel?: string;
+  subjectId?: string;
+  topic: string;
+  observedDifficulty: string;
+  suggestedIntervention: string;
+  actionTaken: string;
+  startedAt: string;
+  followUpAt: string;
+  teacherNotes: string;
+}
+
+export function createIntervention(workspace: Workspace, input: InterventionInput): Workspace {
+  return mutate(workspace, (draft) => {
+    if (!input.learnerId && !input.groupLabel?.trim()) {
+      throw new Error('Choose a learner or name the group.');
+    }
+    if (!input.topic.trim() || !input.observedDifficulty.trim()) {
+      throw new Error('Record the topic and the observed difficulty.');
+    }
+    if (input.followUpAt < input.startedAt) {
+      throw new Error('The follow-up date cannot be before the start date.');
+    }
+    const timestamp = nowIso();
+    const intervention: Intervention = {
+      id: newId('intervention'),
+      classId: input.classId,
+      learnerId: input.learnerId,
+      groupLabel: input.groupLabel?.trim() || undefined,
+      subjectId: input.subjectId,
+      topic: input.topic.trim(),
+      observedDifficulty: input.observedDifficulty.trim(),
+      suggestedIntervention: input.suggestedIntervention.trim(),
+      actionTaken: input.actionTaken.trim(),
+      startedAt: input.startedAt,
+      followUpAt: input.followUpAt,
+      status: 'planned',
+      improvementStatus: 'pending',
+      teacherNotes: input.teacherNotes.trim(),
+      subsequentPerformance: null,
+      evidence: '',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    draft.interventions.push(intervention);
+    audit(
+      draft,
+      'intervention.create',
+      'intervention',
+      intervention.id,
+      `Recorded an intervention for ${intervention.topic}.`,
+    );
+  });
+}
+
+export function updateIntervention(
+  workspace: Workspace,
+  interventionId: string,
+  patch: Partial<
+    Pick<
+      Intervention,
+      | 'status'
+      | 'improvementStatus'
+      | 'actionTaken'
+      | 'followUpAt'
+      | 'teacherNotes'
+      | 'subsequentPerformance'
+      | 'evidence'
+    >
+  >,
+): Workspace {
+  return mutate(workspace, (draft) => {
+    const intervention = draft.interventions.find((row) => row.id === interventionId);
+    if (!intervention) throw new Error('Intervention not found.');
+    const nextImprovement = patch.improvementStatus ?? intervention.improvementStatus;
+    const nextPerformance =
+      patch.subsequentPerformance !== undefined
+        ? patch.subsequentPerformance
+        : intervention.subsequentPerformance;
+    const nextEvidence = patch.evidence?.trim() ?? intervention.evidence;
+    if (nextImprovement === 'improved' && (nextPerformance === null || !nextEvidence)) {
+      throw new Error(
+        'An intervention cannot be marked improved without later performance evidence and a written note.',
+      );
+    }
+    Object.assign(intervention, patch, { updatedAt: nowIso() });
+    audit(
+      draft,
+      'intervention.update',
+      'intervention',
+      intervention.id,
+      `Updated intervention ${intervention.topic}.`,
+    );
+  });
+}
+
+export function addObservation(
+  workspace: Workspace,
+  input: { classId: string; learnerId: string; subjectId?: string; note: string },
+): Workspace {
+  return mutate(workspace, (draft) => {
+    if (!input.note.trim()) throw new Error('Write an observation.');
+    const timestamp = nowIso();
+    const observation: Observation = {
+      id: newId('observation'),
+      classId: input.classId,
+      learnerId: input.learnerId,
+      subjectId: input.subjectId,
+      note: input.note.trim(),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    draft.observations.push(observation);
+    audit(
+      draft,
+      'observation.create',
+      'observation',
+      observation.id,
+      'Added a teacher observation.',
+    );
+  });
+}
+
+export function acknowledgeRiskIndicator(
+  workspace: Workspace,
+  input: {
+    classId: string;
+    learnerId: string;
+    indicatorKey: string;
+    status: RiskAcknowledgement['status'];
+    note: string;
+  },
+): Workspace {
+  return mutate(workspace, (draft) => {
+    const existing = draft.riskAcknowledgements.find(
+      (row) =>
+        row.classId === input.classId &&
+        row.learnerId === input.learnerId &&
+        row.indicatorKey === input.indicatorKey,
+    );
+    if (existing) {
+      existing.status = input.status;
+      existing.note = input.note.trim();
+      existing.updatedAt = nowIso();
+    } else {
+      draft.riskAcknowledgements.push({
+        id: newId('risk'),
+        classId: input.classId,
+        learnerId: input.learnerId,
+        indicatorKey: input.indicatorKey,
+        status: input.status,
+        note: input.note.trim(),
+        updatedAt: nowIso(),
+      });
+    }
+    audit(
+      draft,
+      'risk.acknowledge',
+      'learner',
+      input.learnerId,
+      `Risk indicator ${input.indicatorKey}: ${input.status}.`,
+    );
+  });
+}
+
 export function replaceWorkspace(workspace: Workspace, reason: string): Workspace {
   return mutate(workspace, (draft) => {
     audit(draft, 'backup.restore', 'workspace', 'workspace', reason);
@@ -419,6 +593,7 @@ export function reuseClassStructure(
         ...learner,
         id: newId('learner'),
         classId: cls.id,
+        masterId: learner.masterId ?? learner.id,
         createdAt: timestamp,
         updatedAt: timestamp,
       });

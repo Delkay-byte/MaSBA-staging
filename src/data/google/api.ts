@@ -9,6 +9,9 @@ function sleep(ms: number): Promise<void> {
 export interface GoogleRequestOptions {
   method?: string;
   body?: unknown;
+  rawBody?: BodyInit;
+  contentType?: string;
+  parse?: 'json' | 'text';
   retries?: number;
   signal?: AbortSignal;
 }
@@ -22,7 +25,15 @@ export async function googleFetch<T>(
   token: string,
   options: GoogleRequestOptions = {},
 ): Promise<T> {
-  const { method = 'GET', body, retries = 3, signal } = options;
+  const {
+    method = 'GET',
+    body,
+    rawBody,
+    contentType,
+    parse = 'json',
+    retries = 3,
+    signal,
+  } = options;
   let attempt = 0;
   let lastError: unknown;
 
@@ -33,9 +44,12 @@ export async function googleFetch<T>(
         signal,
         headers: {
           Authorization: `Bearer ${token}`,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined && rawBody === undefined
+            ? {}
+            : { 'Content-Type': contentType ?? 'application/json' }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+          rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body),
       });
 
       if (response.status === 401) {
@@ -64,6 +78,7 @@ export async function googleFetch<T>(
         throw new Error(`Google request failed (${response.status}).`);
       }
       if (response.status === 204) return undefined as T;
+      if (parse === 'text') return (await response.text()) as T;
       return (await response.json()) as T;
     } catch (error) {
       lastError = error;

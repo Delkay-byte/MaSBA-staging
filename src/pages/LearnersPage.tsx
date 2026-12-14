@@ -28,6 +28,7 @@ export function LearnersPage() {
   const [name, setName] = useState('');
   const [editName, setEditName] = useState('');
   const [editStatus, setEditStatus] = useState<Learner['status']>('active');
+  const [editGender, setEditGender] = useState<'boy' | 'girl' | 'unspecified'>('unspecified');
 
   const overall = useMemo(
     () => (context.cls ? computeOverallResults(workspace, context.cls.id) : null),
@@ -101,7 +102,11 @@ export function LearnersPage() {
       return;
     }
     store.update((current) =>
-      updateLearner(current, editing.id, { fullName: editName, status: editStatus }),
+      updateLearner(current, editing.id, {
+        fullName: editName,
+        status: editStatus,
+        gender: editGender,
+      }),
     );
     toast('Learner updated.', 'success');
     setEditing(null);
@@ -109,12 +114,13 @@ export function LearnersPage() {
 
   const exportRoster = () => {
     const csv = toCsv(
-      ['Learner ID', 'Full name', 'Status', 'Overall average', 'Provisional position'],
+      ['Learner ID', 'Full name', 'Gender', 'Status', 'Overall average', 'Provisional position'],
       allLearners.map((learner) => {
         const position = positionById.get(learner.id);
         return [
           learner.id,
           learner.fullName,
+          learner.gender ?? 'unspecified',
           learner.status,
           position?.average ?? '',
           position?.provisional ?? '',
@@ -271,6 +277,7 @@ export function LearnersPage() {
                               setEditing(learner);
                               setEditName(learner.fullName);
                               setEditStatus(learner.status);
+                              setEditGender(learner.gender ?? 'unspecified');
                             }}
                             aria-label={`Edit ${learner.fullName}`}
                             title="Edit learner"
@@ -352,6 +359,22 @@ export function LearnersPage() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="transferred">Transferred</option>
+          </select>
+        </Field>
+        <Field
+          label="Gender"
+          hint="Optional. Used only for descriptive group analysis. Never inferred from a name."
+        >
+          <select
+            className="select"
+            value={editGender}
+            onChange={(event) =>
+              setEditGender(event.target.value as 'boy' | 'girl' | 'unspecified')
+            }
+          >
+            <option value="unspecified">Prefer not to specify / not recorded</option>
+            <option value="boy">Boy</option>
+            <option value="girl">Girl</option>
           </select>
         </Field>
       </Modal>

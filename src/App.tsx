@@ -1,20 +1,25 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Route, Routes, Link } from 'react-router-dom';
 import { FileQuestion } from 'lucide-react';
-import { WorkspaceProvider, useWorkspaceState, useWorkspaceStore } from './app/WorkspaceContext';
+import { WorkspaceProvider, useWorkspaceState } from './app/WorkspaceContext';
 import { ToastProvider, useToast } from './app/ToastProvider';
+import { AppLockProvider, useAppLock } from './app/AppLockContext';
+import { LockScreen } from './app/LockScreen';
+import { SyncProvider } from './offline/SyncContext';
 import { AppShell } from './app/AppShell';
 import { WelcomeScreen } from './app/WelcomeScreen';
 import { WorkspaceStore } from './data/store';
 import { LocalRepository } from './data/localRepository';
-import { connectGoogle } from './data/google/auth';
-import { GoogleSheetsRepository } from './data/google/sheetsRepository';
+import { promptGoogleIdentity } from './cloud/googleIdentity';
+import { useSync } from './offline/SyncContext';
 import { OverviewPage } from './pages/OverviewPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { LearnersPage } from './pages/LearnersPage';
 import { MarksEntryPage } from './pages/MarksEntryPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { IntelligencePage } from './pages/IntelligencePage';
+import { InterventionsPage } from './pages/InterventionsPage';
 import { ArchivesPage } from './pages/ArchivesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { Brand } from './components/Logo';
@@ -54,8 +59,9 @@ function NotFound() {
 
 function AppRoutes() {
   const state = useWorkspaceState();
-  const store = useWorkspaceStore();
   const toast = useToast();
+  const lock = useAppLock();
+  const sync = useSync();
   const [entered, setEntered] = useState(() => {
     try {
       return localStorage.getItem('masba.entered') === '1';
@@ -71,15 +77,17 @@ function AppRoutes() {
       return;
     }
     try {
-      const token = await connectGoogle(clientId, { forceConsent: true });
-      await store.reauthenticate(new GoogleSheetsRepository(token), 'google');
-      toast('Google Drive reconnected.', 'success');
+      await promptGoogleIdentity(clientId);
+      await sync.engine.syncNow();
+      toast('Cloud sync signed in.', 'success');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not reconnect Google Drive.', 'error');
+      toast(error instanceof Error ? error.message : 'Could not sign in to cloud sync.', 'error');
     }
   };
 
-  if (!state.loaded) return <Splash />;
+  if (!state.loaded || !lock.loaded) return <Splash />;
+
+  if (lock.locked) return <LockScreen />;
 
   if (!entered && state.workspace.classes.length === 0) {
     return (
@@ -105,6 +113,8 @@ function AppRoutes() {
         <Route path="marks" element={<MarksEntryPage />} />
         <Route path="results" element={<ResultsPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="intelligence" element={<IntelligencePage />} />
+        <Route path="interventions" element={<InterventionsPage />} />
         <Route path="archives" element={<ArchivesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route
@@ -135,9 +145,13 @@ export default function App() {
   return (
     <WorkspaceProvider store={store}>
       <ToastProvider>
-        <HashRouter>
-          <AppRoutes />
-        </HashRouter>
+        <SyncProvider>
+          <AppLockProvider>
+            <HashRouter>
+              <AppRoutes />
+            </HashRouter>
+          </AppLockProvider>
+        </SyncProvider>
       </ToastProvider>
     </WorkspaceProvider>
   );

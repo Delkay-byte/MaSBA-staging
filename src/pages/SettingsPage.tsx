@@ -1,24 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cloud, Database, KeyRound, LogOut, Plus, Save, Settings, Trash2 } from 'lucide-react';
+import {
+  Cloud,
+  Database,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Plus,
+  Save,
+  Settings,
+  Trash2,
+} from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, Field, Modal } from '../components/ui';
 import { useWorkspaceState, useWorkspaceStore } from '../app/WorkspaceContext';
 import { useToast } from '../app/ToastProvider';
 import { updateScheme, updateSettings } from '../data/actions';
 import { LocalRepository } from '../data/localRepository';
-import { connectGoogle, disconnectGoogle } from '../data/google/auth';
-import { GoogleSheetsRepository } from '../data/google/sheetsRepository';
+import { disconnectGoogle } from '../data/google/auth';
+import { clearGoogleIdToken } from '../cloud/googleIdentity';
 import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
+import { useAppLock } from '../app/AppLockContext';
+import { useSync } from '../offline/SyncContext';
+import { clearOfflineData, listConflicts } from '../offline/offlineDb';
+import type { SyncConflict } from '../offline/types';
+import { getGoogleIdToken, promptGoogleIdentity } from '../cloud/googleIdentity';
 
 export function SettingsPage() {
   const state = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
   const { workspace } = state;
+  const lock = useAppLock();
+  const sync = useSync();
+  const [cloudConflicts, setCloudConflicts] = useState<SyncConflict[]>([]);
+  const [cloudSignedIn, setCloudSignedIn] = useState(Boolean(getGoogleIdToken()));
+  const [pin, setPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [disablePin, setDisablePin] = useState('');
+  const [lockTimeoutDraft, setLockTimeoutDraft] = useState(String(lock.timeoutMinutes));
 
   const [teacherName, setTeacherName] = useState(workspace.settings.teacherName);
   const [schoolName, setSchoolName] = useState(workspace.settings.schoolName);
@@ -26,6 +49,18 @@ export function SettingsPage() {
     workspace.settings.passThreshold === null ? '' : String(workspace.settings.passThreshold),
   );
   const [weighting, setWeighting] = useState(workspace.settings.overallWeighting);
+  const [strengthThreshold, setStrengthThreshold] = useState(
+    String(workspace.settings.strengthThreshold),
+  );
+  const [supportThreshold, setSupportThreshold] = useState(
+    String(workspace.settings.supportThreshold),
+  );
+  const [targetThreshold, setTargetThreshold] = useState(
+    String(workspace.settings.targetThreshold),
+  );
+  const [declineThreshold, setDeclineThreshold] = useState(
+    String(workspace.settings.declineThreshold),
+  );
   const [weights, setWeights] = useState<Record<string, string>>(
     Object.fromEntries(
       workspace.subjects.map((subject) => [
@@ -40,7 +75,6 @@ export function SettingsPage() {
   const [examScaleMax, setExamScaleMax] = useState(50);
   const [schemeModal, setSchemeModal] = useState(false);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const scheme = workspace.schemes.find((s) => s.id === schemeId) ?? workspace.schemes[0];
   const loadedSchemeId = useRef('');
@@ -56,6 +90,10 @@ export function SettingsPage() {
     setExamScaleMax(scheme.examScaleMax);
   }, [scheme]);
 
+  useEffect(() => {
+    void listConflicts().then(setCloudConflicts);
+  }, [sync.state.conflictCount]);
+
   const saveSettings = () => {
     const threshold = passThreshold.trim() === '' ? null : Number(passThreshold);
     if (threshold !== null && (!Number.isFinite(threshold) || threshold < 0 || threshold > 100)) {
@@ -65,6 +103,30 @@ export function SettingsPage() {
     const numericWeights = Object.fromEntries(
       Object.entries(weights).map(([key, value]) => [key, Number(value)]),
     );
+    const thresholds = {
+      strengthThreshold: Number(strengthThreshold),
+      supportThreshold: Number(supportThreshold),
+      targetThreshold: Number(targetThreshold),
+      declineThreshold: Number(declineThreshold),
+    };
+    for (const [label, value] of Object.entries(thresholds)) {
+      if (!Number.isFinite(value) || value < 0) {
+        toast(`${label} must be a positive number.`, 'warning');
+        return;
+      }
+    }
+    if (
+      thresholds.strengthThreshold > 100 ||
+      thresholds.supportThreshold > 100 ||
+      thresholds.targetThreshold > 100
+    ) {
+      toast('Percentage thresholds must be between 0 and 100.', 'warning');
+      return;
+    }
+    if (thresholds.supportThreshold >= thresholds.strengthThreshold) {
+      toast('The support threshold must be lower than the strength threshold.', 'warning');
+      return;
+    }
     if (weighting === 'custom') {
       if (Object.values(numericWeights).some((value) => !Number.isFinite(value) || value < 0)) {
         toast('Subject weights must be zero or positive numbers.', 'warning');
@@ -82,6 +144,7 @@ export function SettingsPage() {
         passThreshold: threshold,
         overallWeighting: weighting,
         subjectWeights: weighting === 'custom' ? numericWeights : {},
+        ...thresholds,
       }),
     );
     toast('Settings saved.', 'success');
@@ -97,29 +160,11 @@ export function SettingsPage() {
     }
   };
 
-  const connectDrive = async () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId) {
-      toast('Google client ID is not configured for this build.', 'warning');
-      return;
-    }
-    setBusy(true);
-    try {
-      const token = await connectGoogle(clientId, { forceConsent: true });
-      const repo = new GoogleSheetsRepository(token);
-      if (state.mode === 'google') await store.reauthenticate(repo, 'google');
-      else await store.connect(repo, 'google');
-      toast('Google Drive connected.', 'success');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not connect Google Drive.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const signOut = async () => {
     disconnectGoogle();
+    clearGoogleIdToken();
     await new LocalRepository().clearAll();
+    await clearOfflineData();
     window.location.hash = '';
     window.location.reload();
   };
@@ -150,6 +195,8 @@ export function SettingsPage() {
             ['/marks', 'Marks Entry'],
             ['/results', 'Results'],
             ['/analytics', 'Analytics'],
+            ['/intelligence', 'Intelligence'],
+            ['/interventions', 'Interventions'],
             ['/archives', 'Archives'],
             ['/import', 'Import workbook'],
           ].map(([to, label]) => (
@@ -301,73 +348,374 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      <div className="grid grid-2 mt-4">
-        <Card>
-          <CardHead
-            title="Storage connection"
-            subtitle="Google Drive is the production store. This device is the offline cache."
-            actions={
-              <Badge tone={state.mode === 'google' ? 'success' : 'warning'}>
-                {state.mode === 'google' ? 'Google Drive' : 'This device'}
-              </Badge>
-            }
-          />
-          <div className="stack-sm">
-            <div className="row-between small">
-              <span className="muted">Last successful save</span>
-              <span>{formatDateTime(state.lastSavedAt)}</span>
-            </div>
-            <div className="row-between small">
-              <span className="muted">Workspace revision</span>
-              <span>{workspace.revision}</span>
-            </div>
-            <div className="row">
-              <button className="btn" onClick={connectDrive} disabled={busy} type="button">
-                <Cloud size={14} />{' '}
-                {state.mode === 'google' ? 'Reconnect Google Drive' : 'Connect Google Drive'}
-              </button>
-              <button
-                className="btn btn-danger"
-                onClick={() => setSignOutConfirm(true)}
-                type="button"
-              >
-                <LogOut size={14} /> Sign out and clear device cache
-              </button>
-            </div>
-            {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-              <p className="hint">
-                Google OAuth client ID is not configured. Owner action required before deployment.
-              </p>
-            ) : null}
+      <Card className="mt-4">
+        <CardHead
+          title="Data controls"
+          subtitle="What is stored on this device and in the browser."
+          actions={<Badge tone="default">Offline-first</Badge>}
+        />
+        <div className="stack-sm small muted">
+          <div className="row-between">
+            <span>Last successful save</span>
+            <span>{formatDateTime(state.lastSavedAt)}</span>
           </div>
-        </Card>
+          <div className="row-between">
+            <span>Workspace revision</span>
+            <span>{workspace.revision}</span>
+          </div>
+          <p>
+            Access tokens are kept in memory only. The workspace, unsaved edits and a recovery copy
+            live in this browser's IndexedDB until saved, cleared or signed out.
+          </p>
+          <div className="row">
+            <button
+              className="btn btn-sm"
+              onClick={async () => {
+                await store.discardPending();
+                toast('Unsaved recovery copy cleared.', 'success');
+              }}
+              type="button"
+            >
+              <Trash2 size={13} /> Clear unsaved recovery copy
+            </button>
+            <button
+              className="btn btn-sm btn-danger"
+              onClick={() => setSignOutConfirm(true)}
+              type="button"
+            >
+              <LogOut size={13} /> Sign out and clear device cache
+            </button>
+          </div>
+          <p className="hint">
+            Signing out clears the local workspace and any queued changes on this device. It does
+            not delete cloud records or Google Drive backups. Download a backup first if changes are
+            unsynced.
+          </p>
+        </div>
+      </Card>
 
-        <Card>
-          <CardHead title="Data controls" subtitle="What is stored on this device." />
-          <div className="stack-sm small muted">
-            <p>
-              Access tokens are kept in memory only. Unsaved edits and a recovery copy are kept in
-              this browser's IndexedDB until the save is confirmed or you clear them.
-            </p>
-            <div className="row">
+      <Card className="mt-4">
+        <CardHead
+          title="Performance thresholds"
+          subtitle="Used by strengths, support lists, at-risk indicators and assessment quality. They are configurable, not fixed labels."
+        />
+        <div className="grid grid-4">
+          <Field label="Strength at or above" hint="Default 70%">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              max={100}
+              value={strengthThreshold}
+              onChange={(event) => setStrengthThreshold(event.target.value)}
+            />
+          </Field>
+          <Field label="Support at or below" hint="Default 40%">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              max={100}
+              value={supportThreshold}
+              onChange={(event) => setSupportThreshold(event.target.value)}
+            />
+          </Field>
+          <Field label="Target" hint="Default 60%">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              max={100}
+              value={targetThreshold}
+              onChange={(event) => setTargetThreshold(event.target.value)}
+            />
+          </Field>
+          <Field label="Decline alert" hint="Points, default 5">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              value={declineThreshold}
+              onChange={(event) => setDeclineThreshold(event.target.value)}
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHead
+          title="Cloud sync"
+          subtitle="Convex is the authoritative cloud copy. This device keeps working offline and syncs queued changes."
+          actions={
+            <Badge
+              tone={
+                sync.state.status === 'synced'
+                  ? 'success'
+                  : sync.state.status === 'conflict' ||
+                      sync.state.status === 'error' ||
+                      sync.state.status === 'auth-required'
+                    ? 'danger'
+                    : sync.state.status === 'pending' || sync.state.status === 'offline'
+                      ? 'warning'
+                      : 'default'
+              }
+            >
+              {sync.state.status}
+            </Badge>
+          }
+        />
+        <div className="stack-sm">
+          <div className="row-between small">
+            <span className="muted">Connection</span>
+            <span>{sync.state.online ? 'Online' : 'Offline'}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Pending changes</span>
+            <span>{sync.state.pendingCount}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Conflicts</span>
+            <span>{sync.state.conflictCount}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Last successful sync</span>
+            <span>{formatDateTime(sync.state.lastSyncedAt)}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Cloud revision</span>
+            <span>{sync.state.serverRevision}</span>
+          </div>
+          {sync.state.error ? <p className="error-text">{sync.state.error}</p> : null}
+          <div className="row">
+            <button className="btn btn-sm" onClick={() => void sync.engine.syncNow()} type="button">
+              <Cloud size={13} /> Sync now
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => void sync.engine.retryNow()}
+              type="button"
+            >
+              Retry failed
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={async () => {
+                try {
+                  await sync.engine.pullNow();
+                  toast('Loaded the latest cloud copy.', 'success');
+                } catch (error) {
+                  toast(
+                    error instanceof Error ? error.message : 'Could not pull from the cloud.',
+                    'error',
+                  );
+                }
+              }}
+              type="button"
+            >
+              Pull from cloud
+            </button>
+            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
               <button
                 className="btn btn-sm"
                 onClick={async () => {
-                  await store.discardPending();
-                  toast('Unsaved recovery copy cleared.', 'success');
+                  try {
+                    await promptGoogleIdentity(import.meta.env.VITE_GOOGLE_CLIENT_ID!);
+                    setCloudSignedIn(true);
+                    await sync.engine.syncNow();
+                    toast('Signed in for cloud sync.', 'success');
+                  } catch (error) {
+                    toast(
+                      error instanceof Error ? error.message : 'Google sign-in failed.',
+                      'error',
+                    );
+                  }
                 }}
                 type="button"
               >
-                <Trash2 size={13} /> Clear unsaved recovery copy
+                {cloudSignedIn ? 'Refresh Google sign-in' : 'Sign in with Google'}
+              </button>
+            ) : null}
+          </div>
+          {sync.state.status === 'local-only' ? (
+            <p className="hint">
+              Cloud sync is not configured in this build. MaSBA still works offline on this device.
+            </p>
+          ) : null}
+          {cloudConflicts.length ? (
+            <div className="stack-sm">
+              <strong className="small">Conflicting records</strong>
+              {cloudConflicts.map((conflict) => (
+                <div className="card flat" key={conflict.operationId}>
+                  <div className="small">
+                    Local changes conflict with cloud revision {conflict.serverRevision}.
+                  </div>
+                  <div className="row">
+                    <button
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        await sync.engine.resolveConflict(conflict.operationId, 'keep-local');
+                        setCloudConflicts(await listConflicts());
+                      }}
+                      type="button"
+                    >
+                      Keep my copy
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        await sync.engine.resolveConflict(conflict.operationId, 'use-server');
+                        setCloudConflicts(await listConflicts());
+                      }}
+                      type="button"
+                    >
+                      Use cloud copy
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHead
+          title="Device lock"
+          subtitle="A local PIN protects the app after inactivity. It is verified on this device and is never sent to a server."
+          actions={
+            <Badge tone={lock.enabled ? 'success' : 'default'}>{lock.enabled ? 'On' : 'Off'}</Badge>
+          }
+        />
+        {lock.enabled ? (
+          <div className="stack">
+            <div className="row-between small">
+              <span className="muted">Lock after inactivity</span>
+              <span className="row">
+                <input
+                  className="input"
+                  style={{ width: 90 }}
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={lockTimeoutDraft}
+                  onChange={(event) => setLockTimeoutDraft(event.target.value)}
+                  aria-label="Lock timeout in minutes"
+                />
+                <span>minutes</span>
+                <button
+                  className="btn btn-sm"
+                  onClick={async () => {
+                    try {
+                      await lock.updateTimeout(Number(lockTimeoutDraft));
+                      toast('Lock timeout saved.', 'success');
+                    } catch (error) {
+                      toast(error instanceof Error ? error.message : 'Could not save.', 'error');
+                    }
+                  }}
+                  type="button"
+                >
+                  Save
+                </button>
+              </span>
+            </div>
+            <div className="row">
+              <button className="btn" onClick={lock.lockNow} type="button">
+                <LockKeyhole size={14} /> Lock now
+              </button>
+            </div>
+            <div className="row">
+              <input
+                className="input"
+                style={{ maxWidth: 180 }}
+                type="password"
+                inputMode="numeric"
+                placeholder="PIN to turn off"
+                aria-label="PIN to turn off the device lock"
+                value={disablePin}
+                onChange={(event) => setDisablePin(event.target.value.replace(/\D/g, ''))}
+              />
+              <button
+                className="btn btn-danger"
+                onClick={async () => {
+                  const ok = await lock.disable(disablePin);
+                  setDisablePin('');
+                  toast(
+                    ok ? 'Device lock turned off.' : 'That PIN is not correct.',
+                    ok ? 'success' : 'error',
+                  );
+                }}
+                type="button"
+              >
+                Turn off
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="stack">
+            <div className="row">
+              <input
+                className="input"
+                style={{ maxWidth: 180 }}
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="New PIN (4–8 digits)"
+                aria-label="New device PIN"
+                value={pin}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+              />
+              <input
+                className="input"
+                style={{ maxWidth: 180 }}
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="Confirm PIN"
+                aria-label="Confirm device PIN"
+                value={confirmPin}
+                onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
+              />
+              <input
+                className="input"
+                style={{ width: 90 }}
+                type="number"
+                min={1}
+                max={240}
+                value={lockTimeoutDraft}
+                onChange={(event) => setLockTimeoutDraft(event.target.value)}
+                aria-label="Lock timeout in minutes"
+              />
+              <button
+                className="btn btn-primary"
+                onClick={async () => {
+                  if (pin !== confirmPin) {
+                    toast('The PIN entries do not match.', 'warning');
+                    return;
+                  }
+                  try {
+                    await lock.configure(pin, Number(lockTimeoutDraft));
+                    setPin('');
+                    setConfirmPin('');
+                    toast('Device lock enabled.', 'success');
+                  } catch (error) {
+                    toast(
+                      error instanceof Error ? error.message : 'Could not enable the lock.',
+                      'error',
+                    );
+                  }
+                }}
+                type="button"
+              >
+                <LockKeyhole size={14} /> Enable lock
               </button>
             </div>
             <p className="hint">
-              Signing out clears the local workspace cache. The Google Drive data file is not
-              deleted.
+              Use a PIN you can remember. Only a one-way verifier is stored on this device. It
+              protects against casual access, not against malware or a determined attacker.
             </p>
           </div>
-        </Card>
-      </div>
+        )}
+      </Card>
 
       <Card className="mt-4">
         <CardHead title="About MaSBA" subtitle="BloomCore Technologies" />

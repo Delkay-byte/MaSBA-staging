@@ -35,6 +35,8 @@ export interface WorkspaceRepository {
   load(): Promise<Workspace | null>;
   /** Persists only when the stored revision equals baseRevision. */
   save(workspace: Workspace, baseRevision: number): Promise<SaveResult>;
+  /** Optional exact write used when an authoritative cloud copy replaces local state. */
+  replace?(workspace: Workspace): Promise<void>;
   clearPending?(): Promise<void>;
 }
 

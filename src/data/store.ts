@@ -35,9 +35,15 @@ type Listener = () => void;
 const MAX_UNDO = 50;
 const DEBOUNCE_MS = 700;
 
+/** Compare content while ignoring the top-level save metadata. */
+function sameWorkspaceContent(a: Workspace, b: Workspace): boolean {
+  const strip = (workspace: Workspace) =>
+    JSON.stringify({ ...workspace, revision: 0, updatedAt: '' });
+  return strip(a) === strip(b);
+}
+
 export class WorkspaceStore {
   private state: StoreState;
-  private baseRevision = 0;
   private listeners = new Set<Listener>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -45,6 +51,7 @@ export class WorkspaceStore {
   private inFlight: Promise<void> | null = null;
   private queued = false;
   private undoStack: Workspace[] = [];
+  private changeListener: ((previous: Workspace, next: Workspace) => void) | null = null;
 
   constructor(
     private repo: WorkspaceRepository,
@@ -63,6 +70,10 @@ export class WorkspaceStore {
   }
 
   getState = (): StoreState => this.state;
+
+  setChangeListener(listener: ((previous: Workspace, next: Workspace) => void) | null): void {
+    this.changeListener = listener;
+  }
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -97,6 +108,14 @@ export class WorkspaceStore {
             message: 'Recovered unsaved changes from this device. Saving them now.',
           });
           this.schedule(0);
+        } else if (
+          pending.baseRevision < workspace.revision &&
+          sameWorkspaceContent(pending.workspace, workspace)
+        ) {
+          // The pending edit was already saved, but the page closed before the
+          // cache was cleared. It is not a conflict.
+          await this.localCache.clearPending();
+          this.setState({ status: 'ready' });
         } else {
           this.setState({
             status: 'conflict',
@@ -163,6 +182,7 @@ export class WorkspaceStore {
       canUndo: this.undoStack.length > 0,
       message: null,
     });
+    this.changeListener?.(previous, next);
     this.schedule();
   }
 
@@ -210,7 +230,7 @@ export class WorkspaceStore {
     if (!this.state.loaded) return;
 
     const snapshot = this.state.workspace;
-    const base = this.baseRevision;
+    const base = this.state.baseRevision;
     this.setState({ status: 'saving', message: null });
 
     this.inFlight = (async () => {
@@ -221,8 +241,16 @@ export class WorkspaceStore {
           savedAt: new Date().toISOString(),
         });
         const result = await this.repo.save(snapshot, base);
-        this.baseRevision = result.revision;
         const hasNewerChanges = this.state.workspace !== snapshot;
+        if (hasNewerChanges) {
+          await this.localCache.cachePending({
+            workspace: this.state.workspace,
+            baseRevision: result.revision,
+            savedAt: new Date().toISOString(),
+          });
+        } else {
+          await this.localCache.clearPending();
+        }
         this.setState((state) => ({
           workspace: hasNewerChanges
             ? state.workspace
@@ -234,14 +262,7 @@ export class WorkspaceStore {
         }));
         this.retryAttempt = 0;
         if (hasNewerChanges) {
-          await this.localCache.cachePending({
-            workspace: this.state.workspace,
-            baseRevision: result.revision,
-            savedAt: new Date().toISOString(),
-          });
           this.schedule(0);
-        } else {
-          await this.localCache.clearPending();
         }
       } catch (error) {
         if (error instanceof ConflictError) {
@@ -304,7 +325,6 @@ export class WorkspaceStore {
   async overwriteStorage(): Promise<void> {
     const remote = await this.repo.load();
     const serverRevision = remote?.revision ?? 0;
-    this.baseRevision = serverRevision;
     this.setState({ baseRevision: serverRevision, status: 'pending' });
     await this.flush();
   }
@@ -319,7 +339,7 @@ export class WorkspaceStore {
     await this.localCache.cacheRecovery(this.state.workspace);
     this.undoStack = [];
     this.setState({
-      workspace: { ...restored, revision: this.baseRevision },
+      workspace: { ...restored, revision: this.state.baseRevision },
       status: 'pending',
       canUndo: false,
       message: 'Backup restored. The previous workspace is kept as a recovery copy.',
@@ -329,5 +349,46 @@ export class WorkspaceStore {
 
   async readRecovery(): Promise<Workspace | undefined> {
     return this.localCache.readRecovery();
+  }
+
+  /** Replace the local workspace with an authoritative cloud projection. */
+  async applyRemoteWorkspace(remote: Workspace): Promise<void> {
+    const activeClass =
+      remote.classes.find((cls) => cls.id === this.state.workspace.settings.activeClassId) ??
+      remote.classes[0] ??
+      null;
+    const activeTerm =
+      remote.terms.find((term) => term.id === this.state.workspace.settings.activeTermId) ??
+      (activeClass ? remote.terms.find((term) => term.id === activeClass.termId) : null) ??
+      remote.terms[0] ??
+      null;
+    const activeYear =
+      remote.academicYears.find(
+        (year) => year.id === this.state.workspace.settings.activeAcademicYearId,
+      ) ??
+      (activeTerm
+        ? remote.academicYears.find((year) => year.id === activeTerm.academicYearId)
+        : null) ??
+      remote.academicYears[0] ??
+      null;
+    const next: Workspace = {
+      ...remote,
+      settings: {
+        ...remote.settings,
+        activeClassId: activeClass?.id ?? null,
+        activeTermId: activeTerm?.id ?? null,
+        activeAcademicYearId: activeYear?.id ?? null,
+      },
+    };
+    await this.repo.replace?.(next);
+    await this.localCache.clearPending();
+    this.undoStack = [];
+    this.setState({
+      workspace: next,
+      baseRevision: next.revision,
+      status: 'ready',
+      canUndo: false,
+      message: 'Loaded the latest copy from the cloud.',
+    });
   }
 }

@@ -131,10 +131,56 @@ If any assumption is false, the residual risk increases.
 3. **Device-cache exposure.** Accept OS-level protection, or require app-level encryption (not implemented).
 4. **Retention.** School policy must define how long marks and backups are kept.
 
-## 8. Out of scope
+## 9. Phase 2 additions: Convex backend, offline outbox and PWA
 
-- Google's internal infrastructure and account security.
+### Assets added
+
+- Convex identity mapping (`tokenIdentifier`) and deployment records.
+- Class memberships, invitations and teaching assignments.
+- IndexedDB workspace, outbox snapshots and conflict records.
+- Service-worker asset cache.
+- Device-lock verifier.
+- Convex deploy key (CI/owner only, never frontend).
+
+### Threats and controls
+
+| ID  | Threat                                                | Control                                                                                     | Residual                                                                |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| C1  | Attacker guesses a class or learner ID                | Server derives the caller from auth and checks membership; missing and forbidden look alike | None identified if functions are used                                   |
+| C2  | Invited user self-accepts without invitation          | Invitation is addressed to one user ID and the invited user must match                      | Low                                                                     |
+| C3  | Teacher member enters marks for an unassigned subject | `assertSubjectPermission` requires a teaching assignment                                    | Low                                                                     |
+| C4  | Stolen Google ID token                                | Short-lived, audience-bound token; Convex verifies it                                       | Token theft via malware remains possible                                |
+| C5  | Replayed sync operation duplicates records            | `operationId` stored per user; replay returns the original acknowledgement                  | Low                                                                     |
+| C6  | Stale device overwrites newer marks                   | Base-revision check; conflict stored; no last-write-wins                                    | Narrow check-then-write race in remote revision read                    |
+| C7  | Malicious workspace payload                           | Field-by-field parser, referential checks, mark range checks, size limits                   | Parser bugs possible; tested with malformed payloads                    |
+| C8  | Outbox contains learner data on stolen device         | IndexedDB plaintext; device lock and app PIN; sign-out clears                               | Device compromise remains                                               |
+| C9  | Service worker caches student data                    | Only static assets are precached; no API responses cached                                   | Browser cache of page HTML contains no data                             |
+| C10 | Stale service worker serves mixed code versions       | Prompt update, `SKIP_WAITING` only on user action, outdated-cache cleanup                   | iOS cache eviction                                                      |
+| C11 | Background Sync performs unauthorised writes          | SW only posts a message; tokens stay in the page                                            | None                                                                    |
+| C12 | Backup file tampered with                             | Checksum, schema and referential validation, review, recovery snapshot                      | Checksum is not a signature                                             |
+| C13 | Convex deploy key leaks                               | Kept in owner/CI secret store; frontend has only the public URL                             | Owner must rotate if exposed                                            |
+| C14 | Managed backend lacks our metrics endpoint            | Documented exception; Convex dashboard and logs                                             | Alerting gap                                                            |
+| C15 | Device PIN brute force                                | PBKDF2 verifier, local-only, no lockout yet                                                 | Short PIN can be brute-forced offline; device lock is the real boundary |
+| C16 | App update during marks entry                         | Update prompt defers activation                                                             | User could reload mid-draft                                             |
+
+### Trust boundaries added
+
+- Page ↔ Convex functions (authenticated, server-authoritative).
+- Page ↔ service worker (static assets and a sync nudge only).
+- Outbox ↔ cloud revision (revision check).
+
+### Out of scope
+
+- Convex's internal infrastructure and account security.
 - Malware or a compromised operating system.
 - Physical coercion.
-- Multi-tenant isolation, because there are no tenants.
+- Simultaneous multi-teacher editing, which is not implemented.
+- Payment or financial flows, because there are none.
+
+## 10. Out of scope
+
+- Google's and Convex's internal infrastructure and account security.
+- Malware or a compromised operating system.
+- Physical coercion.
+- Multi-tenant isolation beyond the implemented class memberships, because MaSBA is not a multi-tenant SaaS platform.
 - Payment or financial flows, because there are none.

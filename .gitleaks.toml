@@ -1,0 +1,23 @@
+# MaSBA secret scanning configuration.
+# Extends the gitleaks default ruleset. The allowlist stays narrow on purpose.
+
+title = "MaSBA secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "MaSBA allowlist - documented placeholders only"
+regexes = [
+  # Placeholders in documentation and .env.example.
+  '''(?i)(CHANGE-ME|EXAMPLE|PLACEHOLDER|REDACTED|your-client-id|your-client-id\.apps\.googleusercontent\.com|xxxx+\.apps\.googleusercontent\.com)''',
+  # Environment variable references, not values.
+  '''\$\{[A-Z_]+\}''',
+  '''process\.env\.[A-Z_]+''',
+]
+stopwords = [
+  "example",
+  "placeholder",
+  "synthetic",
+  "redacted",
+]

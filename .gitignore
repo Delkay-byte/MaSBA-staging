@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.vite/
+*.local
+.env
+.env.*
+!.env.example
+private/
+*.xlsx
+*.xls
+.DS_Store
+Thumbs.db
+
+*.tsbuildinfo

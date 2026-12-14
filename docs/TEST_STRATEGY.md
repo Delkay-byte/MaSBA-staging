@@ -1,0 +1,143 @@
+# Test Strategy and Results
+
+## 1. Principles
+
+- Test the rules that decide marks and positions first.
+- Use synthetic learner data in every committed test.
+- Test the real workbook locally without committing it.
+- Do not call a feature tested because a page renders.
+- Record what was not tested.
+
+## 2. Layers and tooling
+
+| Layer         | Tool                                              | Scope                                                                                                          |
+| ------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Static        | TypeScript, ESLint, Prettier                      | Types, unsafe patterns, formatting                                                                             |
+| Unit          | Vitest                                            | Assessment engine, ranking, validation, CSV safety, backup integrity, spreadsheet serialization                |
+| Import        | Vitest + SheetJS                                  | Synthetic workbook parsing, duplicates, spelling suggestions, invalid marks, commit and master-learner mapping |
+| Browser E2E   | Playwright (Chromium desktop + Pixel 5 emulation) | Import, marks editing, validation, keyboard navigation, paste, results, analytics, backup/restore              |
+| Accessibility | axe-core via Playwright                           | Welcome and primary pages, WCAG 2 A/AA tags                                                                    |
+| Responsive    | Playwright viewport checks                        | No horizontal page overflow on primary routes                                                                  |
+| Dependency    | `npm audit`                                       | Known vulnerable packages                                                                                      |
+| Secret scan   | gitleaks (CI, pinned binary)                      | Repository history and worktree                                                                                |
+| Load          | k6 smoke script                                   | Prepared; not run because no deployed target exists                                                            |
+
+## 3. Commands and verified results
+
+Run on 14 December 2026 on Windows, Node 22.23.2.
+
+| Command                         | Result                                                                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                      | **49 tests passed**, 7 files                                                                                                           |
+| `npm run typecheck`             | **Passed**, no errors                                                                                                                  |
+| `npm run lint`                  | **0 errors**, 3 fast-refresh warnings in context/provider files                                                                        |
+| `npm run format:check`          | **Passed**                                                                                                                             |
+| `npm run build`                 | **Passed**; static bundle with code-split import                                                                                       |
+| `npm run e2e`                   | **11 passed, 1 skipped** (mobile repeats the accessibility scan test, skipped because it seeds the workspace from the desktop journey) |
+| `npm audit --audit-level=high`  | **0 vulnerabilities** after remediation                                                                                                |
+| Local real-workbook parity test | **294 learner-subject comparisons, 0 mismatches** (file deleted after the run)                                                         |
+
+## 4. Calculation coverage
+
+Unit tests cover:
+
+- workbook maxima and scheme derivation;
+- validation: blank, zero, negative, over-maximum, non-finite, decimals, configured precision;
+- workbook parity example (CA 35.6, scaled exam 45, total 80.6);
+- maximum score 100;
+- genuine zero versus blank;
+- blank exam with CA present, and partial CA;
+- shared subject positions `1,2,2,4`;
+- final positions withheld while incomplete;
+- a second scheme with different maxima (total 70);
+- overall normalization across different subject maxima;
+- overall final positions only when complete;
+- explicit custom weights;
+- completion counts;
+- competition ranking, multiple tie groups, floating-point ties, negative/zero scores, median.
+
+## 5. Import coverage
+
+Synthetic workbook tests cover:
+
+- subject sheet detection, metadata, components and maxima;
+- duplicate worksheet detection without discarding;
+- possible spelling discrepancy flagged, never auto-merged;
+- out-of-range mark flagged;
+- teacher correction before commit;
+- commit with stable learner IDs and marks;
+- confirmed merge of a name variant into one master learner;
+- refusal to commit with no selected sheets.
+
+The real workbook was additionally inspected and compared locally. Observed structure: 7 sheets, 49 learners each, one duplicate sheet, one spelling variant, missing terminal exam marks in four subjects and one English learner. No real learner data was committed.
+
+## 6. Persistence coverage
+
+- IndexedDB repository: exercised by browser E2E through autosave, reload-free navigation and backup restore.
+- Save-status lifecycle: E2E checks the Saved badge after a mark commit.
+- Spreadsheet serialization round-trip: workspace structure, marks, settings and audits survive tabs → workspace → tabs.
+- Backup: checksum verification, tamper rejection, unsupported schema rejection, restore with recovery snapshot (E2E).
+- Conflict, retry, revoked authorization and live Google API failure paths: **not exercised automatically** because a live Google project is an owner dependency. They are implemented in `src/data/store.ts` and `src/data/google/`.
+
+## 7. Browser journeys
+
+Each journey runs on desktop Chromium and Pixel 5 emulation:
+
+1. Import a synthetic workbook, edit a mark, verify save, review Results and Analytics, open Archives.
+2. Reject an invalid mark and verify Tab navigation.
+3. Paste a 2×2 block of marks.
+4. Download the full backup and restore it through the review dialog.
+5. Automated accessibility scan of welcome, overview, marks, results, analytics and settings (desktop only).
+6. Check that no primary route causes horizontal page overflow.
+
+## 8. Accessibility
+
+- axe-core WCAG 2 A/AA scan passes on primary desktop pages after fixing unassociated form labels and keyboard access to scrollable tables.
+- The design uses semantic landmarks, a skip link, labelled controls, visible focus styles, native buttons and table semantics.
+- Manual screen-reader testing was **not** performed.
+- Colour contrast was checked by axe, not by a vision specialist.
+
+## 9. Responsive and visual QA
+
+Reviewed at 1440×900 desktop and 390×844 mobile emulation.
+
+- No horizontal page overflow on primary routes.
+- Marks grid scrolls horizontally inside its container on mobile.
+- Mobile bottom navigation provides Home, Marks, Results, Analytics and More. Settings links to every other section.
+- Fixed top bar and tables were adjusted to remove mobile overflow.
+- No real learner data was used in screenshots. QA screenshots were written outside the repository.
+
+Not tested: real iOS Safari, Android Firefox, tablet-specific breakpoints, print output on paper, browser zoom beyond default.
+
+## 10. Security testing
+
+Performed:
+
+- dependency audit and remediation;
+- secret hygiene review and gitleaks configuration;
+- CSV formula-injection unit tests;
+- backup tamper test;
+- workspace referential validation;
+- CSP inspection of the production HTML;
+- scope review (`drive.file` only);
+- token-storage review;
+- input size and row caps.
+
+Not performed:
+
+- DAST, because there is no deployed target and no owner authorization;
+- penetration testing;
+- load/stress testing;
+- Google OAuth abuse testing;
+- malicious workbook fuzzing.
+
+## 11. CI gates
+
+`.github/workflows/ci.yml` runs formatting, lint, typecheck, unit tests, production build, dependency audit, pinned gitleaks and Playwright. A separate manual-dispatch workflow deploys to GitHub Pages only after environment approval.
+
+## 12. Test data policy
+
+- Committed fixtures are synthetic.
+- The real workbook stays outside the repository and is read only by a temporary local test.
+- Production data is never seeded into tests.
+- Test artifacts (`test-results/`, `playwright-report/`, `coverage/`, `dist/`) are gitignored.

@@ -1,0 +1,78 @@
+import * as XLSX from 'xlsx';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const HEADERS = [
+  'Student Name',
+  'Test 1\n(/20)',
+  'Group Work\n(/10)',
+  'Test 2\n(/10)',
+  'Project Work\n(/10)',
+  'Continuous\nAssessment (A)\n(/50)',
+  'Terminal Exam\nRaw Mark\n(/100)',
+  'Terminal Exam (B)\nScaled\n(/50)',
+  'Total\n(A + B)\n(100%)',
+  'Position',
+];
+
+export const SYNTHETIC_LEARNERS = [
+  'AMA MENSAH',
+  'KOFI BOATENG',
+  'EFUA ASANTE',
+  'YAW OWUSU',
+  'ADWOA BAAH',
+  'KWAME NKRUMAH',
+];
+
+function subjectSheet(subject: string, rows: (string | number | null)[][]): XLSX.WorkSheet {
+  return XLSX.utils.aoa_to_sheet([
+    [`SYNTHETIC SCHOOL - ${subject}`],
+    [],
+    ['Subject', subject],
+    ['Class', 'ONE'],
+    ['Number of Rows', rows.length],
+    ['Term', 'FIRST TERM'],
+    ['Teacher Name', 'TEST TEACHER'],
+    [],
+    HEADERS,
+    ...rows,
+    ['Legend: synthetic QA data only.'],
+  ]);
+}
+
+/** Creates a workbook with no real learner data, for automated tests only. */
+export function createSyntheticWorkbook(): string {
+  const directory = path.join(process.cwd(), 'test-results', 'fixtures');
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, 'synthetic-class.xlsx');
+  const workbook = XLSX.utils.book_new();
+  const english = SYNTHETIC_LEARNERS.map((name, index) => [
+    name,
+    10 + index,
+    5 + (index % 5),
+    5 + (index % 4),
+    5 + (index % 3),
+    null,
+    40 + index * 10,
+    null,
+    null,
+    null,
+  ]);
+  const maths = SYNTHETIC_LEARNERS.map((name, index) => [
+    name,
+    8 + index,
+    4 + (index % 5),
+    4 + (index % 4),
+    4 + (index % 3),
+    null,
+    30 + index * 10,
+    null,
+    null,
+    null,
+  ]);
+  XLSX.utils.book_append_sheet(workbook, subjectSheet('ENGLISH LANGUAGE', english), 'ENGLISH');
+  XLSX.utils.book_append_sheet(workbook, subjectSheet('MATHEMATICS', maths), 'MATHS');
+  const bytes = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  fs.writeFileSync(file, bytes);
+  return file;
+}

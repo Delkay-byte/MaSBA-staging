@@ -1,0 +1,26 @@
+product: MaSBA
+owner: BloomCore Technologies
+runtime_tier: 1
+data_protection_profile: elevated
+hosting: GitHub Pages
+backend: none
+storage: Google Sheets in the teacher's Google Drive
+local_cache: IndexedDB
+standards:
+  - id: BC-SEC-STD-001
+    version: v1.0
+  - id: BC-SEC-STD-OBS-001
+    version: v1.0
+  - id: BC-SEC-STD-OBS-001-T1
+    version: v1.0
+standards_source:
+  repository: https://github.com/Delkay-byte/BloomCore-Engineering-Standards
+  commit: 59628098dc76b1c3922b607c9024aad3391beb0b
+  toolkit_version: v1.2.1
+  verified_at: '2026-12-14'
+sentry: disabled
+prometheus_grafana: not_applicable
+deployment_status: prepared_not_deployed
+google_oauth:
+  scope: https://www.googleapis.com/auth/drive.file
+  client_id_configured: false

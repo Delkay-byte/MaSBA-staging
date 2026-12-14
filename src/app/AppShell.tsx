@@ -1,0 +1,302 @@
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import {
+  Archive,
+  BarChart3,
+  ClipboardList,
+  GraduationCap,
+  LayoutDashboard,
+  Settings,
+  Table2,
+  Undo2,
+  Users,
+} from 'lucide-react';
+import { Brand } from '../components/Logo';
+import { SyncBadge } from '../components/SyncBadge';
+import { Modal } from '../components/ui';
+import { useWorkspaceState, useWorkspaceStore } from './WorkspaceContext';
+import { contextLabel, useActiveContext } from './selectors';
+
+const NAV = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/classes', label: 'Classes', icon: GraduationCap },
+  { to: '/learners', label: 'Learners', icon: Users },
+  { to: '/marks', label: 'Marks Entry', icon: Table2 },
+  { to: '/results', label: 'Results', icon: ClipboardList },
+  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/archives', label: 'Archives', icon: Archive },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
+
+const TITLES: Record<string, string> = {
+  '/': 'Overview',
+  '/classes': 'Classes',
+  '/learners': 'Learners',
+  '/marks': 'Marks Entry',
+  '/results': 'Results',
+  '/analytics': 'Analytics',
+  '/archives': 'Archives',
+  '/settings': 'Settings',
+  '/import': 'Import workbook',
+};
+
+export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
+  const state = useWorkspaceState();
+  const store = useWorkspaceStore();
+  const context = useActiveContext();
+  const location = useLocation();
+  const { workspace } = state;
+
+  const title = TITLES[location.pathname] ?? 'MaSBA';
+  const terms = workspace.terms;
+  const classes = workspace.classes.filter(
+    (c) => !workspace.settings.activeTermId || c.termId === workspace.settings.activeTermId,
+  );
+
+  const setContext = (patch: Partial<typeof workspace.settings>) => {
+    store.update((current) => ({
+      ...current,
+      settings: { ...current.settings, ...patch },
+    }));
+  };
+
+  return (
+    <div className="app-shell">
+      <a className="sr-only" href="#main-content">
+        Skip to main content
+      </a>
+      <aside className="sidebar" aria-label="Main navigation">
+        <NavLink to="/" className="brand" aria-label="MaSBA home">
+          <Brand />
+        </NavLink>
+
+        <nav className="nav" aria-label="Sections">
+          <span className="nav-label">Workspace</span>
+          {NAV.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            >
+              <Icon size={17} /> {label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="context-card">
+          <div>
+            <label className="label" htmlFor="ctx-year">
+              Academic year
+            </label>
+            <select
+              id="ctx-year"
+              className="select"
+              value={workspace.settings.activeAcademicYearId ?? ''}
+              onChange={(event) => {
+                const yearId = event.target.value || null;
+                const term = workspace.terms.find((t) => t.academicYearId === yearId);
+                const cls = workspace.classes.find((c) => c.termId === term?.id);
+                setContext({
+                  activeAcademicYearId: yearId,
+                  activeTermId: term?.id ?? null,
+                  activeClassId: cls?.id ?? null,
+                });
+              }}
+            >
+              <option value="">All years</option>
+              {workspace.academicYears.map((year) => (
+                <option key={year.id} value={year.id}>
+                  {year.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="ctx-term">
+              Term
+            </label>
+            <select
+              id="ctx-term"
+              className="select"
+              value={workspace.settings.activeTermId ?? ''}
+              onChange={(event) => {
+                const termId = event.target.value || null;
+                const cls = workspace.classes.find((c) => c.termId === termId);
+                setContext({ activeTermId: termId, activeClassId: cls?.id ?? null });
+              }}
+            >
+              <option value="">All terms</option>
+              {terms.map((term) => (
+                <option key={term.id} value={term.id}>
+                  {term.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="ctx-class">
+              Class
+            </label>
+            <select
+              id="ctx-class"
+              className="select"
+              value={workspace.settings.activeClassId ?? ''}
+              onChange={(event) => setContext({ activeClassId: event.target.value || null })}
+            >
+              <option value="">Select class</option>
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="context-meta">
+            <span>{context.learners.length} learners</span>
+            <span>{context.subjects.length} subjects</span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <NavLink to="/" className="mobile-brand" aria-label="MaSBA home">
+            <Brand subtitle="" />
+          </NavLink>
+          <span className="topbar-title">{title}</span>
+          <span className="topbar-context">{contextLabel(context)}</span>
+          <span className="topbar-spacer" />
+          <button
+            className="icon-btn"
+            onClick={() => store.undo()}
+            disabled={!state.canUndo}
+            aria-label="Undo last change"
+            title="Undo last change"
+            type="button"
+          >
+            <Undo2 size={16} />
+          </button>
+          <SyncBadge state={state} onReconnect={onReconnect} />
+        </header>
+
+        <main id="main-content" className="content" tabIndex={-1}>
+          <SyncBanner onReconnect={onReconnect} />
+          <Outlet />
+        </main>
+      </div>
+
+      <nav className="mobile-nav" aria-label="Primary navigation">
+        {[
+          { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+          { to: '/marks', label: 'Marks', icon: Table2 },
+          { to: '/results', label: 'Results', icon: ClipboardList },
+          { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+          { to: '/settings', label: 'More', icon: Settings },
+        ].map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => (isActive ? 'active' : '')}
+          >
+            <Icon size={19} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function SyncBanner({ onReconnect }: { onReconnect?: () => void }) {
+  const state = useWorkspaceState();
+  const store = useWorkspaceStore();
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+
+  if (state.status === 'conflict') {
+    return (
+      <>
+        <div className="sync-banner danger" role="alert">
+          <div>
+            <strong>Sync conflict.</strong> {state.message}
+          </div>
+          <div className="row">
+            <button
+              className="btn btn-sm"
+              onClick={() => void store.reloadFromStorage()}
+              type="button"
+            >
+              Use stored copy
+            </button>
+            <button
+              className="btn btn-sm btn-danger"
+              onClick={() => setConfirmOverwrite(true)}
+              type="button"
+            >
+              Keep my copy
+            </button>
+          </div>
+        </div>
+        <Modal
+          open={confirmOverwrite}
+          title="Replace the stored copy?"
+          description="This overwrites newer changes saved elsewhere with this session's copy. It cannot be undone from the other session."
+          onClose={() => setConfirmOverwrite(false)}
+          footer={
+            <>
+              <button
+                className="btn btn-ghost"
+                onClick={() => setConfirmOverwrite(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={async () => {
+                  await store.overwriteStorage();
+                  setConfirmOverwrite(false);
+                }}
+                type="button"
+              >
+                Overwrite stored copy
+              </button>
+            </>
+          }
+        >
+          <p className="small muted">
+            Consider downloading a backup first from Archives. The stored copy will be replaced by
+            the workspace in this browser.
+          </p>
+        </Modal>
+      </>
+    );
+  }
+
+  if (state.status === 'auth-required') {
+    return (
+      <div className="sync-banner warning" role="alert">
+        <div>
+          <strong>Google authorisation expired.</strong> Reconnect to save your changes to Drive.
+        </div>
+        <button className="btn btn-sm btn-primary" onClick={onReconnect} type="button">
+          Reconnect
+        </button>
+      </div>
+    );
+  }
+
+  if (state.status === 'offline' || state.status === 'error') {
+    return (
+      <div className="sync-banner warning" role="status">
+        <div>{state.message ?? 'Storage is unavailable. Changes are kept on this device.'}</div>
+        <button className="btn btn-sm" onClick={() => void store.flush()} type="button">
+          Retry now
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}

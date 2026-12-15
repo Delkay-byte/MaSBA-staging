@@ -54,3 +54,17 @@ No owner action in this register has been performed.
 | Teacher acceptance                                                                                    | **PENDING**                                                                                         |
 | Independent penetration test                                                                          | **DEFERRED** to 12 June 2027                                                                        |
 | Production deployment                                                                                 | **NOT APPROVED**                                                                                    |
+
+## Sync failure actions - 15 December 2026
+
+| Action                                                                          | Status                       |
+| ------------------------------------------------------------------------------- | ---------------------------- |
+| Keep the existing class and workbook; do not clear storage or uninstall the PWA | **REQUIRED**                 |
+| Download a full backup (Archives) before retesting                              | **REQUIRED**                 |
+| Confirm the class, learners and marks are present after unlocking               | **OWNER ACTION REQUIRED**    |
+| Approve the staging update that contains the bounded pull protocol              | **REQUIRED BEFORE RETEST**   |
+| Sign in on the updated staging and retry the download                           | **OWNER ACTION REQUIRED**    |
+| If a conflict appears, compare the values before Keep my copy / Use cloud copy  | **OWNER ACTION REQUIRED**    |
+| Report the remaining pending-change count and whether any record is missing     | **OWNER ACTION REQUIRED**    |
+| Independent penetration test                                                    | **DEFERRED** to 12 June 2027 |
+| Production deployment                                                           | **NOT APPROVED**             |

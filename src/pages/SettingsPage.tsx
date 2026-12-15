@@ -489,33 +489,88 @@ export function SettingsPage() {
             <span>{sync.state.online ? 'Online' : 'Offline'}</span>
           </div>
           <div className="row-between small">
+            <span className="muted">Cloud sign-in</span>
+            <span>{sync.state.cloudSignedIn ? 'Signed in' : 'Not signed in'}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Download (pull)</span>
+            <span>
+              {sync.state.pullStatus}
+              {sync.state.pullSessionId ? ` · ref ${sync.state.pullSessionId.slice(0, 8)}` : ''}
+            </span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Upload (push)</span>
+            <span>{sync.state.pushStatus}</span>
+          </div>
+          <div className="row-between small">
             <span className="muted">Pending changes</span>
             <span>{sync.state.pendingCount}</span>
           </div>
           <div className="row-between small">
-            <span className="muted">Conflicts</span>
+            <span className="muted">Conflicts needing attention</span>
             <span>{sync.state.conflictCount}</span>
           </div>
           <div className="row-between small">
-            <span className="muted">Last successful sync</span>
-            <span>{formatDateTime(sync.state.lastSyncedAt)}</span>
+            <span className="muted">Last successful pull</span>
+            <span>{formatDateTime(sync.state.lastPulledAt)}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Last successful push</span>
+            <span>{formatDateTime(sync.state.lastPushedAt)}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Last fully successful sync</span>
+            <span>{formatDateTime(sync.state.lastFullySyncedAt)}</span>
           </div>
           <div className="row-between small">
             <span className="muted">Cloud revision</span>
             <span>{sync.state.serverRevision}</span>
           </div>
           {sync.state.error ? <p className="error-text">{sync.state.error}</p> : null}
+          {!sync.state.retryable && sync.state.pullStatus === 'failed' ? (
+            <p className="hint">
+              This failure will not get better by retrying. Update MaSBA or ask for support with the
+              reference above.
+            </p>
+          ) : null}
           <div className="row">
-            <button className="btn btn-sm" onClick={() => void sync.engine.syncNow()} type="button">
+            <button
+              className="btn btn-sm"
+              onClick={() => void sync.engine.syncNow()}
+              disabled={sync.state.pushStatus === 'running'}
+              type="button"
+            >
               <Cloud size={13} /> Sync now
             </button>
             <button
               className="btn btn-sm"
               onClick={() => void sync.engine.retryNow()}
+              disabled={sync.state.pushStatus === 'running' || !sync.state.retryable}
               type="button"
             >
               Retry failed
             </button>
+            {sync.state.pullSessionId ? (
+              <button
+                className="btn btn-sm"
+                onClick={async () => {
+                  try {
+                    await sync.engine.pullNow({ force: true });
+                    toast('Finished downloading the school records.', 'success');
+                  } catch (error) {
+                    toast(
+                      error instanceof Error ? error.message : 'Could not finish the download.',
+                      'error',
+                    );
+                  }
+                }}
+                disabled={sync.state.pullStatus === 'running'}
+                type="button"
+              >
+                Resume download
+              </button>
+            ) : null}
             <button
               className="btn btn-sm"
               onClick={async () => {
@@ -529,10 +584,18 @@ export function SettingsPage() {
                   );
                 }
               }}
+              disabled={
+                sync.state.pullStatus === 'running' ||
+                (sync.state.pullStatus === 'failed' && !sync.state.retryable)
+              }
               type="button"
             >
               Pull from cloud
             </button>
+            <span className="hint">
+              Pull downloads the school records. It is not the same as Keep my copy or Use cloud
+              copy, which decide one conflicting record.
+            </span>
             {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
               cloudSignedIn ? (
                 <button
@@ -575,8 +638,17 @@ export function SettingsPage() {
                     <button
                       className="btn btn-sm"
                       onClick={async () => {
-                        await sync.engine.resolveConflict(conflict.operationId, 'keep-local');
-                        setCloudConflicts(await listConflicts());
+                        try {
+                          await sync.engine.resolveConflict(conflict.operationId, 'keep-local');
+                          setCloudConflicts(await listConflicts());
+                        } catch (error) {
+                          toast(
+                            error instanceof Error
+                              ? error.message
+                              : 'Could not resolve the conflict.',
+                            'error',
+                          );
+                        }
                       }}
                       type="button"
                     >
@@ -585,8 +657,16 @@ export function SettingsPage() {
                     <button
                       className="btn btn-sm"
                       onClick={async () => {
-                        await sync.engine.resolveConflict(conflict.operationId, 'use-server');
-                        setCloudConflicts(await listConflicts());
+                        try {
+                          await sync.engine.resolveConflict(conflict.operationId, 'use-server');
+                          setCloudConflicts(await listConflicts());
+                        } catch (error) {
+                          toast(
+                            'The cloud copy was not downloaded, so your conflicting change was kept. ' +
+                              (error instanceof Error ? error.message : ''),
+                            'error',
+                          );
+                        }
                       }}
                       type="button"
                     >

@@ -233,3 +233,13 @@ Live tests that still need the owner: second authenticated teacher account, Driv
 | Browser helper | `tests/e2e/phase11-shots.spec.ts`             | Regenerates synthetic-data mobile screenshots in `docs/release/screenshots-phase11/`.                                                                                                        |
 
 Counts after Phase 11: 198 unit/backend tests in 31 files; 63 browser tests passed with 9 environment-dependent skips.
+
+## Sync failure regression tests - 15 December 2026
+
+| Layer    | New coverage                                 | Purpose                                                                                                                                                                                                                             |
+| -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend  | `convex/pull.test.ts` (6 tests)              | 1024-field boundary, 1025-mark workspace, legacy oversized shape, bounded unique pages, snapshot change, invalid cursor, invited teacher and post-handover Class Teacher.                                                           |
+| Protocol | `src/offline/pullProtocol.test.ts` (9 tests) | Page validation, full assembly, duplicate and incomplete rejection, merge protection for pending work, cloud deletion, newer cloud value, explicit cloud resolution.                                                                |
+| Engine   | `src/offline/syncEnginePull.test.ts` (10)    | Mid-pull failure keeps 3 pending operations, resume after restart, quota failure during promotion, expired cursor, repeated page, stale snapshot, conflict retained, Use cloud copy success and failure, replay without duplicates. |
+
+Counts: 223 unit/backend tests in 34 files. The large-workspace Convex case takes about a minute.

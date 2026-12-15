@@ -290,3 +290,22 @@ Full report: `docs/release/STAGING_DEFECT_RESOLUTION_REPORT.md`.
 | Production deployment                                 | **NOT APPROVED**.                                                                                                                                                                                                                |
 
 Automated results: 198 unit/backend tests passed; 63 browser tests passed and 9 environment-dependent tests skipped; typecheck, Convex typecheck, lint and format passed; production build passed; `npm audit --audit-level=high` exit 0; Semgrep 0 findings; Gitleaks 0 leaks; ZAP passive baseline 0 FAIL, 7 WARN, 61 PASS.
+
+## 17. Sync failure resolution - 15 December 2026
+
+**Decision: FIX VERIFIED LOCALLY - READY FOR STAGING UPDATE APPROVAL. Production remains NO-GO.**
+
+Report: `docs/release/CONVEX_SYNC_FAILURE_REPORT.md`. Protocol: `docs/architecture/SYNC_PROTOCOL.md`.
+
+| Question                                                 | Status                                                                                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Why did `pullWorkspace` fail?                            | **VERIFIED LOCALLY.** The returned `marks` dynamic record exceeded Convex's 1024-field object limit. Reproduced with 1025 synthetic marks.                                                           |
+| Did selecting the Cloud copy change local data?          | **VERIFIED from code.** It marked the conflict resolved and deleted that outbox operation, then the pull failed. The local workspace and revision were not replaced. Fixed: the pull now runs first. |
+| Are the three pending changes preserved?                 | **OWNER ACTION REQUIRED** to inspect the owner device. The pull path no longer deletes any outbox row.                                                                                               |
+| Is the owner's class and workbook intact?                | **OWNER ACTION REQUIRED** to confirm on the device. No storage, vault, outbox or service worker was cleared by this work.                                                                            |
+| New pull protocol                                        | **IMPLEMENTED LOCALLY.** Bounded typed pages, one paginate per call, snapshot fingerprint, durable staging, manifest check, staged promotion, pending-operation preservation, no last-write-wins.    |
+| Large-workspace regression                               | **VERIFIED.** 1025 marks across bounded pages, no duplicates, every object under 1024 fields; the legacy shape exceeds the limit.                                                                    |
+| Interruption, restart, quota and stale-snapshot recovery | **VERIFIED LOCALLY** with fake IndexedDB. Real browser kill: IMPLEMENTED BUT NOT VERIFIED.                                                                                                           |
+| Handover after pull                                      | **VERIFIED** in `convex-test`.                                                                                                                                                                       |
+| Live development deployment                              | **BLOCKED.** Deploying the new functions to development was not authorised.                                                                                                                          |
+| Staging publication                                      | **OWNER ACTION REQUIRED.**                                                                                                                                                                           |

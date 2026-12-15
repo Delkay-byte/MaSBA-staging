@@ -1,20 +1,20 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
-import type { Workspace } from '../domain/types';
 import {
   CloudAuthError,
   CloudConflictError,
   CloudTransientError,
   type CloudGateway,
-  type PullResult,
+  type PullPageInput,
   type PushInput,
   type PushResult,
 } from '../offline/syncEngine';
+import type { PullPage } from '../offline/pullProtocol';
 import { getGoogleIdToken } from './googleIdentity';
 
 const pushRef = makeFunctionReference<'mutation'>('sync:pushWorkspace');
-const pullRef = makeFunctionReference<'query'>('sync:pullWorkspace');
+const pullPageRef = makeFunctionReference<'query'>('sync:pullWorkspacePage');
 
 function classify(error: unknown): Error {
   if (error instanceof ConvexError) {
@@ -61,14 +61,14 @@ export function createConvexGateway(): CloudGateway | null {
         throw classify(error);
       }
     },
-    async pull(clientId: string): Promise<PullResult> {
+    async pullPage(input: PullPageInput): Promise<PullPage> {
       authenticate();
       try {
-        const result = (await client.query(pullRef, { clientId })) as {
-          revision: number;
-          workspace: Workspace;
-        };
-        return result;
+        return (await client.query(pullPageRef, {
+          clientId: input.clientId,
+          token: input.token,
+          snapshot: input.snapshot,
+        })) as PullPage;
       } catch (error) {
         throw classify(error);
       }

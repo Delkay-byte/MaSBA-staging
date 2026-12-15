@@ -15,7 +15,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     () =>
       new SyncEngine({
         gatewayFactory: async () => createConvexGateway(),
-        onRemoteWorkspace: (workspace) => store.applyRemoteWorkspace(workspace),
+        onRemoteWorkspace: (workspace, operations, forceCloud) =>
+          store.applyRemoteWorkspace(workspace, operations, forceCloud),
       }),
   );
   const [collab] = useState(

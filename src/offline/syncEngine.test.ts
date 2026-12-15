@@ -8,11 +8,12 @@ import {
   CloudTransientError,
   SyncEngine,
   type CloudGateway,
-  type PullResult,
+  type PullPageInput,
   type PushInput,
   type PushResult,
 } from './syncEngine';
 import { clearOfflineData, listConflicts } from './offlineDb';
+import type { PullPage } from './pullProtocol';
 
 class FakeGateway implements CloudGateway {
   serverRevision = 0;
@@ -36,9 +37,29 @@ class FakeGateway implements CloudGateway {
     return { duplicate: false, status: 'applied', serverRevision: this.serverRevision };
   }
 
-  async pull(): Promise<PullResult> {
-    return { revision: this.serverRevision, workspace: makeWorkspace() };
+  async pullPage(input: PullPageInput): Promise<PullPage> {
+    this.lastPull = input;
+    return {
+      snapshot: 'snapshot',
+      revision: this.serverRevision,
+      group: 'meta',
+      pageIndex: 0,
+      next: null,
+      done: true,
+      meta: {
+        settings: {
+          passThreshold: null,
+          overallWeighting: 'equal',
+          strengthThreshold: 70,
+          supportThreshold: 40,
+          targetThreshold: 60,
+          lockTimeoutMinutes: 15,
+        },
+      },
+    };
   }
+
+  lastPull: PullPageInput | null = null;
 }
 
 async function newEngine(gateway: CloudGateway | null = new FakeGateway()) {

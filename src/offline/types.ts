@@ -92,6 +92,9 @@ export interface SyncMetadata {
   serverRevision: number;
   lastSyncedAt: string | null;
   lastAttemptAt: string | null;
+  lastPulledAt?: string | null;
+  lastPushedAt?: string | null;
+  lastFullySyncedAt?: string | null;
 }
 
 export interface SyncConflict {
@@ -143,4 +146,12 @@ export interface SyncState {
   lastSyncedAt: string | null;
   serverRevision: number;
   error: string | null;
+  pullStatus: 'idle' | 'running' | 'failed' | 'complete';
+  pushStatus: 'idle' | 'running' | 'failed' | 'complete';
+  lastPulledAt: string | null;
+  lastPushedAt: string | null;
+  lastFullySyncedAt: string | null;
+  pullSessionId: string | null;
+  cloudSignedIn: boolean;
+  retryable: boolean;
 }

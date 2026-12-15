@@ -1,4 +1,6 @@
 import type { Workspace } from '../domain/types';
+import type { OutboxOperation } from '../offline/types';
+import { mergeRemoteWorkspace } from '../offline/pullProtocol';
 import { createEmptyWorkspace } from './seed';
 import { LocalRepository } from './localRepository';
 import {
@@ -351,44 +353,55 @@ export class WorkspaceStore {
     return this.localCache.readRecovery();
   }
 
-  /** Replace the local workspace with an authoritative cloud projection. */
-  async applyRemoteWorkspace(remote: Workspace): Promise<void> {
+  /**
+   * Promotes a completed cloud pull.
+   *
+   * The previous workspace is kept as a recovery copy, pending outbox
+   * operations are never cleared, and records named by pending operations keep
+   * their local value until the server acknowledges or resolves them.
+   */
+  async applyRemoteWorkspace(
+    remote: Workspace,
+    operations: OutboxOperation[] = [],
+    forceCloud: Set<string> = new Set(),
+  ): Promise<void> {
+    const merged = mergeRemoteWorkspace(this.state.workspace, remote, operations, forceCloud);
     const activeClass =
-      remote.classes.find((cls) => cls.id === this.state.workspace.settings.activeClassId) ??
-      remote.classes[0] ??
+      merged.classes.find((cls) => cls.id === this.state.workspace.settings.activeClassId) ??
+      merged.classes[0] ??
       null;
     const activeTerm =
-      remote.terms.find((term) => term.id === this.state.workspace.settings.activeTermId) ??
-      (activeClass ? remote.terms.find((term) => term.id === activeClass.termId) : null) ??
-      remote.terms[0] ??
+      merged.terms.find((term) => term.id === this.state.workspace.settings.activeTermId) ??
+      (activeClass ? merged.terms.find((term) => term.id === activeClass.termId) : null) ??
+      merged.terms[0] ??
       null;
     const activeYear =
-      remote.academicYears.find(
+      merged.academicYears.find(
         (year) => year.id === this.state.workspace.settings.activeAcademicYearId,
       ) ??
       (activeTerm
-        ? remote.academicYears.find((year) => year.id === activeTerm.academicYearId)
+        ? merged.academicYears.find((year) => year.id === activeTerm.academicYearId)
         : null) ??
-      remote.academicYears[0] ??
+      merged.academicYears[0] ??
       null;
     const next: Workspace = {
-      ...remote,
+      ...merged,
       settings: {
-        ...remote.settings,
+        ...merged.settings,
         activeClassId: activeClass?.id ?? null,
         activeTermId: activeTerm?.id ?? null,
         activeAcademicYearId: activeYear?.id ?? null,
       },
     };
+    await this.localCache.cacheRecovery(this.state.workspace);
     await this.repo.replace?.(next);
-    await this.localCache.clearPending();
     this.undoStack = [];
     this.setState({
       workspace: next,
       baseRevision: next.revision,
-      status: 'ready',
+      status: operations.length ? 'pending' : 'ready',
       canUndo: false,
-      message: 'Loaded the latest copy from the cloud.',
+      message: 'Downloaded the school records. Your unsaved changes remain queued on this device.',
     });
   }
 }

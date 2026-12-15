@@ -5,6 +5,7 @@ import { appError, getViewer, writeAudit } from './lib/authz';
 import { nowIso } from './lib/defaults';
 import { recomputeClassResults } from './lib/assessment';
 import { applyWorkspace, buildWorkspace, parseWorkspace } from './lib/workspace';
+import { decodeToken, firstPageToken, pullContext, readPage } from './lib/pull';
 import type { MutationCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 
@@ -125,11 +126,50 @@ export const pushWorkspace = mutation({
   },
 });
 
+/**
+ * Legacy single-object pull. Kept for older installed clients only.
+ * It cannot return a workspace whose `marks` record exceeds Convex's
+ * 1024-field object limit. New clients use `pullWorkspacePage`.
+ */
 export const pullWorkspace = query({
   args: { clientId: v.string() },
   handler: async (ctx, args) => {
     const user = await getViewer(ctx);
     return buildWorkspace(ctx, user._id, args.clientId);
+  },
+});
+
+/**
+ * One bounded page of the workspace. `token` is opaque to the client and
+ * `snapshot` must be echoed after the first page. Every page is validated
+ * against the same snapshot, so a change during pagination aborts the pull
+ * instead of producing a mixed workspace.
+ */
+export const pullWorkspacePage = query({
+  args: {
+    clientId: v.string(),
+    token: v.optional(v.union(v.string(), v.null())),
+    snapshot: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const user = await getViewer(ctx);
+    const token = decodeToken(args.token) ?? firstPageToken();
+    const context = await pullContext(ctx, user._id, args.clientId);
+    if (args.snapshot && args.snapshot !== context.snapshot) {
+      appError(
+        'SNAPSHOT_STALE',
+        'The school records changed while downloading. Your device data is unchanged; the download will restart.',
+      );
+    }
+    return readPage(
+      ctx,
+      user._id,
+      token,
+      context.classes,
+      context.settings,
+      context.revision,
+      context.snapshot,
+    );
   },
 });
 

@@ -5,13 +5,19 @@ import {
   enqueueOperation,
   getConflict,
   getSyncMetadata,
-  listConflicts,
+  listAllConflicts,
   listOperations,
   resolveConflictRecord,
   saveConflict,
   setSyncMetadata,
   updateOperation,
 } from './offlineDb';
+import {
+  buildConflictReview,
+  fingerprintText,
+  parseWorkspaceJson,
+  type ConflictReview,
+} from './conflictReview';
 import { diffWorkspace } from './diff';
 import type { OutboxOperation, SyncChange, SyncState } from './types';
 import { assembleWorkspace, validatePage, type PullPage } from './pullProtocol';
@@ -40,6 +46,21 @@ export class CloudAuthError extends Error {
     super(message);
     this.name = 'CloudAuthError';
   }
+}
+
+/** The reviewed local or cloud version changed before a decision was applied. */
+export class StaleConflictError extends Error {
+  constructor(
+    message = 'This conflict changed since you opened it. Compare the latest versions again before choosing.',
+  ) {
+    super(message);
+    this.name = 'StaleConflictError';
+  }
+}
+
+export interface ConflictResolutionExpectation {
+  localFingerprint?: string;
+  serverSnapshotRevision?: number;
 }
 
 export class CloudTransientError extends Error {
@@ -102,6 +123,7 @@ export class SyncEngine {
     status: 'idle',
     pendingCount: 0,
     conflictCount: 0,
+    resolvedConflictCount: 0,
     lastSyncedAt: null,
     serverRevision: 0,
     error: null,
@@ -117,7 +139,8 @@ export class SyncEngine {
   private listeners = new Set<Listener>();
   private gateway: CloudGateway | null = null;
   private inFlight: Promise<void> | null = null;
-  private pullInFlight: Promise<void> | null = null;
+  private pullInFlight: Promise<number> | null = null;
+  private resolvingConflicts = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readonly autoSchedule: boolean;
@@ -138,14 +161,24 @@ export class SyncEngine {
     this.listeners.forEach((listener) => listener());
   }
 
+  private async conflictCounts(): Promise<{
+    conflictCount: number;
+    resolvedConflictCount: number;
+  }> {
+    const all = await listAllConflicts();
+    const unresolved = all.filter((row) => !row.resolvedAt).length;
+    return { conflictCount: unresolved, resolvedConflictCount: all.length - unresolved };
+  }
+
   async initialize(): Promise<void> {
     this.disposed = false;
     const meta = await getSyncMetadata();
-    const [pending, conflicts, staged] = await Promise.all([
+    const [pending, allConflicts, staged] = await Promise.all([
       countPending(),
-      listConflicts(),
+      listAllConflicts(),
       getPullSession(meta.clientId),
     ]);
+    const conflicts = allConflicts.filter((row) => !row.resolvedAt);
     if (!this.gateway && this.options.gatewayFactory) {
       try {
         this.gateway = await this.options.gatewayFactory();
@@ -156,6 +189,7 @@ export class SyncEngine {
     this.setState({
       pendingCount: pending,
       conflictCount: conflicts.length,
+      resolvedConflictCount: allConflicts.length - conflicts.length,
       serverRevision: meta.serverRevision,
       lastSyncedAt: meta.lastSyncedAt,
       lastPulledAt: meta.lastPulledAt ?? null,
@@ -217,6 +251,7 @@ export class SyncEngine {
       clientId: meta.clientId,
       baseRevision: meta.serverRevision,
       workspaceJson: JSON.stringify(next),
+      baseWorkspaceJson: JSON.stringify(previous),
       changes,
       status: 'pending',
       retryCount: 0,
@@ -269,15 +304,13 @@ export class SyncEngine {
         (!operation.nextAttemptAt || operation.nextAttemptAt <= Date.now()),
     );
     if (operations.length === 0) {
+      const counts = await this.conflictCounts();
+      const pendingNow = await countPending();
       this.setState({
-        pendingCount: await countPending(),
-        conflictCount: (await listConflicts()).length,
+        pendingCount: pendingNow,
+        ...counts,
         pushStatus: 'idle',
-        status: this.state.conflictCount
-          ? 'conflict'
-          : this.state.pendingCount
-            ? 'pending'
-            : 'synced',
+        status: counts.conflictCount ? 'conflict' : pendingNow ? 'pending' : 'synced',
       });
       return;
     }
@@ -328,6 +361,9 @@ export class SyncEngine {
             operationId: operation.operationId,
             localWorkspaceJson: operation.workspaceJson,
             serverRevision: error.serverRevision,
+            baseRevision: operation.baseRevision,
+            baseWorkspaceJson: operation.baseWorkspaceJson,
+            changes: operation.changes,
             detectedAt: new Date().toISOString(),
           });
           await updateOperation(operation.operationId, {
@@ -336,7 +372,7 @@ export class SyncEngine {
           });
           this.setState({
             status: 'conflict',
-            conflictCount: (await listConflicts()).length,
+            ...(await this.conflictCounts()),
             pendingCount: await countPending(),
             pushStatus: 'failed',
             error: error.message,
@@ -381,18 +417,18 @@ export class SyncEngine {
     }
 
     const pendingCount = await countPending();
-    const conflictCount = (await listConflicts()).length;
+    const counts = await this.conflictCounts();
     let lastFullySyncedAt = this.state.lastFullySyncedAt;
-    if (pendingCount === 0 && conflictCount === 0) {
+    if (pendingCount === 0 && counts.conflictCount === 0) {
       lastFullySyncedAt = new Date().toISOString();
       const meta = await getSyncMetadata();
       await setSyncMetadata({ ...meta, lastFullySyncedAt });
     }
     this.setState({
       pendingCount,
-      conflictCount,
+      ...counts,
       lastFullySyncedAt,
-      status: conflictCount ? 'conflict' : 'synced',
+      status: counts.conflictCount ? 'conflict' : pendingCount ? 'pending' : 'synced',
     });
   }
 
@@ -441,10 +477,10 @@ export class SyncEngine {
    * Downloads the cloud workspace page by page into durable staging, then
    * promotes it. Pending outbox operations are never deleted here.
    */
-  async pullNow(options: { force?: boolean; resolution?: PullResolution } = {}): Promise<void> {
+  async pullNow(options: { force?: boolean; resolution?: PullResolution } = {}): Promise<number> {
     if (!this.gateway) {
       this.setState({ status: 'local-only' });
-      return;
+      return 0;
     }
     if (!options.force && (await countPending()) > 0) {
       throw new Error('Sync or discard local changes before pulling from the cloud.');
@@ -452,13 +488,42 @@ export class SyncEngine {
     if (this.pullInFlight) return this.pullInFlight;
     this.pullInFlight = this.runPull(options.resolution);
     try {
-      await this.pullInFlight;
+      return await this.pullInFlight;
     } finally {
       this.pullInFlight = null;
     }
   }
 
-  private async runPull(resolution?: PullResolution): Promise<void> {
+  private async runPull(resolution?: PullResolution): Promise<number> {
+    try {
+      const downloaded = await this.downloadStagedPull();
+      await this.promotePull(
+        downloaded.workspace,
+        downloaded.revision,
+        downloaded.session,
+        resolution,
+      );
+      return downloaded.revision;
+    } catch (error) {
+      const sessionId = (error as { pullSessionId?: string }).pullSessionId;
+      const message = error instanceof Error ? error.message : 'Could not pull from the cloud.';
+      this.setState({
+        status: error instanceof CloudAuthError ? 'auth-required' : 'error',
+        pullStatus: 'failed',
+        error: `${SyncEngine.PULL_MESSAGE} Reference: ${sessionId?.slice(0, 8) ?? 'unknown'}. ${message}`,
+        retryable: SyncEngine.isRetryable(error),
+        cloudSignedIn: error instanceof CloudAuthError ? false : this.state.cloudSignedIn,
+      });
+      throw error;
+    }
+  }
+
+  /** Downloads all pages into staging without promoting the workspace. */
+  private async downloadStagedPull(): Promise<{
+    workspace: Workspace;
+    revision: number;
+    session: StagedSession;
+  }> {
     const meta = await getSyncMetadata();
     let session = await getPullSession(meta.clientId);
     if (!session) session = await startPullSession(meta.clientId);
@@ -507,17 +572,11 @@ export class SyncEngine {
       if (assembled.revision !== session.revision || assembled.snapshot !== session.snapshot) {
         throw new Error('The download does not match its snapshot. It will restart safely.');
       }
-      await this.promotePull(assembled.workspace, assembled.revision, session, resolution);
+      return { workspace: assembled.workspace, revision: assembled.revision, session };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not pull from the cloud.';
       await failPullSession(session, message);
-      this.setState({
-        status: error instanceof CloudAuthError ? 'auth-required' : 'error',
-        pullStatus: 'failed',
-        error: `${SyncEngine.PULL_MESSAGE} Reference: ${session.sessionId.slice(0, 8)}. ${message}`,
-        retryable: SyncEngine.isRetryable(error),
-        cloudSignedIn: error instanceof CloudAuthError ? false : this.state.cloudSignedIn,
-      });
+      Object.assign(error as object, { pullSessionId: session.sessionId });
       throw error;
     }
   }
@@ -537,67 +596,202 @@ export class SyncEngine {
     const meta = await getSyncMetadata();
     const syncedAt = new Date().toISOString();
     const pending = await countPending();
+    const counts = await this.conflictCounts();
+    const fullySynced = pending === 0 && counts.conflictCount === 0;
     await setSyncMetadata({
       ...meta,
       serverRevision: revision,
       lastSyncedAt: syncedAt,
       lastPulledAt: syncedAt,
-      lastFullySyncedAt: pending === 0 ? syncedAt : meta.lastFullySyncedAt,
+      lastFullySyncedAt: fullySynced ? syncedAt : meta.lastFullySyncedAt,
     });
     await deletePullSession(session.sessionId);
     this.setState({
       serverRevision: revision,
       lastSyncedAt: syncedAt,
       lastPulledAt: syncedAt,
-      lastFullySyncedAt: pending === 0 ? syncedAt : this.state.lastFullySyncedAt,
+      lastFullySyncedAt: fullySynced ? syncedAt : this.state.lastFullySyncedAt,
+      ...counts,
       pullStatus: 'complete',
       pullSessionId: null,
       retryable: true,
       cloudSignedIn: true,
-      status: pending ? 'pending' : 'synced',
+      status: counts.conflictCount ? 'conflict' : pending ? 'pending' : 'synced',
     });
+  }
+
+  /**
+   * Loads the comparison for one unresolved conflict. Fetches a fresh cloud
+   * copy into staging without promoting it, stores that snapshot on the
+   * conflict record for the stale-version check, and never touches the
+   * visible workspace or outbox.
+   */
+  async loadConflictReview(operationId: string): Promise<ConflictReview> {
+    const conflict = await getConflict(operationId);
+    if (!conflict || conflict.resolvedAt) {
+      throw new StaleConflictError('This conflict is no longer unresolved. Refresh the list.');
+    }
+    const operation = (await listOperations()).find((row) => row.operationId === operationId);
+    let cloudWorkspace: Workspace | null = parseWorkspaceJson(conflict.serverWorkspaceJson);
+    let snapshotRevision = conflict.serverSnapshotRevision;
+    if (this.gateway) {
+      try {
+        const downloaded = await this.downloadStagedPull();
+        await deletePullSession(downloaded.session.sessionId);
+        cloudWorkspace = downloaded.workspace;
+        snapshotRevision = downloaded.revision;
+        const refreshed = {
+          ...conflict,
+          serverWorkspaceJson: JSON.stringify(downloaded.workspace),
+          serverSnapshotRevision: downloaded.revision,
+        };
+        await saveConflict(refreshed);
+        this.setState({ pullStatus: 'idle', pullSessionId: null, cloudSignedIn: true });
+        return buildConflictReview({ conflict: refreshed, operation, cloudWorkspace });
+      } catch {
+        this.setState({ pullStatus: 'failed' });
+      }
+    }
+    return buildConflictReview({
+      conflict: { ...conflict, serverSnapshotRevision: snapshotRevision },
+      operation,
+      cloudWorkspace,
+    });
+  }
+
+  private assertReviewedVersionsCurrent(
+    conflict: Awaited<ReturnType<typeof getConflict>>,
+    expected?: ConflictResolutionExpectation,
+  ): NonNullable<typeof conflict> {
+    if (!conflict || conflict.resolvedAt) {
+      throw new StaleConflictError('This conflict is no longer unresolved. Refresh the list.');
+    }
+    if (
+      expected?.localFingerprint &&
+      expected.localFingerprint !== fingerprintText(conflict.localWorkspaceJson ?? '')
+    ) {
+      throw new StaleConflictError();
+    }
+    if (
+      expected?.serverSnapshotRevision !== undefined &&
+      conflict.serverSnapshotRevision !== undefined &&
+      expected.serverSnapshotRevision !== conflict.serverSnapshotRevision
+    ) {
+      throw new StaleConflictError();
+    }
+    return conflict;
   }
 
   async resolveConflict(
     operationId: string,
     resolution: 'keep-local' | 'use-server',
+    expected?: ConflictResolutionExpectation,
   ): Promise<void> {
-    const conflict = await getConflict(operationId);
-    if (!conflict) return;
-    if (resolution === 'use-server') {
-      // Pull first. The operation is only removed after a complete, promoted
-      // download, so a failed pull never consumes the teacher's pending work.
+    if (this.resolvingConflicts.has(operationId)) {
+      throw new Error('This choice is already being applied. Wait for it to finish.');
+    }
+    const conflict = this.assertReviewedVersionsCurrent(await getConflict(operationId), expected);
+    this.resolvingConflicts.add(operationId);
+    try {
+      const meta = await getSyncMetadata();
+      if (resolution === 'use-server') {
+        // Download first and verify it is still the version reviewed. The
+        // operation and conflict record are touched only after promotion.
+        const operation = (await listOperations()).find((row) => row.operationId === operationId);
+        const changes = operation?.changes ?? conflict.changes ?? [];
+        const cloudKeys = new Set(
+          changes.map((change) => `${change.entityType}:${change.entityId}`),
+        );
+        const downloaded = await this.downloadStagedPull();
+        if (
+          expected?.serverSnapshotRevision !== undefined &&
+          downloaded.revision !== expected.serverSnapshotRevision
+        ) {
+          await saveConflict({
+            ...conflict,
+            serverWorkspaceJson: JSON.stringify(downloaded.workspace),
+            serverSnapshotRevision: downloaded.revision,
+          });
+          await deletePullSession(downloaded.session.sessionId);
+          this.setState({ pullStatus: 'idle', pullSessionId: null });
+          throw new StaleConflictError();
+        }
+        await this.promotePull(downloaded.workspace, downloaded.revision, downloaded.session, {
+          operationId,
+          cloudKeys,
+        });
+        await deleteOperation(operationId);
+        await resolveConflictRecord(operationId, resolution, {
+          serverRevision: downloaded.revision,
+          resolvedByClientId: meta.clientId,
+        });
+        const counts = await this.conflictCounts();
+        const pending = await countPending();
+        this.setState({
+          ...counts,
+          pendingCount: pending,
+          status: counts.conflictCount ? 'conflict' : pending ? 'pending' : 'synced',
+        });
+        return;
+      }
+
+      // Keep-local: rebase and push first. The conflict record is marked
+      // resolved only after the server acknowledges this operation (it is
+      // then deleted by a successful push). A failed or re-conflicted push
+      // leaves the conflict visible and the local copy intact.
       const operation = (await listOperations()).find((row) => row.operationId === operationId);
-      const cloudKeys = new Set(
-        (operation?.changes ?? []).map((change) => `${change.entityType}:${change.entityId}`),
-      );
-      await this.pullNow({ force: true, resolution: { operationId, cloudKeys } });
-      await deleteOperation(operationId);
-      await resolveConflictRecord(operationId, resolution);
-      this.setState({
-        conflictCount: (await listConflicts()).length,
-        pendingCount: await countPending(),
+      if (!operation) {
+        throw new StaleConflictError(
+          'The local change for this conflict is no longer stored. Refresh the comparison before choosing.',
+        );
+      }
+      await updateOperation(operationId, {
         status: 'pending',
+        baseRevision: conflict.serverRevision,
+        lastError: undefined,
+        nextAttemptAt: undefined,
       });
-      return;
+      for (const queued of await listOperations()) {
+        if (queued.operationId === operationId || queued.status === 'conflict') continue;
+        if (queued.baseRevision < conflict.serverRevision) {
+          await updateOperation(queued.operationId, { baseRevision: conflict.serverRevision });
+        }
+      }
+      this.setState({ pendingCount: await countPending(), status: 'pending' });
+      await this.syncNow();
+      const remaining = (await listOperations()).find((row) => row.operationId === operationId);
+      if (remaining) {
+        const counts = await this.conflictCounts();
+        this.setState({
+          ...counts,
+          pendingCount: await countPending(),
+          status: counts.conflictCount ? 'conflict' : 'pending',
+        });
+        throw new Error(
+          remaining.lastError ??
+            'Your copy was not confirmed by the cloud yet, so the conflict is kept. Check the connection and try again.',
+        );
+      }
+      const after = await getSyncMetadata();
+      await resolveConflictRecord(operationId, resolution, {
+        serverRevision: after.serverRevision,
+        resolvedByClientId: meta.clientId,
+      });
+      const counts = await this.conflictCounts();
+      const pending = await countPending();
+      if (pending === 0 && counts.conflictCount === 0) {
+        const syncedAt = new Date().toISOString();
+        await setSyncMetadata({ ...after, lastFullySyncedAt: syncedAt });
+        this.setState({ lastFullySyncedAt: syncedAt });
+      }
+      this.setState({
+        ...counts,
+        pendingCount: pending,
+        status: counts.conflictCount ? 'conflict' : pending ? 'pending' : 'synced',
+      });
+    } finally {
+      this.resolvingConflicts.delete(operationId);
     }
-    await resolveConflictRecord(operationId, resolution);
-    await updateOperation(operationId, {
-      status: 'pending',
-      baseRevision: conflict.serverRevision,
-      lastError: undefined,
-      nextAttemptAt: undefined,
-    });
-    for (const queued of await listOperations()) {
-      if (queued.operationId === operationId || queued.status === 'conflict') continue;
-      await updateOperation(queued.operationId, { baseRevision: conflict.serverRevision });
-    }
-    this.setState({
-      conflictCount: (await listConflicts()).length,
-      pendingCount: await countPending(),
-      status: 'pending',
-    });
-    await this.syncNow();
   }
 
   async registerBackgroundSync(): Promise<boolean> {

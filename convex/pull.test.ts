@@ -137,7 +137,11 @@ describe('bounded workspace pull', () => {
     for (const page of pages) expect(maxObjectFields(page)).toBeLessThan(1024);
     expect(pages.flatMap((page) => page.learners ?? [])).toHaveLength(205);
     expect(pages.flatMap((page) => page.structure?.classes ?? [])).toHaveLength(1);
-  }, 120_000);
+    // Seeding 205 learners x 5 marks through individual mutations (each one
+    // recomputes class results) takes ~110s alone on a typical machine and
+    // longer under full-suite parallel contention. The generous timeout covers
+    // seeding cost only; all assertions above remain unchanged.
+  }, 300_000);
 
   it('enforces the 1024-field boundary in the test helper', () => {
     const atLimit = Object.fromEntries(Array.from({ length: 1024 }, (_, i) => [`k${i}`, i]));

@@ -321,3 +321,18 @@ Report: `docs/release/CONVEX_SYNC_FAILURE_REPORT.md`. Protocol: `docs/architectu
 | Owner's actual class and marks intact                              | **OWNER ACTION REQUIRED** (read-only confirmation) |
 | Staging frontend update                                            | **NOT PUBLISHED**, waits for owner approval        |
 | Production                                                         | **NO-GO**                                          |
+
+## 19. Conflict comparison and safe resolution - 15 December 2026
+
+Report: `docs/release/CONFLICT_RESOLUTION_REPORT.md`.
+
+| Item                                                                                   | Status                                                                                            |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Owner's one unresolved conflict: record identity, local/cloud values, base             | **BLOCKED** — device-only IndexedDB data; legacy record stored no cloud copy, base or change list |
+| Field-level comparison (Original / This device / Cloud) with confirmation gate         | **IMPLEMENTED**, verified locally with synthetic data                                             |
+| Keep-local resolves only after server acknowledgement; failed push keeps conflict open | **VERIFIED LOCALLY** (regression test)                                                            |
+| Stale local/cloud version checks before applying a choice                              | **VERIFIED LOCALLY**                                                                              |
+| Pull no longer claims fully-synced while a conflict is unresolved                      | **VERIFIED LOCALLY**                                                                              |
+| Previous resolved conflict record retained; Recovery Export unchanged in format        | **VERIFIED** from code and existing recovery tests                                                |
+| Owner device inspection and resolution                                                 | **OWNER ACTION REQUIRED** after separately approved staging update                                |
+| Staging publication / production                                                       | **NOT DONE / NO-GO**                                                                              |

@@ -71,9 +71,14 @@ function newClientId(): string {
 }
 
 type SensitiveField =
-  'workspaceJson' | 'localWorkspaceJson' | 'serverWorkspaceJson' | 'payloadJson';
+  | 'workspaceJson'
+  | 'baseWorkspaceJson'
+  | 'localWorkspaceJson'
+  | 'serverWorkspaceJson'
+  | 'payloadJson';
 const SENSITIVE_FIELDS: SensitiveField[] = [
   'workspaceJson',
+  'baseWorkspaceJson',
   'localWorkspaceJson',
   'serverWorkspaceJson',
   'payloadJson',
@@ -198,19 +203,25 @@ export async function listConflicts(): Promise<SyncConflict[]> {
 export async function resolveConflictRecord(
   operationId: string,
   resolution: 'keep-local' | 'use-server',
-): Promise<void> {
+  acknowledgement?: { serverRevision?: number; resolvedByClientId?: string },
+): Promise<boolean> {
   const database = await db();
   const stored = await database.get('conflicts', operationId);
-  if (!stored) return;
+  if (!stored) return false;
   const existing = await unseal(stored, 'conflicts');
+  if (existing.resolvedAt) return false;
   await database.put(
     'conflicts',
     await seal({
       ...existing,
       resolvedAt: new Date().toISOString(),
       resolution,
+      resolutionId: existing.resolutionId ?? `resolution_${operationId}`,
+      resolvedServerRevision: acknowledgement?.serverRevision ?? existing.resolvedServerRevision,
+      resolvedByClientId: acknowledgement?.resolvedByClientId ?? existing.resolvedByClientId,
     }),
   );
+  return true;
 }
 
 export async function getAppLock(): Promise<AppLockRecord | undefined> {

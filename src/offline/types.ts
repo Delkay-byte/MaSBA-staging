@@ -77,6 +77,8 @@ export interface OutboxOperation {
   clientId: string;
   baseRevision: number;
   workspaceJson: string;
+  /** Workspace before this operation, kept so a later conflict can show the original value. Optional for legacy operations. */
+  baseWorkspaceJson?: string;
   changes: SyncChange[];
   status: OutboxStatus;
   retryCount: number;
@@ -102,9 +104,23 @@ export interface SyncConflict {
   localWorkspaceJson: string;
   serverRevision: number;
   serverWorkspaceJson?: string;
+  /** Cloud revision of `serverWorkspaceJson`, when a reviewed snapshot was fetched. */
+  serverSnapshotRevision?: number;
+  /** Revision this device started from, when recorded (absent on legacy conflicts). */
+  baseRevision?: number;
+  /** Workspace at `baseRevision`, when recorded (absent on legacy conflicts). */
+  baseWorkspaceJson?: string;
+  /** Records this operation changed, when recorded (absent on legacy conflicts). */
+  changes?: SyncChange[];
   detectedAt: string;
   resolvedAt?: string;
   resolution?: 'keep-local' | 'use-server';
+  /** Deterministic idempotency key for the resolution decision. */
+  resolutionId?: string;
+  /** Cloud revision acknowledged after resolution, when known. */
+  resolvedServerRevision?: number;
+  /** Client ID of the device that resolved the conflict, when known. */
+  resolvedByClientId?: string;
 }
 
 export interface VaultRecord {
@@ -143,6 +159,7 @@ export interface SyncState {
   status: SyncStatus;
   pendingCount: number;
   conflictCount: number;
+  resolvedConflictCount: number;
   lastSyncedAt: string | null;
   serverRevision: number;
   error: string | null;

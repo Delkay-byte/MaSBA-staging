@@ -83,3 +83,15 @@ No owner action in this register has been performed.
 | Google OAuth authorised origins                                           | **OWNER ACTION REQUIRED** if sign-in still fails                                  |
 | Staging frontend publication                                              | **NOT DONE** (waits for approval)                                                 |
 | Production                                                                | **NOT APPROVED, NO-GO**                                                           |
+
+## Conflict comparison update - 15 December 2026
+
+| Action                                                                 | Status                                                               |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Approve the staging update containing the conflict comparison          | **OWNER ACTION REQUIRED** — nothing is published by this register    |
+| Download a fresh Recovery Export and keep it private                   | **OWNER ACTION REQUIRED** before resolving (never share or paste it) |
+| Open Settings → Cloud Sync → Review this conflict                      | **OWNER ACTION REQUIRED** after the update is published              |
+| Read the record, fields, and This device / Cloud values                | **OWNER ACTION REQUIRED** — do not choose while values are not shown |
+| Choose Keep my copy or Use cloud copy and confirm                      | **OWNER ACTION REQUIRED** — neither choice is made for you           |
+| Verify counts: pending, unresolved, resolved kept, last pull/push/sync | **OWNER ACTION REQUIRED** after resolution                           |
+| Report which record the comparison showed (type only, no learner data) | **OWNER ACTION REQUIRED**                                            |

@@ -4,6 +4,7 @@ import { makeWorkspace, setMark } from '../test/factories';
 import type { Workspace } from '../domain/types';
 import {
   CloudConflictError,
+  StaleConflictError,
   SyncEngine,
   type CloudGateway,
   type PullPageInput,
@@ -14,7 +15,10 @@ import type { PullPage } from './pullProtocol';
 import {
   clearOfflineData,
   countPending,
+  getConflict,
   getSyncMetadata,
+  listAllConflicts,
+  listConflicts,
   listOperations,
   saveConflict,
   updateOperation,
@@ -351,6 +355,196 @@ describe('staged workspace pull', () => {
     await engine.syncNow();
     expect(gateway.applied).toHaveLength(3);
     expect(await countPending()).toBe(0);
+    engine.dispose();
+  });
+
+  it('loads a conflict comparison from the cloud without promoting it', async () => {
+    const base = makeWorkspace({ learnerNames: ['A'] });
+    setMark(base, 'learner_1', 'c_test1', 5);
+    const local = structuredClone(base);
+    setMark(local, 'learner_1', 'c_test1', 10);
+    const remote = structuredClone(base);
+    setMark(remote, 'learner_1', 'c_test1', 18);
+    remote.revision = 4;
+    const pages = toPages(remote);
+    const gateway = new ScriptedGateway();
+    gateway.handler = (_input, call) => pageAt(pages, call);
+    let promoted = false;
+    const engine = await engineWith(gateway, () => {
+      promoted = true;
+    });
+    await engine.enqueueWorkspace(base, local);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      ...(operation.baseWorkspaceJson ? { baseWorkspaceJson: operation.baseWorkspaceJson } : {}),
+      serverRevision: 4,
+      baseRevision: operation.baseRevision,
+      changes: operation.changes,
+      detectedAt: new Date().toISOString(),
+    });
+
+    const review = await engine.loadConflictReview(operation.operationId);
+    expect(promoted).toBe(false);
+    expect(review.baseAvailable).toBe(true);
+    expect(review.serverSnapshotRevision).toBe(4);
+    const value = review.records[0].fields.find((field) => field.key === 'value');
+    expect(value).toMatchObject({ base: '5', local: '10', cloud: '18' });
+    expect((await getConflict(operation.operationId))?.serverSnapshotRevision).toBe(4);
+    engine.dispose();
+  });
+
+  it('keep-local resolves only after the cloud acknowledges the push', async () => {
+    const gateway = new ScriptedGateway();
+    let pushes = 0;
+    let conflictOperationId = '';
+    gateway.push = async (input) => {
+      pushes += 1;
+      if (input.operationId !== conflictOperationId) throw new Error('network unavailable');
+      return { duplicate: false, status: 'applied', serverRevision: 6 };
+    };
+    const engine = await engineWith(gateway);
+    await queueThree(engine);
+    const [first, second] = await listOperations();
+    conflictOperationId = first.operationId;
+    await updateOperation(first.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: first.operationId,
+      localWorkspaceJson: first.workspaceJson,
+      serverRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+
+    await engine.resolveConflict(first.operationId, 'keep-local');
+    expect((await listOperations()).some((row) => row.operationId === first.operationId)).toBe(
+      false,
+    );
+    const kept = (await listAllConflicts()).find((row) => row.operationId === first.operationId);
+    expect(kept?.resolution).toBe('keep-local');
+    expect(kept?.resolvedServerRevision).toBe(6);
+    // Unrelated queued operations survive (rebased, not deleted).
+    expect((await listOperations()).some((row) => row.operationId === second.operationId)).toBe(
+      true,
+    );
+    expect(pushes).toBeGreaterThan(0);
+
+    await expect(engine.resolveConflict(first.operationId, 'keep-local')).rejects.toBeInstanceOf(
+      StaleConflictError,
+    );
+    engine.dispose();
+  });
+
+  it('keep-local keeps the conflict visible when the push fails', async () => {
+    const gateway = new ScriptedGateway();
+    gateway.push = async () => {
+      throw new Error('network unavailable');
+    };
+    const engine = await engineWith(gateway);
+    await queueThree(engine);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      serverRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+
+    await expect(engine.resolveConflict(operation.operationId, 'keep-local')).rejects.toThrow(
+      /network unavailable/,
+    );
+    expect(await listConflicts()).toHaveLength(1);
+    expect((await getConflict(operation.operationId))?.resolvedAt).toBeUndefined();
+    expect((await listOperations()).some((row) => row.operationId === operation.operationId)).toBe(
+      true,
+    );
+    engine.dispose();
+  });
+
+  it('rejects a stale keep-local choice without touching the operation', async () => {
+    const gateway = new ScriptedGateway();
+    const engine = await engineWith(gateway);
+    await queueThree(engine);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      serverRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+
+    await expect(
+      engine.resolveConflict(operation.operationId, 'keep-local', {
+        localFingerprint: 'stale-fingerprint',
+      }),
+    ).rejects.toBeInstanceOf(StaleConflictError);
+    expect(await listConflicts()).toHaveLength(1);
+    expect(
+      (await listOperations()).find((row) => row.operationId === operation.operationId)?.status,
+    ).toBe('conflict');
+    engine.dispose();
+  });
+
+  it('use-server rejects when the cloud moved after the comparison loaded', async () => {
+    const remote = makeWorkspace({ learnerNames: ['A'] });
+    setMark(remote, 'learner_1', 'c_test1', 18);
+    remote.revision = 7;
+    const pages = toPages(remote);
+    const gateway = new ScriptedGateway();
+    gateway.handler = (_input, call) => pageAt(pages, call);
+    let promoted = false;
+    const engine = await engineWith(gateway, () => {
+      promoted = true;
+    });
+    await queueThree(engine);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      serverRevision: 5,
+      serverSnapshotRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+
+    await expect(
+      engine.resolveConflict(operation.operationId, 'use-server', {
+        serverSnapshotRevision: 5,
+      }),
+    ).rejects.toBeInstanceOf(StaleConflictError);
+    expect(promoted).toBe(false);
+    expect(await listConflicts()).toHaveLength(1);
+    expect((await getConflict(operation.operationId))?.serverSnapshotRevision).toBe(7);
+    expect((await listOperations()).some((row) => row.operationId === operation.operationId)).toBe(
+      true,
+    );
+    engine.dispose();
+  });
+
+  it('does not claim a fully successful sync while a conflict is unresolved', async () => {
+    const remote = makeWorkspace({ learnerNames: ['A'] });
+    const pages = toPages(remote);
+    const gateway = new ScriptedGateway();
+    gateway.handler = (_input, call) => pageAt(pages, call);
+    const engine = await engineWith(gateway);
+    await queueThree(engine);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      serverRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+
+    await engine.pullNow({ force: true });
+    expect(engine.getState().lastPulledAt).not.toBeNull();
+    expect(engine.getState().lastFullySyncedAt).toBeNull();
+    expect(engine.getState().conflictCount).toBe(1);
+    expect(engine.getState().status).toBe('conflict');
     engine.dispose();
   });
 

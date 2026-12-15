@@ -2206,6 +2206,108 @@ h3 {
 .footer-short {
   display: none;
 }
+
+/* Conflict comparison. Stacked cards at every width; no clipped columns. */
+.conflict-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.conflict-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.conflict-record {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conflict-record-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.conflict-record-action,
+.conflict-changed-tag,
+.conflict-differs {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.conflict-changed-tag,
+.conflict-differs {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.conflict-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+}
+.conflict-field {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+}
+.conflict-field-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.conflict-version {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.conflict-version-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.conflict-version-value {
+  overflow-wrap: anywhere;
+}
+.conflict-same,
+.conflict-diagnostics {
+  font-size: 13px;
+}
+.conflict-diagnostics dd {
+  overflow-wrap: anywhere;
+  margin: 0 0 6px;
+}
+.conflict-confirm {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+}
+@media (max-width: 480px) {
+  .conflict-field-values {
+    grid-template-columns: 1fr;
+  }
+  .conflict-review .row .btn {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conflict-review * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 .app-shell.sidebar-collapsed .footer-full {
   display: none;
 }

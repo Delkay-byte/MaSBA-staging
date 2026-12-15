@@ -93,6 +93,35 @@ An interruption before step 5 leaves the old workspace and the staged pages. An 
 - Pending operations are not silently rebased. After a pull, pushing from an old base revision produces the normal `CONFLICT`, and both versions stay recoverable through the conflict panel and the stored local workspace JSON.
 - No last-write-wins rule is introduced.
 
+### Conflict records, comparison and resolution (§6a)
+
+A snapshot push rejected with `CONFLICT` stores a `SyncConflict` in IndexedDB (`masba-offline` / `conflicts`, sealed with the vault key when one exists):
+
+| Field                                                                                      | Meaning                                                                                               |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `operationId`                                                                              | The outbox operation that was rejected (its stable idempotency key)                                   |
+| `localWorkspaceJson`                                                                       | The exact local workspace snapshot that was pushed                                                    |
+| `serverRevision`                                                                           | Cloud revision reported when the conflict was detected                                                |
+| `baseRevision` / `baseWorkspaceJson`                                                       | Revision and workspace before the local change (recorded for new conflicts; absent on legacy records) |
+| `changes`                                                                                  | Records the operation changed (`entityType`/`entityId`/`action`), recorded for new conflicts          |
+| `serverWorkspaceJson` / `serverSnapshotRevision`                                           | Cloud snapshot fetched for comparison, and its revision                                               |
+| `detectedAt`                                                                               | When the conflict was detected                                                                        |
+| `resolution`, `resolvedAt`, `resolutionId`, `resolvedServerRevision`, `resolvedByClientId` | Set only after the server confirms a resolution                                                       |
+
+Legacy conflicts recorded before these fields existed have no base or change list. The comparison then falls back to the operation's change list and shows “Original value: not stored” — a base value is never invented.
+
+**Comparison (`loadConflictReview`)** downloads the cloud paged snapshot into staging **without promoting it**, stores it on the conflict record, and builds a field-level comparison (`src/offline/conflictReview.ts`): learner, subject, class, term, year, scheme, mark (with learner/subject/component context and blank-vs-zero), settings, finalization and other record types, with changed fields tagged in text (not colour alone). The visible workspace and outbox are untouched.
+
+**Resolution** is tied to the reviewed versions:
+
+- The UI passes the local fingerprint and the reviewed cloud snapshot revision. If the local copy changed, or a fresh download no longer matches the reviewed snapshot revision, the choice is rejected with `StaleConflictError`, the stored snapshot is refreshed, and the teacher must compare again.
+- **Keep my copy** rebases the operation onto the conflict's server revision and pushes with the same stable `operationId`. The conflict record is marked resolved **only after** the push is acknowledged and the operation is deleted. A failed push, or a second conflict, leaves the conflict unresolved and visible.
+- **Use cloud copy** downloads and verifies a fresh snapshot, promotes it applying cloud values only to the records named by the conflict, then deletes that one operation and marks the record resolved. A failed or stale download removes nothing.
+- Repeated clicks are blocked while a resolution is in flight; a second decision after resolution is rejected as already resolved. The backend `pushWorkspace` duplicate check makes a replayed push idempotent.
+- Resolved records are retained (with the previous local version in `localWorkspaceJson`) and included in the Recovery Export. No token or vault key is exported.
+
+**Counts.** Pending operations (outbox rows not in `conflict` status), unresolved conflicts and retained resolved records are counted separately. `lastFullySyncedAt` is set only when there are no pending operations **and** no unresolved conflicts — a successful pull alone never sets it, and the app is not shown as fully synced while a conflict is open. The store “Unsaved” badge means edits not yet flushed to this device's repository; it is labelled “Unsaved on device” and is not a cloud-sync state.
+
 ## 7. Retries and failures
 
 - Up to three attempts per page for transient errors (network, 5xx, timeout, auth), with 500 ms and 1000 ms backoff.

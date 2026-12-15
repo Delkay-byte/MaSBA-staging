@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Cloud,
   Database,
@@ -22,11 +21,13 @@ import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
-import { clearOfflineData, listAllConflicts, listConflicts } from '../offline/offlineDb';
+import { clearOfflineData, listAllConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { clearGoogleIdToken, getGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
 import { classifySignInError, recentCspViolation, signInMessage } from '../cloud/cloudErrors';
 import { SharedClassesCard } from '../components/SharedClassesCard';
+import { ConflictReviewCard } from '../components/ConflictReview';
+import type { ConflictReview } from '../offline/conflictReview';
 import { downloadTextFile } from '../domain/csv';
 import { buildDiagnostics } from '../lib/diagnostics';
 import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
@@ -42,6 +43,67 @@ export function SettingsPage() {
   const sync = useSync();
   const [cloudConflicts, setCloudConflicts] = useState<SyncConflict[]>([]);
   const [resolvedConflicts, setResolvedConflicts] = useState(0);
+  const [conflictReviews, setConflictReviews] = useState<Record<string, ConflictReview>>({});
+  const [loadingReviews, setLoadingReviews] = useState<string[]>([]);
+  const [resolvingReviews, setResolvingReviews] = useState<string[]>([]);
+
+  const refreshConflicts = async () => {
+    const rows = await listAllConflicts();
+    setCloudConflicts(rows.filter((row) => !row.resolvedAt));
+    setResolvedConflicts(rows.filter((row) => row.resolvedAt).length);
+  };
+
+  const loadReview = async (operationId: string) => {
+    setLoadingReviews((current) => [...new Set([...current, operationId])]);
+    try {
+      const review = await sync.engine.loadConflictReview(operationId);
+      setConflictReviews((current) => ({ ...current, [operationId]: review }));
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : 'Could not load the comparison for this conflict.',
+        'error',
+      );
+    } finally {
+      setLoadingReviews((current) => current.filter((id) => id !== operationId));
+    }
+  };
+
+  const applyResolution = async (
+    review: ConflictReview,
+    resolution: 'keep-local' | 'use-server',
+  ) => {
+    const operationId = review.operationId;
+    setResolvingReviews((current) => [...new Set([...current, operationId])]);
+    try {
+      await sync.engine.resolveConflict(operationId, resolution, {
+        localFingerprint: review.localFingerprint,
+        serverSnapshotRevision: review.serverSnapshotRevision,
+      });
+      toast(
+        resolution === 'keep-local'
+          ? 'Your copy was confirmed by the cloud. The conflict is resolved.'
+          : 'The cloud copy was applied. The conflict is resolved.',
+        'success',
+      );
+      setConflictReviews((current) => {
+        const next = { ...current };
+        delete next[operationId];
+        return next;
+      });
+      await refreshConflicts();
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : 'Could not resolve the conflict. Your copies are preserved.',
+        'error',
+      );
+      await refreshConflicts();
+      await loadReview(operationId);
+    } finally {
+      setResolvingReviews((current) => current.filter((id) => id !== operationId));
+    }
+  };
   const [cloudSignedIn, setCloudSignedIn] = useState(Boolean(getGoogleIdToken()));
   const googleButtonRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -212,29 +274,6 @@ export function SettingsPage() {
           </button>
         }
       />
-      <Card className="mt-4">
-        <CardHead
-          title="All sections"
-          subtitle="Every page is reachable on small screens from here."
-        />
-        <div className="quick-grid">
-          {[
-            ['/classes', 'Classes'],
-            ['/learners', 'Learners'],
-            ['/marks', 'Marks Entry'],
-            ['/results', 'Results'],
-            ['/analytics', 'Analytics'],
-            ['/intelligence', 'Intelligence'],
-            ['/interventions', 'Interventions'],
-            ['/archives', 'Archives'],
-            ['/import', 'Import workbook'],
-          ].map(([to, label]) => (
-            <Link className="quick-action" to={to} key={to}>
-              {label}
-            </Link>
-          ))}
-        </div>
-      </Card>
       <div className="grid grid-2 mt-4">
         <Card>
           <CardHead title="Teacher and school" subtitle="Used on exports and printed summaries." />
@@ -535,6 +574,12 @@ export function SettingsPage() {
             <span className="muted">Cloud revision</span>
             <span>{sync.state.serverRevision}</span>
           </div>
+          {sync.state.conflictCount > 0 ? (
+            <p className="hint">
+              Not fully synced: {sync.state.conflictCount} conflict(s) need attention below. A
+              recent pull does not resolve them.
+            </p>
+          ) : null}
           {sync.state.error ? <p className="error-text">{sync.state.error}</p> : null}
           {!sync.state.retryable && sync.state.pullStatus === 'failed' ? (
             <p className="hint">
@@ -637,52 +682,45 @@ export function SettingsPage() {
           {cloudConflicts.length ? (
             <div className="stack-sm">
               <strong className="small">Conflicting records</strong>
-              {cloudConflicts.map((conflict) => (
-                <div className="card flat" key={conflict.operationId}>
-                  <div className="small">
-                    Local changes conflict with cloud revision {conflict.serverRevision}.
+              <p className="hint">
+                Nothing has been overwritten. Open the comparison to see exactly which record and
+                values differ before choosing a copy.
+              </p>
+              {cloudConflicts.map((conflict) => {
+                const review = conflictReviews[conflict.operationId];
+                const loading = loadingReviews.includes(conflict.operationId);
+                if (review) {
+                  return (
+                    <ConflictReviewCard
+                      key={conflict.operationId}
+                      review={review}
+                      busy={resolvingReviews.includes(conflict.operationId)}
+                      onKeepLocal={(row) => void applyResolution(row, 'keep-local')}
+                      onUseCloud={(row) => void applyResolution(row, 'use-server')}
+                      onReload={(id) => void loadReview(id)}
+                    />
+                  );
+                }
+                return (
+                  <div className="card flat" key={conflict.operationId}>
+                    <div className="small">
+                      A local change conflicts with cloud revision {conflict.serverRevision}.
+                      Detected {formatDateTime(conflict.detectedAt)}.
+                    </div>
+                    <div className="row">
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={loading}
+                        aria-busy={loading}
+                        onClick={() => void loadReview(conflict.operationId)}
+                      >
+                        {loading ? 'Loading comparison…' : 'Review this conflict'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="row">
-                    <button
-                      className="btn btn-sm"
-                      onClick={async () => {
-                        try {
-                          await sync.engine.resolveConflict(conflict.operationId, 'keep-local');
-                          setCloudConflicts(await listConflicts());
-                        } catch (error) {
-                          toast(
-                            error instanceof Error
-                              ? error.message
-                              : 'Could not resolve the conflict.',
-                            'error',
-                          );
-                        }
-                      }}
-                      type="button"
-                    >
-                      Keep my copy
-                    </button>
-                    <button
-                      className="btn btn-sm"
-                      onClick={async () => {
-                        try {
-                          await sync.engine.resolveConflict(conflict.operationId, 'use-server');
-                          setCloudConflicts(await listConflicts());
-                        } catch (error) {
-                          toast(
-                            'The cloud copy was not downloaded, so your conflicting change was kept. ' +
-                              (error instanceof Error ? error.message : ''),
-                            'error',
-                          );
-                        }
-                      }}
-                      type="button"
-                    >
-                      Use cloud copy
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : null}
         </div>

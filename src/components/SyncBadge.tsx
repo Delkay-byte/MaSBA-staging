@@ -55,7 +55,7 @@ export function SyncBadge({ state, onReconnect }: { state: StoreState; onReconne
   if (status === 'pending') {
     return (
       <Badge tone="warning">
-        <Cloud size={12} /> Unsaved
+        <Cloud size={12} /> Unsaved on device
       </Badge>
     );
   }

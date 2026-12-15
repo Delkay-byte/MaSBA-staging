@@ -20,6 +20,7 @@ import type * as learners from '../learners.js';
 import type * as lib_assessment from '../lib/assessment.js';
 import type * as lib_authz from '../lib/authz.js';
 import type * as lib_defaults from '../lib/defaults.js';
+import type * as lib_pull from '../lib/pull.js';
 import type * as lib_workspace from '../lib/workspace.js';
 import type * as marks from '../marks.js';
 import type * as messages from '../messages.js';
@@ -45,6 +46,7 @@ declare const fullApi: ApiFromModules<{
   'lib/assessment': typeof lib_assessment;
   'lib/authz': typeof lib_authz;
   'lib/defaults': typeof lib_defaults;
+  'lib/pull': typeof lib_pull;
   'lib/workspace': typeof lib_workspace;
   marks: typeof marks;
   messages: typeof messages;

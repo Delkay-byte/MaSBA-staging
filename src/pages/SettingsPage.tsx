@@ -22,7 +22,7 @@ import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
-import { clearOfflineData, listConflicts } from '../offline/offlineDb';
+import { clearOfflineData, listAllConflicts, listConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { clearGoogleIdToken, getGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
 import { classifySignInError, recentCspViolation, signInMessage } from '../cloud/cloudErrors';
@@ -41,6 +41,7 @@ export function SettingsPage() {
   const lock = useAppLock();
   const sync = useSync();
   const [cloudConflicts, setCloudConflicts] = useState<SyncConflict[]>([]);
+  const [resolvedConflicts, setResolvedConflicts] = useState(0);
   const [cloudSignedIn, setCloudSignedIn] = useState(Boolean(getGoogleIdToken()));
   const googleButtonRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -122,7 +123,10 @@ export function SettingsPage() {
     setExamScaleMax(scheme.examScaleMax);
   }, [scheme]);
   useEffect(() => {
-    void listConflicts().then(setCloudConflicts);
+    void listAllConflicts().then((rows) => {
+      setCloudConflicts(rows.filter((row) => !row.resolvedAt));
+      setResolvedConflicts(rows.filter((row) => row.resolvedAt).length);
+    });
   }, [sync.state.conflictCount]);
   const saveSettings = () => {
     const threshold = passThreshold.trim() === '' ? null : Number(passThreshold);
@@ -510,6 +514,10 @@ export function SettingsPage() {
           <div className="row-between small">
             <span className="muted">Conflicts needing attention</span>
             <span>{sync.state.conflictCount}</span>
+          </div>
+          <div className="row-between small">
+            <span className="muted">Resolved conflict records kept</span>
+            <span>{resolvedConflicts}</span>
           </div>
           <div className="row-between small">
             <span className="muted">Last successful pull</span>

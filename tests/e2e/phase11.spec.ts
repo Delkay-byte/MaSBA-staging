@@ -232,6 +232,23 @@ test('typing in a dialog keeps focus in the field', async ({ page }) => {
   await expect(page.getByText('Girl', { exact: true }).first()).toBeVisible();
 });
 
+test('recovery export downloads and previews without changing data', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/archives');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Recovery export' }).click();
+  const download = await downloadPromise;
+  const filePath = await download.path();
+  await page.getByLabel('Choose a MaSBA recovery export').setInputFiles(filePath!);
+  const dialog = page.getByRole('dialog', { name: /Restore a private recovery export/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('pending operation(s)');
+  await expect(dialog).toContainText('conflict record(s)');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Archives' })).toBeVisible();
+});
+
 test('install prompt follows the browser outcome', async ({ page }) => {
   await enterApp(page);
   await page.evaluate(() => {

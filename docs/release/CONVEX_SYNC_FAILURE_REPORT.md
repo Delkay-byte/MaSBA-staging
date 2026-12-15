@@ -33,7 +33,15 @@ Everything else is a fixed-shape object or an array of small records. Only `mark
 - A synthetic workspace with 1025 marks reproduces the oversized shape: `Object.keys(legacy.marks).length === 1025` and the recursive field count of the response exceeds 1024 (`convex/pull.test.ts`).
 - Each page of the new protocol has fewer than 1024 fields in every object, measured recursively.
 
-The owner's exact 1334 count is consistent with a class of roughly 49 learners across several subjects with several components each. The exact number cannot be confirmed without reading the owner's workspace, which this phase did not do.
+Read-only counts from the development deployment (no names, marks, emails or IDs printed) show three accounts:
+
+| Account                        | Classes | Learners | Subjects | Marks    |
+| ------------------------------ | ------- | -------- | -------- | -------- |
+| Owner account A                | 2       | 12       | 4        | 120      |
+| Owner account B                | 2       | 56       | 8        | **1384** |
+| Synthetic verification account | 1       | 2        | 1        | 10       |
+
+One owner account has **1384 marks**, so its `marks` record alone exceeds 1024 fields. The reported 1334 is consistent with the count at the time of the failure, before later marks were added. The exact failing response was not captured.
 
 ## 3. What selecting the Cloud copy did
 
@@ -131,8 +139,8 @@ Existing `convex/collab.test.ts` and `convex/masba.test.ts` pass, covering Class
 
 | Command                        | Result                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------- |
-| `npm test`                     | **223 passed**, 34 files (includes 6 Convex pull tests, slow large-workspace case) |
-| Playwright desktop + mobile    | **63 passed, 9 skipped, 0 failed**                                                 |
+| `npm test`                     | **226 passed**, 34 files (includes 6 Convex pull tests, slow large-workspace case) |
+| Playwright desktop + mobile    | **65 passed, 9 skipped, 0 failed**                                                 |
 | `npm run typecheck`            | Passed                                                                             |
 | `npm run typecheck:convex`     | Passed                                                                             |
 | `npm run lint`                 | 0 problems                                                                         |
@@ -156,6 +164,48 @@ Existing `convex/collab.test.ts` and `convex/masba.test.ts` pass, covering Class
 4. After publication, sign in and retest the download.
 5. If a conflict appears, read the difference before choosing. "Use cloud copy" now keeps your change until the download succeeds.
 6. Report whether the existing class, learners and marks are intact.
+
+## 13. Additional owner safeguards - 15 December 2026
+
+### 13.1 Private recovery export
+
+**IMPLEMENTED.** Archives now has **Recovery export** and **Restore recovery**. The export is one JSON file containing the workspace, every outbox operation (payload, status, retry count, idempotency key) and every conflict record, including resolved ones, plus non-secret sync metadata. It has a manifest with counts and a SHA-256 checksum. It contains no Google token, vault key or passphrase, and is only written to a file the teacher downloads.
+
+Restore validates the manifest, checksum, schema and workspace first, shows the counts, and requires confirmation. The current workspace becomes the device recovery copy. Outbox rows and conflicts are written by their stable IDs, so restoring twice does not duplicate them. Nothing is pushed.
+
+**VERIFIED with synthetic data** in `src/offline/recoveryExport.test.ts`: lossless counts, resolved conflict retained, no credential strings, tamper rejection, foreign file rejection, schema mismatch rejection, restore and idempotent re-restore. A browser test downloads the export and opens the restore preview without changing data.
+
+**Built-in backup limitation:** the ordinary Archives backup includes the workspace, not the outbox. Use the recovery export before resolving conflicts. The owner must run it on the device; that needs the updated frontend.
+
+### 13.2 Actual owner pending and conflict counts
+
+**OWNER ACTION REQUIRED.** The owner's IndexedDB was not read. The Cloud Sync panel already shows pending changes and unresolved conflicts. It now also shows **Resolved conflict records kept**, read from the conflict store. The recovery export manifest reports operations, conflicts and resolved conflicts. Counts-only, no learner data.
+
+### 13.3 The previous Cloud selection
+
+**VERIFIED from code.** The resolved conflict row is retained with `resolvedAt`, `resolution` and `localWorkspaceJson`; it is not deleted. It is now included in the recovery export and counted in Settings. The outbox operation it consumed was deleted before the failed pull.
+
+The new pull does not resurrect that operation. It merges the cloud snapshot with local data: a record named by a remaining pending operation keeps its local value, a local record newer than the cloud copy is kept, and otherwise the cloud copy wins. For the old conflict, the local payload is recoverable from the conflict record; the owner can compare it before deciding. If they want the cloud value, they can set it through the normal conflict UI only if the conflict is still unresolved; a resolved one needs the recovery export for comparison.
+
+### 13.4 Owner class, learners, subjects and marks
+
+**VERIFIED for the cloud copy, OWNER ACTION REQUIRED for the device.** Read-only development counts show both owner accounts have classes, learners, subjects and marks (12 learners/120 marks and 56 learners/1384 marks), so the imported records reached the backend. The local device was not accessed; no operation in this phase clears or migrates the local workspace. Confirming the local class and workbook needs the owner's device.
+
+### 13.5 Development backend deployment
+
+**VERIFIED.** `npx convex dev --once --env-file .env` deployed only to `dev/saviour-amegayie` (`https://fast-meerkat-264.convex.cloud`). The CLI banner confirmed development. No `--prod` command ran. No schema change, reset or migration was needed or performed.
+
+A synthetic identity (`synthetic-sync-verification`) was created for verification. It is not the owner's account and is not a member of the owner's classes. The synthetic push added one class with 2 learners, 1 subject, 10 marks and one audit entry. The owner's records were not read or changed.
+
+### 13.6 Live verification of `pullWorkspacePage`
+
+**VERIFIED** on the development deployment: the empty first page returned `meta` with a snapshot and next token; a populated synthetic workspace was walked in **13 pages** until `done`, returning exactly 2 learners, 1 scheme, 1 subject, 10 marks and 1 audit, with no duplicates or missing records.
+
+**Limitation:** the Windows command line (about 8 KB) prevented pushing a 1025-mark payload through the CLI. The 1024-field boundary is verified locally with `convex-test`. A larger live dataset needs an authenticated app session.
+
+### 13.7 Staging frontend uses the matching backend
+
+**VERIFIED for the candidate build.** The compiled staging-mode bundle references `sync:pullWorkspacePage`, contains only `https://fast-meerkat-264.convex.cloud`, and its CSP allows the exact HTTPS and WSS origins. The frontend is **not published**.
 
 ## Decision
 

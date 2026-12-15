@@ -14,6 +14,13 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Modal } from '../components/ui';
 import { createBackup, inspectBackup, type RestorePreview } from '../domain/backup';
+import {
+  createRecoveryExport,
+  inspectRecoveryExport,
+  type RecoveryPreview,
+} from '../domain/recoveryExport';
+import { restoreRecoveryExport } from '../offline/recoveryRestore';
+import { getSyncMetadata, listAllConflicts, listOperations } from '../offline/offlineDb';
 import { replaceWorkspace } from '../data/actions';
 import { downloadTextFile, safeFilename } from '../domain/csv';
 import {
@@ -43,7 +50,9 @@ export function ArchivesPage() {
   const toast = useToast();
   const { workspace } = state;
   const fileInput = useRef<HTMLInputElement>(null);
+  const recoveryInput = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<RestorePreview | null>(null);
+  const [recoveryPreview, setRecoveryPreview] = useState<RecoveryPreview | null>(null);
   const [recovery, setRecovery] = useState<Workspace | null>(null);
   const [recoveryConfirm, setRecoveryConfirm] = useState(false);
   const [subjectId, setSubjectId] = useState(workspace.subjects[0]?.id ?? '');
@@ -88,6 +97,60 @@ export function ArchivesPage() {
       'application/json',
     );
     toast('Full backup downloaded. Keep it somewhere private.', 'success');
+  };
+  const downloadRecovery = async () => {
+    try {
+      const [operations, conflicts, syncMetadata] = await Promise.all([
+        listOperations(),
+        listAllConflicts(),
+        getSyncMetadata(),
+      ]);
+      const file = await createRecoveryExport({
+        workspace,
+        operations,
+        conflicts,
+        syncMetadata,
+        release: import.meta.env.VITE_APP_RELEASE ?? 'masba@local',
+      });
+      downloadTextFile(
+        `${safeFilename(`MaSBA recovery ${new Date().toISOString().slice(0, 10)}`)}.json`,
+        JSON.stringify(file, null, 2),
+        'application/json',
+      );
+      toast(
+        `Recovery export downloaded: ${file.operations.length} pending operation(s), ${file.conflicts.length} conflict record(s). Keep it private.`,
+        'success',
+      );
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : 'Could not build the recovery export.',
+        'error',
+      );
+    }
+  };
+  const handleRecoveryFile = async (file: File | undefined) => {
+    if (!file) return;
+    setRecoveryPreview(await inspectRecoveryExport(await file.text()));
+  };
+  const confirmRecoveryRestore = async () => {
+    if (!recoveryPreview?.ok || !recoveryPreview.file) return;
+    setBusy(true);
+    try {
+      const result = await restoreRecoveryExport(recoveryPreview.file, async (restored) => {
+        await store.restoreWorkspace(
+          replaceWorkspace(restored, 'Restored a private recovery export.'),
+        );
+      });
+      toast(
+        `Recovery export restored: workspace, ${result.operations} operation(s), ${result.conflicts} conflict record(s). Nothing was pushed.`,
+        'success',
+      );
+      setRecoveryPreview(null);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Recovery restore failed.', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -169,10 +232,28 @@ export function ArchivesPage() {
             <input
               ref={fileInput}
               type="file"
+              aria-label="Choose a MaSBA backup file"
               accept="application/json,.json"
               className="hidden"
               onChange={(event) => {
                 void handleFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            <button className="btn" onClick={() => void downloadRecovery()} type="button">
+              <Download size={15} /> Recovery export
+            </button>
+            <button className="btn" onClick={() => recoveryInput.current?.click()} type="button">
+              <Upload size={15} /> Restore recovery
+            </button>
+            <input
+              ref={recoveryInput}
+              type="file"
+              aria-label="Choose a MaSBA recovery export"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                void handleRecoveryFile(event.target.files?.[0]);
                 event.target.value = '';
               }}
             />
@@ -579,6 +660,60 @@ export function ArchivesPage() {
           Recovery revision {recovery?.revision ?? '—'} · {recovery?.learners.length ?? 0} learners
           · {recovery?.subjects.length ?? 0} subjects
         </p>
+      </Modal>
+      <Modal
+        open={recoveryPreview !== null}
+        title="Restore a private recovery export?"
+        description="This restores the workspace, the pending outbox operations and the conflict records from the file. Nothing is pushed to the cloud."
+        onClose={() => setRecoveryPreview(null)}
+        footer={
+          <>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setRecoveryPreview(null)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={confirmRecoveryRestore}
+              disabled={busy || !recoveryPreview?.ok}
+              type="button"
+            >
+              Restore recovery export
+            </button>
+          </>
+        }
+      >
+        {recoveryPreview ? (
+          <div className="stack-sm">
+            {recoveryPreview.errors.map((message) => (
+              <p className="error-text" key={message}>
+                {message}
+              </p>
+            ))}
+            {recoveryPreview.warnings.map((message) => (
+              <p className="hint" key={message}>
+                {message}
+              </p>
+            ))}
+            {recoveryPreview.manifest ? (
+              <p className="small muted">
+                Exported {formatDateTime(recoveryPreview.manifest.exportedAt)} ·{' '}
+                {recoveryPreview.manifest.counts.learners} learners ·{' '}
+                {recoveryPreview.manifest.counts.marks} marks ·{' '}
+                {recoveryPreview.manifest.counts.operations} pending operation(s) ·{' '}
+                {recoveryPreview.manifest.counts.conflicts} conflict record(s),{' '}
+                {recoveryPreview.manifest.counts.resolvedConflicts} resolved
+              </p>
+            ) : null}
+            <p className="hint">
+              The current workspace is kept as the device recovery copy. Existing outbox rows with
+              the same operation ID are replaced, not duplicated. Keep the file private.
+            </p>
+          </div>
+        ) : null}
       </Modal>
     </>
   );

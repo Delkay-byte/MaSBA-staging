@@ -97,7 +97,7 @@ test('full backup can be downloaded and restored', async ({ page }) => {
   const backupPath = await download.path();
   expect(backupPath).toBeTruthy();
 
-  await page.locator('input[type=file]').setInputFiles(backupPath!);
+  await page.getByLabel('Choose a MaSBA backup file').setInputFiles(backupPath!);
   await expect(page.getByText('Review backup before restoring')).toBeVisible();
   await expect(page.getByText('Backup integrity checks passed')).toBeVisible();
   await page.getByRole('button', { name: /Restore this backup/i }).click();
@@ -344,6 +344,32 @@ test('a partially edited mark restores its exact raw value after refresh', async
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
   const firstCell = page.locator('.marks-grid tbody input').first();
   await firstCell.fill('abc');
+  // The draft write is asynchronous; reload only once IndexedDB confirms it.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open('masba-drafts');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const rows = await new Promise<{ payload: string }[]>((resolve, reject) => {
+          const tx = db.transaction('cells', 'readonly');
+          const request = tx.objectStore('cells').getAll();
+          request.onsuccess = () => resolve(request.result as { payload: string }[]);
+          request.onerror = () => reject(request.error);
+        });
+        db.close();
+        return rows.some((row) => {
+          try {
+            return (JSON.parse(row.payload) as { value?: string }).value === 'abc';
+          } catch {
+            return false;
+          }
+        });
+      }),
+    )
+    .toBe(true);
   await page.reload();
   await page.goto('/#/marks');
   await expect(page.locator('.marks-grid tbody input').first()).toHaveValue('abc');

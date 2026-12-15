@@ -183,11 +183,16 @@ export async function getConflict(operationId: string): Promise<SyncConflict | u
   return stored ? unseal(stored, 'conflicts') : undefined;
 }
 
-export async function listConflicts(): Promise<SyncConflict[]> {
+/** Every conflict record, including resolved ones kept for recovery. */
+export async function listAllConflicts(): Promise<SyncConflict[]> {
   const database = await db();
   const rows = await database.getAll('conflicts');
   const plain = await Promise.all(rows.map((row) => unseal(row, 'conflicts')));
-  return plain.filter((row) => !row.resolvedAt);
+  return plain.sort((a, b) => b.detectedAt.localeCompare(a.detectedAt));
+}
+
+export async function listConflicts(): Promise<SyncConflict[]> {
+  return (await listAllConflicts()).filter((row) => !row.resolvedAt);
 }
 
 export async function resolveConflictRecord(

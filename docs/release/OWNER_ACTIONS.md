@@ -68,3 +68,18 @@ No owner action in this register has been performed.
 | Report the remaining pending-change count and whether any record is missing     | **OWNER ACTION REQUIRED**    |
 | Independent penetration test                                                    | **DEFERRED** to 12 June 2027 |
 | Production deployment                                                           | **NOT APPROVED**             |
+
+## Recovery and dev-backend preparation - 15 December 2026
+
+| Action                                                                    | Status                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Development Convex functions deployed (additive, no migration)            | **COMPLETED**                                                                     |
+| Live `pullWorkspacePage` verified with a synthetic workspace              | **COMPLETED** (13 pages, counts matched)                                          |
+| Private recovery export (workspace + outbox + conflicts)                  | **IMPLEMENTED AND TESTED**; run it on the device after the update                 |
+| Restore of a recovery export with synthetic data                          | **VERIFIED**                                                                      |
+| Actual pending-operation and resolved-conflict counts on the owner device | **OWNER ACTION REQUIRED**: open Settings, Cloud sync, or export the recovery file |
+| Confirm the class, workbook, learners, subjects and marks are intact      | **OWNER ACTION REQUIRED** (read-only)                                             |
+| Approve the staging frontend update                                       | **REQUIRED**                                                                      |
+| Google OAuth authorised origins                                           | **OWNER ACTION REQUIRED** if sign-in still fails                                  |
+| Staging frontend publication                                              | **NOT DONE** (waits for approval)                                                 |
+| Production                                                                | **NOT APPROVED, NO-GO**                                                           |

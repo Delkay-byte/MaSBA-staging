@@ -309,3 +309,15 @@ Report: `docs/release/CONVEX_SYNC_FAILURE_REPORT.md`. Protocol: `docs/architectu
 | Handover after pull                                      | **VERIFIED** in `convex-test`.                                                                                                                                                                       |
 | Live development deployment                              | **BLOCKED.** Deploying the new functions to development was not authorised.                                                                                                                          |
 | Staging publication                                      | **OWNER ACTION REQUIRED.**                                                                                                                                                                           |
+
+## 18. Development backend sync verification - 15 December 2026
+
+| Item                                                               | Status                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------- |
+| Additive function deployment to `dev/saviour-amegayie`             | **VERIFIED**, no schema change, no reset           |
+| `sync:pullWorkspacePage` live with a synthetic populated workspace | **VERIFIED**, 13 bounded pages, counts matched     |
+| Private recovery export and restore                                | **IMPLEMENTED AND TESTED** with synthetic data     |
+| Owner's actual outbox and resolved conflicts                       | **OWNER ACTION REQUIRED**                          |
+| Owner's actual class and marks intact                              | **OWNER ACTION REQUIRED** (read-only confirmation) |
+| Staging frontend update                                            | **NOT PUBLISHED**, waits for owner approval        |
+| Production                                                         | **NO-GO**                                          |

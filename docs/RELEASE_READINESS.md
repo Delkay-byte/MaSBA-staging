@@ -344,3 +344,7 @@ Report: `docs/release/CONFLICT_PUBLICATION_REPORT.md`. Source commit `06f8566`; 
 ## 21. Final sync closure candidate - 15 December 2026
 
 Report: `docs/release/FINAL_SYNC_CLOSURE_REPORT.md`. Shared auth state, bounded collaboration batching (server 500 limit), same-value no-op ordering, structural-import queue suppression, disabled-until-loaded conflict choices, finalization context/consequences, and a redacted sync diagnostic. **Not published**; requires separate approval including the development Convex deploy for `convex/collab.ts`. Owner's 1,327 collaboration operations preserved untouched on device. Production **NO-GO**.
+
+## 22. Final sync closure staging publication - 15 December 2026
+
+Report: `docs/release/FINAL_SYNC_CLOSURE_PUBLICATION_REPORT.md`. Source `1d2c4e5`; dev Convex deployed to `dev/saviour-amegayie` and synthetic-verified live; staging deployment `b173ea8`, Actions `49663932029` success. Owner reauthentication, queue inspection and finalization decision remain **OWNER ACTION REQUIRED**. Production **NO-GO**.

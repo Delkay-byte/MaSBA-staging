@@ -535,6 +535,13 @@ export function SettingsPage() {
               )
             ) : null}
           </div>
+          {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? null : (
+            <p className="hint">
+              Signing in uses your Google account. MaSBA has no password or registration form.
+              Without signing in, MaSBA keeps working on this device only and nothing is sent to
+              school records.
+            </p>
+          )}
           {sync.state.status === 'local-only' ? (
             <p className="hint">
               Cloud sync is not configured in this build. MaSBA still works offline on this device.

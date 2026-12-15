@@ -9,3 +9,7 @@ Marks are saved to the device first. The app shows Saving to device, then Saved 
 The class teacher uses the class progress view to see required subjects, assigned teachers, completed records, outstanding marks, submission state and last update. Overall positions become final only after all required subjects are complete. Subject rankings remain available independently.
 
 If access is revoked, queued offline edits from that teacher are rejected when they reach the server. The teacher keeps the rejected work locally for review; no silent deletion occurs.
+
+## Signing in
+
+Shared teaching needs the Google-connected mode. There is no MaSBA password or registration form: sign in with Google in Settings. A teacher who stays in device-only mode cannot see or change shared class records.

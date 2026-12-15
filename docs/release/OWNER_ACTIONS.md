@@ -13,3 +13,11 @@
 | 7   | Production deployment approval     | Separate from staging. Production Convex and frontend publication are not approved.                                                                                                                                                          | Production                                        |
 
 No owner action in this register has been performed.
+
+## Phase 9 additions
+
+| #   | Action                           | Details                                                                                   |
+| --- | -------------------------------- | ----------------------------------------------------------------------------------------- |
+| 8   | Create the staging repository    | Create `Delkay-byte/MaSBA-staging` (or confirm access if private). It does not exist yet. |
+| 9   | Approve the staging publication  | After the repository exists and variables/environment are configured.                     |
+| 10  | Complete the live mark scenarios | Both profiles: different learners, same mark conflict, offline interruption, revocation.  |

@@ -49,8 +49,9 @@ export function WelcomeScreen({ onEnter }: { onEnter: () => void }) {
               <strong style={{ fontSize: 14 }}>Start on this device</strong>
             </div>
             <p className="small muted">
-              Your records are saved in this browser first. Cloud sync and Google Drive backup can
-              be connected later in Settings and Archives.
+              Your records are saved in this browser first. Later you can sign in with Google in
+              Settings for shared school records and Google Drive backup. There is no separate MaSBA
+              account, password or registration form.
             </p>
             <button className="btn btn-primary w-full" onClick={onEnter} type="button">
               Continue on this device

@@ -513,6 +513,20 @@ test('responsive layouts have no horizontal overflow at the required widths', as
       expect(overflow, `${route} at ${width}px`).toBeLessThanOrEqual(1);
     }
   }
+  // The collapsed rail must not introduce overflow either.
+  if (await page.getByRole('button', { name: 'Collapse sidebar' }).isVisible()) {
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    for (const width of [1440, 1280, 820]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/#/marks');
+      await page.waitForTimeout(180);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `collapsed marks at ${width}px`).toBeLessThanOrEqual(1);
+    }
+    await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  }
 });
 
 test('capture screenshots of the main pages for visual review', async ({ page }, testInfo) => {
@@ -557,7 +571,8 @@ test('the sidebar collapses and remembers the choice', async ({ page }, testInfo
   await expect(shell).not.toHaveClass(/sidebar-collapsed/);
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await expect(shell).toHaveClass(/sidebar-collapsed/);
-  await expect(page.locator('.sidebar-footer')).toBeHidden();
+  await expect(page.locator('.footer-full')).toBeHidden();
+  await expect(page.locator('.footer-short')).toBeVisible();
   await page.reload();
   await expect(page.locator('.app-shell')).toHaveClass(/sidebar-collapsed/);
   await page.getByRole('button', { name: 'Expand sidebar' }).click();

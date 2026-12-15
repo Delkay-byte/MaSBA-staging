@@ -115,6 +115,8 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
               to={to}
               end={end}
               data-tour={`nav-${to === '/' ? 'overview' : to.slice(1)}`}
+              aria-label={label}
+              title={label}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             >
               <Icon size={17} /> <span className="nav-text">{label}</span>
@@ -194,8 +196,11 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
             <span>{context.subjects.length} subjects</span>
           </div>
         </div>
-        <div className="sidebar-footer">
-          <span>BloomCore Technologies</span>
+        <div className="sidebar-footer" title="BloomCore Technologies">
+          <span className="footer-full">BloomCore Technologies</span>
+          <span className="footer-short" aria-hidden="true">
+            BC
+          </span>
         </div>
       </aside>
       <div className="main">

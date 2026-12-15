@@ -4,17 +4,17 @@
 
 ## 1. What would be published
 
-| Item            | Value                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| Source          | `main` at `41eebf4` plus the Phase 7 documentation commit                                                    |
-| Workflow        | `.github/workflows/pages-staging.yml` (manual dispatch only)                                                 |
-| Environment     | `github-pages-staging`, owner as required reviewer                                                           |
-| Hosting         | GitHub Pages, HTTPS                                                                                          |
-| Proposed URL    | `https://delkay-byte.github.io/MaSBA-staging/` (sub-path) or the Pages URL of a dedicated staging repository |
-| Backend         | Development Convex deployment only (`fast-meerkat-264.convex.cloud`)                                         |
-| Data            | Synthetic only                                                                                               |
-| Google OAuth    | Existing public client; origin `https://delkay-byte.github.io` already authorised                            |
-| Frontend config | `STAGING_BASE_PATH`, `VITE_GOOGLE_CLIENT_ID`, `VITE_CONVEX_URL` repository variables                         |
+| Item            | Value                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| Source          | `main` at the latest Phase 9 commit (see `git log -1`; the baseline before Phase 9 was `6b7c9d9`) |
+| Workflow        | `.github/workflows/pages-staging.yml` (manual dispatch only)                                      |
+| Environment     | `github-pages-staging`, owner as required reviewer                                                |
+| Hosting         | GitHub Pages, HTTPS → `https://delkay-byte.github.io/MaSBA-staging/`                              |
+| Repository      | **`Delkay-byte/MaSBA-staging`** (does not exist yet; owner must create it or confirm access)      |
+| Backend         | Development Convex deployment only (`fast-meerkat-264.convex.cloud`)                              |
+| Data            | Synthetic only                                                                                    |
+| Google OAuth    | Existing public client; origin `https://delkay-byte.github.io` already authorised                 |
+| Frontend config | `STAGING_BASE_PATH`, `VITE_GOOGLE_CLIENT_ID`, `VITE_CONVEX_URL` repository variables              |
 
 ## 2. What would NOT change
 

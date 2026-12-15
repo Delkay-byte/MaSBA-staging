@@ -233,3 +233,11 @@ Never send a backup file through public email or put it in a public folder. If s
 Each cell is saved to your device before anything is sent to the cloud. Half-typed values, including text that is not a valid mark, are restored exactly after a refresh, subject switch or restart. Saved on device is not the same as Synced with school records; the separate sync badge shows cloud state.
 
 Enable local data encryption in Settings with a recovery passphrase of at least 12 characters. Learner records saved on this device are then encrypted with AES-GCM. Keep the passphrase safe: nobody at BloomCore can recover it, and losing it means restoring from an authorised cloud or Drive backup. The short device PIN only locks the app; it does not encrypt records.
+
+## Two ways to use MaSBA
+
+**On this device only.** Choose "Continue on this device". Everything works offline and is saved in this browser. Nothing is sent to school records.
+
+**Connected with Google.** Sign in with Google in Settings. MaSBA has no separate account, password, registration or password reset. Your Google account identifies you, and shared classes, submissions and teacher chat become available.
+
+A device-only workspace is not synchronised. If you later sign in, review any pending changes before trusting them as shared school records.

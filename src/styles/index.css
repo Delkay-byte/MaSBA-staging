@@ -2105,8 +2105,8 @@ h3 {
   flex: none;
 }
 .brand-mark {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
 }
 .sidebar-footer {
   margin-top: auto;
@@ -2128,9 +2128,14 @@ h3 {
 .app-shell.sidebar-collapsed .brand-text,
 .app-shell.sidebar-collapsed .nav-text,
 .app-shell.sidebar-collapsed .nav-label,
-.app-shell.sidebar-collapsed .context-card,
-.app-shell.sidebar-collapsed .sidebar-footer {
+.app-shell.sidebar-collapsed .context-card {
   display: none;
+}
+.app-shell.sidebar-collapsed .sidebar-footer {
+  text-align: center;
+  padding: 10px 0 0;
+  font-size: 9px;
+  letter-spacing: 0.08em;
 }
 .app-shell.sidebar-collapsed .sidebar-top {
   flex-direction: column;
@@ -2148,4 +2153,14 @@ h3 {
   .sidebar-toggle {
     display: none;
   }
+}
+
+.footer-short {
+  display: none;
+}
+.app-shell.sidebar-collapsed .footer-full {
+  display: none;
+}
+.app-shell.sidebar-collapsed .footer-short {
+  display: inline;
 }

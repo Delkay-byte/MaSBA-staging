@@ -35,3 +35,17 @@ Any unmet mandatory gate means **NO-GO** for production learner records. See `do
 | 11  | Independent penetration-test deferral   | **DEFERRED**                                                                          | Review 12 June 2027                                                                    |
 
 New capability: notification bell and class teacher chat are implemented and covered by backend and browser tests.
+
+## Phase 9 update - 15 December 2026
+
+| #   | Gate                                    | Status                                                                | Evidence                                                            |
+| --- | --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 3   | Collaboration permissions and conflicts | **VERIFIED locally**; live membership/invite/assignment VERIFIED LIVE | Mark-level live scenarios still owner-assisted                      |
+| 4   | Authenticated collaboration performance | **BLOCKED**                                                           | No supported authenticated JSON endpoint or short-lived token       |
+| 6   | Authenticated security testing          | **BLOCKED**                                                           | Staging not published                                               |
+| 7   | Staging release checks                  | **READY FOR APPROVAL**                                                | Dedicated `Delkay-byte/MaSBA-staging` repository does not exist yet |
+| 8   | Real phone acceptance                   | **OWNER ACTION REQUIRED**                                             | After publication                                                   |
+| 9   | Teacher acceptance                      | **OWNER ACTION REQUIRED**                                             | Journey prepared                                                    |
+| 11  | Independent penetration-test deferral   | **DEFERRED**                                                          | 12 June 2027                                                        |
+
+Sidebar, logo and attribution changes are implemented and browser-tested. Notifications and teacher chat are implemented.

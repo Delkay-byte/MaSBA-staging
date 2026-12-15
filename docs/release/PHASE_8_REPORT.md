@@ -88,3 +88,7 @@ Verified locally on the current code: `/MaSBA-staging/` base path, relative mani
 ## 7. Recommendation
 
 The staging candidate is ready for the owner's explicit publication approval. Production use with real learner records is not yet justified.
+
+### Correction (Phase 9)
+
+The staging destination is the dedicated repository `Delkay-byte/MaSBA-staging` at `https://delkay-byte.github.io/MaSBA-staging/`, not a sub-path of the `MaSBA` repository. The repository does not currently exist or is inaccessible to this environment.

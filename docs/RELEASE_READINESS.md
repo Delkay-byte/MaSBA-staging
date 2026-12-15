@@ -262,3 +262,7 @@ Staging candidate: **READY FOR STAGING PUBLICATION APPROVAL**.
 Production with real learner records: **NO-GO**.
 
 Evidence: `docs/release/PHASE_8_REPORT.md`, `docs/release/RELEASE_REGISTER.md`, `docs/release/OWNER_ACTIONS.md`.
+
+## 15. Staging destination correction (Phase 9)
+
+GitHub Pages serves one site per repository, and a project site's URL comes from the repository name. The staging destination is therefore the dedicated repository **`Delkay-byte/MaSBA-staging`**, served at **`https://delkay-byte.github.io/MaSBA-staging/`** with base path `/MaSBA-staging/`. A sub-path inside the `MaSBA` repository would not produce that URL. As of Phase 9 the repository does not exist or is not accessible (`git ls-remote` returned "Repository not found"). No remote was added and nothing was pushed.

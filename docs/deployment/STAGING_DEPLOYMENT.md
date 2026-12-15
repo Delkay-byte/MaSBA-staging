@@ -12,7 +12,7 @@ Provide an HTTPS staging PWA for the owner's physical-phone acceptance test and 
 | --------------- | -------------------------------------- | ------------------------------------------------------------ |
 | Frontend origin | `https://delkay-byte.github.io`        | Same GitHub Pages origin, staging path or staging repository |
 | Backend         | Production Convex (does not exist yet) | Development Convex deployment                                |
-| Base path       | `/MaSBA/` (repo name)                  | `/MaSBA-staging/` (proposed)                                 |
+| Base path       | `/MaSBA/` (repo name)                  | `/MaSBA-staging/` (dedicated staging repository)             |
 | Data            | Real learner records                   | **Synthetic only**                                           |
 | Google client   | Same public OAuth client               | Same public OAuth client                                     |
 | Sentry          | Optional, off without DSN              | Optional, off without DSN                                    |
@@ -24,8 +24,11 @@ The authorised OAuth origin is the origin (`https://delkay-byte.github.io`), not
 
 GitHub Pages serves one site per repository. Two supported options:
 
-1. **Recommended: a separate staging repository** (for example `MaSBA-staging`) with its own Pages site and the `github-pages-staging` environment. It keeps staging artefacts and history apart from production.
-2. Same repository with a staging sub-path. This requires the Pages artefact to contain the `MaSBA-staging/` directory and is easier to misconfigure.
+Use a **separate staging repository**: `Delkay-byte/MaSBA-staging`. GitHub Pages serves one site per repository, and a project site's URL is derived from the repository name. Setting `STAGING_BASE_PATH=/MaSBA-staging/` inside the `MaSBA` repository would not create `https://delkay-byte.github.io/MaSBA-staging/`; the matching repository must exist.
+
+Expected staging URL: `https://delkay-byte.github.io/MaSBA-staging/`.
+
+As of Phase 9, `git ls-remote https://github.com/Delkay-byte/MaSBA-staging` returns "Repository not found". The owner must create it (or confirm access if it is private). No remote was added and nothing was pushed.
 
 The prepared workflow `/.github/workflows/pages-staging.yml` works with either, because the base path comes from the `STAGING_BASE_PATH` repository variable.
 
@@ -33,7 +36,7 @@ The prepared workflow `/.github/workflows/pages-staging.yml` works with either, 
 
 | Variable                | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
-| `STAGING_BASE_PATH`     | For example `/MaSBA-staging/`                                    |
+| `STAGING_BASE_PATH`     | `/MaSBA-staging/` (must match the staging repository name)       |
 | `VITE_GOOGLE_CLIENT_ID` | Public OAuth client ID                                           |
 | `VITE_CONVEX_URL`       | Development Convex URL (`https://fast-meerkat-264.convex.cloud`) |
 
@@ -76,7 +79,7 @@ Then approve the `github-pages-staging` environment deployment in the GitHub UI.
 ## 7. Pre-publication checklist
 
 - [ ] Owner approves this staging publication specifically.
-- [ ] Staging repository or sub-path decided.
+- [ ] `Delkay-byte/MaSBA-staging` created by the owner (it does not exist yet).
 - [ ] Repository variables set.
 - [ ] `github-pages-staging` environment created with the owner as reviewer.
 - [ ] Pages enabled with GitHub Actions as the source.
@@ -91,17 +94,17 @@ Redeploy the previous staging artefact, or disable the staging Pages site. No pr
 
 ## Phase 6 readiness
 
-| Item                  | Value                                                                                                                             |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Branch                | `main`                                                                                                                            |
-| Commit                | The commit that contains this document (see `git log -1`).                                                                        |
-| Workflow              | `.github/workflows/pages-staging.yml` (manual dispatch only)                                                                      |
-| Environment           | `github-pages-staging` with the owner as required reviewer                                                                        |
-| Proposed URL          | `https://delkay-byte.github.io/MaSBA-staging/` if a sub-path artefact is used, or the Pages URL of a dedicated staging repository |
-| Backend               | Development Convex deployment only                                                                                                |
-| Data                  | Synthetic only                                                                                                                    |
-| Required variables    | `STAGING_BASE_PATH`, `VITE_GOOGLE_CLIENT_ID`, `VITE_CONVEX_URL`                                                                   |
-| Required Google setup | The origin `https://delkay-byte.github.io` is already authorised. No new client.                                                  |
+| Item                  | Value                                                                            |
+| --------------------- | -------------------------------------------------------------------------------- |
+| Branch                | `main`                                                                           |
+| Commit                | The commit that contains this document (see `git log -1`).                       |
+| Workflow              | `.github/workflows/pages-staging.yml` (manual dispatch only)                     |
+| Environment           | `github-pages-staging` with the owner as required reviewer                       |
+| Proposed URL          | `https://delkay-byte.github.io/MaSBA-staging/` (dedicated staging repository)    |
+| Backend               | Development Convex deployment only                                               |
+| Data                  | Synthetic only                                                                   |
+| Required variables    | `STAGING_BASE_PATH`, `VITE_GOOGLE_CLIENT_ID`, `VITE_CONVEX_URL`                  |
+| Required Google setup | The origin `https://delkay-byte.github.io` is already authorised. No new client. |
 
 ### Local staging build verification (Phase 6)
 

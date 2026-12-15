@@ -256,6 +256,25 @@ export class CollabEngine {
     return this.gateway.sendMessage(classId, body);
   }
 
+  async handovers(classId: string) {
+    return this.gateway ? this.gateway.handovers(classId) : [];
+  }
+
+  async initiateHandover(input: Parameters<NonNullable<CollabGateway['initiateHandover']>>[0]) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    return this.gateway.initiateHandover(input);
+  }
+
+  async acceptHandover(handoverId: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    return this.gateway.acceptHandover(handoverId);
+  }
+
+  async cancelHandover(handoverId: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    await this.gateway.cancelHandover(handoverId);
+  }
+
   async members(classId: string) {
     return this.gateway ? this.gateway.members(classId) : [];
   }
@@ -272,7 +291,7 @@ export class CollabEngine {
   async inviteTeacher(
     classId: string,
     email: string,
-    role: 'teacher' | 'viewer',
+    role: 'subject_teacher' | 'viewer',
     permissions: { view: boolean; enterMarks: boolean; edit: boolean; finalize: boolean },
   ) {
     if (!this.gateway) throw new Error('Cloud is not configured.');

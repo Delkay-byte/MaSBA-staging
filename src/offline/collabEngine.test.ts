@@ -43,6 +43,10 @@ function gateway(
     notifications: vi.fn(async () => []),
     messages: vi.fn(async () => []),
     sendMessage: vi.fn(async () => 'message'),
+    handovers: vi.fn(async () => []),
+    initiateHandover: vi.fn(async () => 'handover'),
+    acceptHandover: vi.fn(async () => 'class_1'),
+    cancelHandover: vi.fn(async () => undefined),
   };
 }
 

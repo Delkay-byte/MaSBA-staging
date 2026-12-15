@@ -1,7 +1,9 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { appError, assertClassPermission, getViewer, writeAudit } from './lib/authz';
+import { appError, assertClassPermission, classRole, getViewer, writeAudit } from './lib/authz';
 import { nowIso } from './lib/defaults';
+
+const inviteRole = v.union(v.literal('subject_teacher'), v.literal('viewer'));
 
 const permissionInput = v.object({
   view: v.boolean(),
@@ -14,7 +16,7 @@ export const invite = mutation({
   args: {
     classId: v.id('classes'),
     email: v.string(),
-    role: v.union(v.literal('teacher'), v.literal('viewer')),
+    role: inviteRole,
     permissions: permissionInput,
     note: v.optional(v.string()),
     expiresInDays: v.optional(v.number()),
@@ -27,8 +29,8 @@ export const invite = mutation({
       args.classId,
       'finalize',
     );
-    if (membership.role !== 'owner') {
-      appError('FORBIDDEN', 'Only the class owner can invite another teacher.');
+    if (classRole(membership.role) !== 'class_teacher') {
+      appError('FORBIDDEN', 'Only the Class Teacher can invite another teacher.');
     }
     const email = args.email.trim().toLowerCase();
     if (!email || !email.includes('@')) appError('VALIDATION', 'Enter a valid email address.');
@@ -168,8 +170,8 @@ export const revoke = mutation({
       invitation.classId,
       'finalize',
     );
-    if (membership.role !== 'owner')
-      appError('FORBIDDEN', 'Only the owner can revoke an invitation.');
+    if (classRole(membership.role) !== 'class_teacher')
+      appError('FORBIDDEN', 'Only the Class Teacher can revoke an invitation.');
     if (invitation.status !== 'pending')
       appError('VALIDATION', 'This invitation is no longer pending.');
     await ctx.db.patch(invitation._id, { status: 'revoked', updatedAt: nowIso() });

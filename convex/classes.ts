@@ -4,7 +4,7 @@ import { appError, assertClassPermission, getViewer, writeAudit } from './lib/au
 import { newOpaqueId, nowIso } from './lib/defaults';
 import { recomputeClassResults } from './lib/assessment';
 
-const ownerPermissions = { view: true, enterMarks: true, edit: true, finalize: true };
+const classTeacherPermissions = { view: true, enterMarks: true, edit: true, finalize: true };
 
 export const create = mutation({
   args: { termId: v.id('terms'), name: v.string(), level: v.string() },
@@ -30,8 +30,8 @@ export const create = mutation({
     await ctx.db.insert('classMemberships', {
       classId,
       userId: user._id,
-      role: 'owner',
-      permissions: ownerPermissions,
+      role: 'class_teacher',
+      permissions: classTeacherPermissions,
       status: 'active',
       acceptedAt: now,
       createdAt: now,

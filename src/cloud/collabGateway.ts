@@ -18,6 +18,10 @@ const assignRef = makeFunctionReference<'mutation'>('subjects:assignTeacher');
 const noticesRef = makeFunctionReference<'query'>('notifications:listMine');
 const messagesRef = makeFunctionReference<'query'>('messages:list');
 const sendMessageRef = makeFunctionReference<'mutation'>('messages:send');
+const handoversRef = makeFunctionReference<'query'>('handovers:listForClass');
+const initiateHandoverRef = makeFunctionReference<'mutation'>('handovers:initiate');
+const acceptHandoverRef = makeFunctionReference<'mutation'>('handovers:accept');
+const cancelHandoverRef = makeFunctionReference<'mutation'>('handovers:cancel');
 
 export interface SharedClass {
   classId: string;
@@ -25,7 +29,7 @@ export interface SharedClass {
   name: string;
   level: string;
   termName: string;
-  role: 'owner' | 'teacher' | 'viewer';
+  role: 'class_teacher' | 'subject_teacher' | 'viewer';
   permissions: { view: boolean; enterMarks: boolean; edit: boolean; finalize: boolean };
   revision: number;
   updatedAt: string;
@@ -63,7 +67,7 @@ export interface PendingInvitation {
   _id: string;
   className: string;
   inviterName: string;
-  role: 'teacher' | 'viewer';
+  role: 'subject_teacher' | 'viewer';
   expiresAt: string;
 }
 
@@ -71,7 +75,7 @@ export interface ClassMember {
   userId: string;
   name: string;
   email: string;
-  role: 'owner' | 'teacher' | 'viewer';
+  role: 'class_teacher' | 'subject_teacher' | 'viewer';
   status: 'active' | 'invited' | 'revoked';
 }
 
@@ -93,7 +97,37 @@ export interface ChatMessage {
   mine: boolean;
 }
 
+export interface Handover {
+  _id: string;
+  classId: string;
+  fromUserId: string;
+  toUserId: string;
+  status: 'pending' | 'accepted' | 'cancelled' | 'superseded';
+  previousTeacherDisposition: 'subject_teacher' | 'viewer' | 'revoke';
+  retainedSubjectIds: string[];
+  note?: string;
+  initiatedAt: string;
+  acceptedAt?: string;
+  cancelledAt?: string;
+  fromName: string;
+  fromEmail: string;
+  toName: string;
+  toEmail: string;
+  canCancel: boolean;
+  canAccept: boolean;
+}
+
 export interface CollabGateway {
+  handovers(classId: string): Promise<Handover[]>;
+  initiateHandover(input: {
+    classId: string;
+    toEmail: string;
+    previousTeacherDisposition: 'subject_teacher' | 'viewer' | 'revoke';
+    retainedSubjectClientIds?: string[];
+    note?: string;
+  }): Promise<string>;
+  acceptHandover(handoverId: string): Promise<string>;
+  cancelHandover(handoverId: string): Promise<void>;
   notifications(): Promise<Notice[]>;
   messages(classId: string): Promise<ChatMessage[]>;
   sendMessage(classId: string, body: string): Promise<string>;
@@ -108,7 +142,7 @@ export interface CollabGateway {
   invite(
     classId: string,
     email: string,
-    role: 'teacher' | 'viewer',
+    role: 'subject_teacher' | 'viewer',
     permissions: { view: boolean; enterMarks: boolean; edit: boolean; finalize: boolean },
   ): Promise<string>;
   assignTeacher(
@@ -255,6 +289,50 @@ export function createCollabGateway(): CollabGateway | null {
           classId: classId as never,
           body,
         })) as string;
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async handovers(classId) {
+      authenticate();
+      try {
+        return (await client.query(handoversRef, {
+          classId: classId as never,
+        })) as Handover[];
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async initiateHandover(input) {
+      authenticate();
+      try {
+        return (await client.mutation(initiateHandoverRef, {
+          classId: input.classId as never,
+          toEmail: input.toEmail,
+          previousTeacherDisposition: input.previousTeacherDisposition,
+          ...(input.retainedSubjectClientIds
+            ? { retainedSubjectClientIds: input.retainedSubjectClientIds }
+            : {}),
+          ...(input.note ? { note: input.note } : {}),
+        })) as string;
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async acceptHandover(handoverId) {
+      authenticate();
+      try {
+        return (await client.mutation(acceptHandoverRef, {
+          handoverId: handoverId as never,
+        })) as string;
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async cancelHandover(handoverId) {
+      authenticate();
+      try {
+        await client.mutation(cancelHandoverRef, { handoverId: handoverId as never });
       } catch (error) {
         throw classify(error);
       }

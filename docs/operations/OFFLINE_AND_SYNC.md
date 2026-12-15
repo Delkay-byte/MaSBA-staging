@@ -65,7 +65,7 @@ Results calculated on the device are labelled provisional. Final positions come 
 - **Keep my copy** rebases the operation onto the server revision and retries.
 - **Use cloud copy** discards the local operation after pulling the server projection.
 - No path silently overwrites a newer confirmed record.
-- Two teachers editing the same class is **not supported**. The snapshot push requires class ownership.
+- Two teachers editing the same class is **not supported**. The snapshot push requires class Class Teachership.
 
 ## 6. Recovery
 
@@ -86,4 +86,4 @@ Results calculated on the device are labelled provisional. Final positions come 
 - `src/offline/syncEngine.test.ts`: queue once, replay, conflict and rebase, transient retry, auth expiry.
 - `convex/masba.test.ts`: server-side idempotency, stale revision rejection, malformed payload rejection.
 - Playwright: offline restart, offline mark entry, backup restore, device lock, PWA shell.
-- Live Convex sync: **BLOCKED** until the owner deploys.
+- Live Convex sync: **BLOCKED** until the Class Teacher deploys.

@@ -19,8 +19,8 @@
 
 ## 2. Actors
 
-- Teacher/data owner (legitimate).
-- Google account owner (same person normally).
+- Teacher/data Class Teacher (legitimate).
+- Google account Class Teacher (same person normally).
 - Anonymous internet visitor.
 - Malicious or careless insider with the unlocked device.
 - Attacker with a stolen Google token or account.
@@ -42,18 +42,18 @@
 
 ### Spoofing
 
-| ID  | Threat                                                              | Mitigation                                                                                 | Residual                                                                               |
-| --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| S1  | Attacker obtains a Google access token and impersonates the teacher | Short-lived token, memory only, `drive.file` scope, reconnect gesture. Revoke on sign-out. | Token theft via malware/extension is possible. Google account MFA is an owner control. |
-| S2  | A similar learner name is treated as another learner                | Never auto-merge; explicit decision; permanent IDs.                                        | Human error remains.                                                                   |
-| S3  | Phishing page imitates MaSBA                                        | No credentials are collected by MaSBA; the Google consent screen is the only auth surface. | User may still be phished outside the app.                                             |
+| ID  | Threat                                                              | Mitigation                                                                                 | Residual                                                                                       |
+| --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| S1  | Attacker obtains a Google access token and impersonates the teacher | Short-lived token, memory only, `drive.file` scope, reconnect gesture. Revoke on sign-out. | Token theft via malware/extension is possible. Google account MFA is an Class Teacher control. |
+| S2  | A similar learner name is treated as another learner                | Never auto-merge; explicit decision; permanent IDs.                                        | Human error remains.                                                                           |
+| S3  | Phishing page imitates MaSBA                                        | No credentials are collected by MaSBA; the Google consent screen is the only auth surface. | User may still be phished outside the app.                                                     |
 
 ### Tampering
 
 | ID  | Threat                                                | Mitigation                                                                                                  | Residual                                                                                                  |
 | --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | T1  | Malicious workbook manipulates parser or app state    | SheetJS 0.20.3, no dynamic evaluation of workbook content, 20 MB and 5,000-row caps, preview before commit. | Parser vulnerability or CPU exhaustion is still possible.                                                 |
-| T2  | Teacher or attacker edits the Drive workbook directly | Revision marker and independent recalculation detect mismatch in some flows.                                | The file owner can always alter data. No server authority.                                                |
+| T2  | Teacher or attacker edits the Drive workbook directly | Revision marker and independent recalculation detect mismatch in some flows.                                | The file Class Teacher can always alter data. No server authority.                                        |
 | T3  | Concurrent tabs overwrite each other                  | Revision check in `_meta`; local repository checks stored revision; conflict UI.                            | Check-then-write is not atomic across the network; a narrow race remains.                                 |
 | T4  | Backup file is modified                               | SHA-256 checksum plus schema/referential validation.                                                        | A crafted backup can recompute its own checksum. Restore is reviewed and snapshots the current workspace. |
 | T5  | CSV formula injection alters a spreadsheet            | Risky prefixes are escaped; unit tested.                                                                    | Some spreadsheet-specific formulas may evade a prefix allow-list.                                         |
@@ -67,15 +67,15 @@
 
 ### Information disclosure
 
-| ID  | Threat                                          | Mitigation                                                                      | Residual                                                                                          |
-| --- | ----------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| I1  | Drive file accidentally made public             | MaSBA never changes sharing; file is created private.                           | The owner can still share it. School policy must cover this.                                      |
-| I2  | Learner data in logs, screenshots, CI or source | No learner logging; synthetic fixtures; gitignored real workbook; no analytics. | A developer could still commit data. Gitleaks does not detect names/marks. Human review required. |
-| I3  | Stolen or lost device                           | Sign-out clears cache; OS disk encryption and device lock are owner controls.   | IndexedDB is not app-encrypted. Full access is possible on an unlocked profile.                   |
-| I4  | Shoulder surfing                                | Not a technical control.                                                        | Physical privacy required.                                                                        |
-| I5  | Browser extension reads memory/IndexedDB        | No technical control from the page.                                             | Use a clean browser profile.                                                                      |
-| I6  | Tokens in storage or logs                       | Memory only; no token logging.                                                  | A compromised browser can still read memory.                                                      |
-| I7  | Exports left on a shared computer               | Teacher guidance; no automatic export.                                          | Owner must delete files.                                                                          |
+| ID  | Threat                                          | Mitigation                                                                            | Residual                                                                                          |
+| --- | ----------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| I1  | Drive file accidentally made public             | MaSBA never changes sharing; file is created private.                                 | The Class Teacher can still share it. School policy must cover this.                              |
+| I2  | Learner data in logs, screenshots, CI or source | No learner logging; synthetic fixtures; gitignored real workbook; no analytics.       | A developer could still commit data. Gitleaks does not detect names/marks. Human review required. |
+| I3  | Stolen or lost device                           | Sign-out clears cache; OS disk encryption and device lock are Class Teacher controls. | IndexedDB is not app-encrypted. Full access is possible on an unlocked profile.                   |
+| I4  | Shoulder surfing                                | Not a technical control.                                                              | Physical privacy required.                                                                        |
+| I5  | Browser extension reads memory/IndexedDB        | No technical control from the page.                                                   | Use a clean browser profile.                                                                      |
+| I6  | Tokens in storage or logs                       | Memory only; no token logging.                                                        | A compromised browser can still read memory.                                                      |
+| I7  | Exports left on a shared computer               | Teacher guidance; no automatic export.                                                | Owner must delete files.                                                                          |
 
 ### Denial of service
 
@@ -87,29 +87,29 @@
 
 ### Elevation of privilege
 
-| ID  | Threat                                         | Mitigation                                                                                                    | Residual                                                                          |
-| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| E1  | Anonymous visitor accesses learner data        | Host serves only static assets; data lives in the teacher's Drive/device. There is no shared server database. | None identified at the host layer.                                                |
-| E2  | Malicious backup escalates to data replacement | Restore is reviewed, validated, confirmed and snapshotted.                                                    | The teacher can still approve a bad but valid backup.                             |
-| E3  | Tampered frontend code grants authority        | GitHub repository controls, pinned CI actions, gitleaks, review.                                              | An owner with repository access can change code. No backend to enforce otherwise. |
+| ID  | Threat                                         | Mitigation                                                                                                    | Residual                                                                                  |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| E1  | Anonymous visitor accesses learner data        | Host serves only static assets; data lives in the teacher's Drive/device. There is no shared server database. | None identified at the host layer.                                                        |
+| E2  | Malicious backup escalates to data replacement | Restore is reviewed, validated, confirmed and snapshotted.                                                    | The teacher can still approve a bad but valid backup.                                     |
+| E3  | Tampered frontend code grants authority        | GitHub repository controls, pinned CI actions, gitleaks, review.                                              | An Class Teacher with repository access can change code. No backend to enforce otherwise. |
 
 ## 5. Product abuse cases
 
-| ID  | Scenario                                  | Expected behaviour                                                          | Status                                                                                                               |
-| --- | ----------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| A1  | User double-clicks Save or Finalize       | One state transition; updated UI                                            | Finalize is a single store update. Buttons are not disabled during async save; the store serializes in-flight saves. |
-| A2  | Refresh during a save                     | Pending snapshot is recovered or conflict is shown                          | Implemented, not exercised against live Google                                                                       |
-| A3  | Two tabs edit the same class              | Second save gets a conflict                                                 | Implemented; narrow race remains                                                                                     |
-| A4  | Blank exam mark treated as zero           | Result is incomplete; no final position                                     | Verified by unit tests                                                                                               |
-| A5  | Zero entered deliberately                 | Counts as entered and ranks as zero                                         | Verified by unit tests                                                                                               |
-| A6  | Exam mark above 100                       | Rejected                                                                    | Verified by unit tests and E2E                                                                                       |
-| A7  | Paste marks from another subject's layout | Values are validated against the target subject's maxima                    | Implemented                                                                                                          |
-| A8  | Import duplicate worksheet silently       | Blocked until an explicit decision                                          | Verified in import tests                                                                                             |
-| A9  | Restore a backup over newer data          | Review plus recovery snapshot                                               | Verified by E2E                                                                                                      |
-| A10 | Token expires mid-entry                   | Marks stay pending; reconnect prompt; cache retained                        | Implemented, not exercised live                                                                                      |
-| A11 | Drive file shared or deleted by owner     | MaSBA reports a clear error; does not recreate over a deleted file silently | Partly implemented; file search may create a new file if the old one is missing                                      |
-| A12 | School changes a learner's name mid-term  | Name edit keeps the same ID and marks                                       | Implemented                                                                                                          |
-| A13 | Learner transfers                         | Status set to transferred; excluded from active ranking; history kept       | Implemented                                                                                                          |
+| ID  | Scenario                                      | Expected behaviour                                                          | Status                                                                                                               |
+| --- | --------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A1  | User double-clicks Save or Finalize           | One state transition; updated UI                                            | Finalize is a single store update. Buttons are not disabled during async save; the store serializes in-flight saves. |
+| A2  | Refresh during a save                         | Pending snapshot is recovered or conflict is shown                          | Implemented, not exercised against live Google                                                                       |
+| A3  | Two tabs edit the same class                  | Second save gets a conflict                                                 | Implemented; narrow race remains                                                                                     |
+| A4  | Blank exam mark treated as zero               | Result is incomplete; no final position                                     | Verified by unit tests                                                                                               |
+| A5  | Zero entered deliberately                     | Counts as entered and ranks as zero                                         | Verified by unit tests                                                                                               |
+| A6  | Exam mark above 100                           | Rejected                                                                    | Verified by unit tests and E2E                                                                                       |
+| A7  | Paste marks from another subject's layout     | Values are validated against the target subject's maxima                    | Implemented                                                                                                          |
+| A8  | Import duplicate worksheet silently           | Blocked until an explicit decision                                          | Verified in import tests                                                                                             |
+| A9  | Restore a backup over newer data              | Review plus recovery snapshot                                               | Verified by E2E                                                                                                      |
+| A10 | Token expires mid-entry                       | Marks stay pending; reconnect prompt; cache retained                        | Implemented, not exercised live                                                                                      |
+| A11 | Drive file shared or deleted by Class Teacher | MaSBA reports a clear error; does not recreate over a deleted file silently | Partly implemented; file search may create a new file if the old one is missing                                      |
+| A12 | School changes a learner's name mid-term      | Name edit keeps the same ID and marks                                       | Implemented                                                                                                          |
+| A13 | Learner transfers                             | Status set to transferred; excluded from active ranking; history kept       | Implemented                                                                                                          |
 
 ## 6. Assumptions
 
@@ -124,7 +124,7 @@
 
 If any assumption is false, the residual risk increases.
 
-## 7. Risks requiring owner decision
+## 7. Risks requiring Class Teacher decision
 
 1. **No backend authority.** Accept for a single-teacher tool, or approve a backend (which changes the hosting constraint).
 2. **Live Google integration.** Must be configured and verified.
@@ -140,7 +140,7 @@ If any assumption is false, the residual risk increases.
 - IndexedDB workspace, outbox snapshots and conflict records.
 - Service-worker asset cache.
 - Device-lock verifier.
-- Convex deploy key (CI/owner only, never frontend).
+- Convex deploy key (CI/Class Teacher only, never frontend).
 
 ### Threats and controls
 
@@ -158,7 +158,7 @@ If any assumption is false, the residual risk increases.
 | C10 | Stale service worker serves mixed code versions       | Prompt update, `SKIP_WAITING` only on user action, outdated-cache cleanup                   | iOS cache eviction                                                      |
 | C11 | Background Sync performs unauthorised writes          | SW only posts a message; tokens stay in the page                                            | None                                                                    |
 | C12 | Backup file tampered with                             | Checksum, schema and referential validation, review, recovery snapshot                      | Checksum is not a signature                                             |
-| C13 | Convex deploy key leaks                               | Kept in owner/CI secret store; frontend has only the public URL                             | Owner must rotate if exposed                                            |
+| C13 | Convex deploy key leaks                               | Kept in Class Teacher/CI secret store; frontend has only the public URL                     | Owner must rotate if exposed                                            |
 | C14 | Managed backend lacks our metrics endpoint            | Documented exception; Convex dashboard and logs                                             | Alerting gap                                                            |
 | C15 | Device PIN brute force                                | PBKDF2 verifier, local-only, no lockout yet                                                 | Short PIN can be brute-forced offline; device lock is the real boundary |
 | C16 | App update during marks entry                         | Update prompt defers activation                                                             | User could reload mid-draft                                             |
@@ -191,4 +191,4 @@ If any assumption is false, the residual risk increases.
 - Concurrent edits to the same mark are detected by comparing the caller's base value. Different marks do not block each other.
 - Offline drafts and outbox records are encrypted at rest when a recovery vault is unlocked. A locked device without the passphrase exposes ciphertext only.
 - Telemetry scrubs learner names, marks, emails, tokens and headers before leaving the browser. No DSN is configured, so no events are currently transmitted.
-- Managed Convex has no owner-controlled metrics endpoint. The residual observability gap and its alternatives are recorded in the security profile.
+- Managed Convex has no Class Teacher-controlled metrics endpoint. The residual observability gap and its alternatives are recorded in the security profile.

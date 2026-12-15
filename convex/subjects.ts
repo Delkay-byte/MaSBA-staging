@@ -4,6 +4,7 @@ import {
   appError,
   assertClassPermission,
   assertSubjectPermission,
+  classRole,
   getViewer,
   writeAudit,
 } from './lib/authz';
@@ -273,8 +274,8 @@ export const assignTeacher = mutation({
       args.subjectId,
       'finalize',
     );
-    if (membership.role !== 'owner') {
-      appError('FORBIDDEN', 'Only the class owner can assign teachers.');
+    if (classRole(membership.role) !== 'class_teacher') {
+      appError('FORBIDDEN', 'Only the Class Teacher can assign teachers.');
     }
     const teacher = await ctx.db.get(args.teacherUserId);
     if (!teacher) appError('NOT_FOUND', 'Teacher not found.');

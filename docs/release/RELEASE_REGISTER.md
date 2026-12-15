@@ -49,3 +49,15 @@ New capability: notification bell and class teacher chat are implemented and cov
 | 11  | Independent penetration-test deferral   | **DEFERRED**                                                          | 12 June 2027                                                        |
 
 Sidebar, logo and attribution changes are implemented and browser-tested. Notifications and teacher chat are implemented.
+
+## Class Teacher model - 15 December 2026
+
+| Gate                                          | Status                             | Evidence                                                   |
+| --------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| Class Teacher is the sole administration role | **VERIFIED LOCALLY**               | `convex/lib/authz.ts`, membership-derived authority        |
+| Handover changes authority atomically         | **VERIFIED LOCALLY**               | `convex/collab.test.ts` (14 cases)                         |
+| Handover UI                                   | **IMPLEMENTED, NOT VERIFIED LIVE** | `src/components/HandoverPanel.tsx`                         |
+| Development schema migration                  | **VERIFIED**                       | 3 memberships, 1 invitation, 0 ambiguous, 0 missing        |
+| Production migration                          | **NOT PERFORMED**                  | Not authorised                                             |
+| `ownerUserId` creator metadata rename         | **NOT IMPLEMENTED**                | Documented in `docs/release/CLASS_TEACHER_MODEL_REPORT.md` |
+| Account-loss recovery                         | **NOT IMPLEMENTED**                | Owner decision required                                    |

@@ -254,7 +254,7 @@ describe('authentication and class isolation', () => {
     const invitationId = await a.mutation(refs.invite, {
       classId,
       email: 'teacher-b@example.com',
-      role: 'teacher',
+      role: 'subject_teacher',
       permissions: { view: true, enterMarks: true, edit: false, finalize: false },
     });
     const acceptedClassId = await b.mutation(refs.accept, { invitationId });
@@ -497,7 +497,7 @@ describe('offline sync contract', () => {
     const invitationId = await owner.mutation(refs.invite, {
       classId,
       email: 'english-teacher@example.com',
-      role: 'teacher',
+      role: 'subject_teacher',
       permissions: { view: true, enterMarks: true, edit: false, finalize: false },
     });
     await other.mutation(refs.accept, { invitationId });

@@ -9,7 +9,13 @@
  */
 import { v, type Infer } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { assertClassPermission, assertSubjectPermission, getViewer, writeAudit } from './lib/authz';
+import {
+  assertClassPermission,
+  assertSubjectPermission,
+  classRole,
+  getViewer,
+  writeAudit,
+} from './lib/authz';
 import { nowIso } from './lib/defaults';
 import { computeSubjectResults, recomputeClassResults, validateMarkValue } from './lib/assessment';
 import { assertNotFinalized } from './marks';
@@ -219,8 +225,11 @@ async function applyLearner(
       message: 'This learner record changed on another device. Review it before retrying.',
     };
   }
-  if ((op.action === 'remove' || op.action === 'transfer') && membership.role !== 'owner') {
-    throw new Error('Only the class owner can remove or transfer a learner.');
+  if (
+    (op.action === 'remove' || op.action === 'transfer') &&
+    classRole(membership.role) !== 'class_teacher'
+  ) {
+    throw new Error('Only the Class Teacher can remove or transfer a learner.');
   }
   const patch: {
     fullName?: string;
@@ -526,8 +535,10 @@ export const revokeMembership = mutation({
   handler: async (ctx, args) => {
     const actor = await getViewer(ctx);
     const { membership } = await assertClassPermission(ctx, actor._id, args.classId, 'finalize');
-    if (membership.role !== 'owner') throw new Error('Only the class owner can revoke access.');
-    if (args.userId === actor._id) throw new Error('The owner cannot revoke their own access.');
+    if (classRole(membership.role) !== 'class_teacher')
+      throw new Error('Only the Class Teacher can revoke access.');
+    if (args.userId === actor._id)
+      throw new Error('The Class Teacher cannot revoke their own access.');
     const target = await ctx.db
       .query('classMemberships')
       .withIndex('by_classId_userId', (q) =>

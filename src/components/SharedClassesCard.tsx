@@ -4,11 +4,13 @@ import { listCollabOperations } from '../offline/offlineDb';
 import type {
   ClassMember,
   ClassProgress,
+  Handover,
   PendingInvitation,
   SharedClass,
 } from '../cloud/collabGateway';
 import type { CollabOutboxRecord } from '../offline/types';
 import { Badge, Card, CardHead } from './ui';
+import { HandoverPanel } from './HandoverPanel';
 import { useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 export function SharedClassesCard() {
@@ -18,6 +20,7 @@ export function SharedClassesCard() {
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
   const [members, setMembers] = useState<Record<string, ClassMember[]>>({});
   const [progress, setProgress] = useState<Record<string, ClassProgress>>({});
+  const [handovers, setHandovers] = useState<Record<string, Handover[]>>({});
   const [problems, setProblems] = useState<CollabOutboxRecord[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,11 +59,13 @@ export function SharedClassesCard() {
   const showMembers = async (classId: string) => {
     try {
       setMembers((current) => ({ ...current, [classId]: [] }));
-      const [rows, classProgress] = await Promise.all([
+      const [rows, classProgress, transfers] = await Promise.all([
         collab.members(classId),
         collab.progress(classId),
+        collab.handovers(classId),
       ]);
       setMembers((current) => ({ ...current, [classId]: rows }));
+      setHandovers((current) => ({ ...current, [classId]: transfers }));
       if (classProgress) setProgress((current) => ({ ...current, [classId]: classProgress }));
     } catch (caught) {
       toast(caught instanceof Error ? caught.message : 'Could not load members.', 'error');
@@ -136,7 +141,7 @@ export function SharedClassesCard() {
                   <Users size={13} /> Members
                 </button>
               </div>
-              {cls.role === 'owner' ? (
+              {cls.role === 'class_teacher' ? (
                 <ClassAdminPanel
                   cls={cls}
                   members={members[cls.classId] ?? []}
@@ -144,6 +149,12 @@ export function SharedClassesCard() {
                   onChanged={() => void showMembers(cls.classId)}
                 />
               ) : null}
+              <HandoverPanel
+                cls={cls}
+                members={members[cls.classId] ?? []}
+                handovers={handovers[cls.classId] ?? []}
+                onChanged={() => void showMembers(cls.classId)}
+              />
               {members[cls.classId]?.length ? (
                 <div className="stack" style={{ marginTop: 8 }}>
                   {members[cls.classId]!.map((member) => (
@@ -154,8 +165,8 @@ export function SharedClassesCard() {
                           {member.role} · {member.status}
                         </Badge>
                       </span>
-                      {cls.role === 'owner' &&
-                      member.role !== 'owner' &&
+                      {cls.role === 'class_teacher' &&
+                      member.role !== 'class_teacher' &&
                       member.status === 'active' ? (
                         <button
                           className="btn btn-sm btn-danger"
@@ -244,7 +255,7 @@ function ClassAdminPanel({
   const { collab } = useSync();
   const toast = useToast();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'teacher' | 'viewer'>('teacher');
+  const [role, setRole] = useState<'subject_teacher' | 'viewer'>('subject_teacher');
   const [subjectId, setSubjectId] = useState('');
   const [memberId, setMemberId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -254,9 +265,9 @@ function ClassAdminPanel({
     try {
       await collab.inviteTeacher(cls.classId, email.trim(), role, {
         view: true,
-        enterMarks: role === 'teacher',
+        enterMarks: role === 'subject_teacher',
         edit: false,
-        finalize: role === 'teacher',
+        finalize: role === 'subject_teacher',
       });
       setEmail('');
       toast('Invitation created. The teacher must accept it.', 'success');
@@ -282,7 +293,7 @@ function ClassAdminPanel({
   };
 
   const activeMembers = members.filter(
-    (member) => member.status === 'active' && member.role !== 'owner',
+    (member) => member.status === 'active' && member.role !== 'class_teacher',
   );
   const subjects = progress?.subjects ?? [];
 
@@ -291,7 +302,7 @@ function ClassAdminPanel({
       className="stack"
       style={{ marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}
     >
-      <strong className="small">Owner controls</strong>
+      <strong className="small">Class Teacher controls</strong>
       <div className="row">
         <input
           className="input"
@@ -306,9 +317,9 @@ function ClassAdminPanel({
           style={{ maxWidth: 130 }}
           aria-label={`Role for ${cls.name}`}
           value={role}
-          onChange={(event) => setRole(event.target.value as 'teacher' | 'viewer')}
+          onChange={(event) => setRole(event.target.value as 'subject_teacher' | 'viewer')}
         >
-          <option value="teacher">Teacher</option>
+          <option value="subject_teacher">Subject teacher</option>
           <option value="viewer">Viewer</option>
         </select>
         <button

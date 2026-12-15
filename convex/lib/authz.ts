@@ -3,6 +3,14 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 
 export type Permission = 'view' | 'enterMarks' | 'edit' | 'finalize';
+export type ClassRole = 'class_teacher' | 'subject_teacher' | 'viewer';
+
+/** Narrows a stored membership role to the Class Teacher model. */
+export function classRole(role: string): ClassRole {
+  if (role === 'class_teacher') return 'class_teacher';
+  if (role === 'subject_teacher') return 'subject_teacher';
+  return 'viewer';
+}
 
 type AnyCtx = QueryCtx | MutationCtx;
 
@@ -106,7 +114,7 @@ export async function assertClassPermission(
   if (!membership || membership.status !== 'active') {
     appError('NOT_FOUND', 'Class not found or not accessible.');
   }
-  if (membership.role !== 'owner' && !membership.permissions[permission]) {
+  if (classRole(membership.role) !== 'class_teacher' && !membership.permissions[permission]) {
     appError('FORBIDDEN', `You do not have ${permission} permission for this class.`);
   }
   return { cls, membership };
@@ -121,7 +129,7 @@ export async function assertSubjectPermission(
   const subject = await ctx.db.get(subjectId);
   if (!subject) appError('NOT_FOUND', 'Subject not found or not accessible.');
   const { cls, membership } = await assertClassPermission(ctx, userId, subject.classId, 'view');
-  if (membership.role === 'owner') return { subject, cls, membership };
+  if (classRole(membership.role) === 'class_teacher') return { subject, cls, membership };
 
   const assignment = await ctx.db
     .query('teachingAssignments')

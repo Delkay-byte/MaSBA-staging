@@ -219,7 +219,7 @@ Every one has an automated regression test unless marked otherwise.
 - A push must match the cloud base revision. A mismatch is a conflict shown to the teacher, never a silent last-write-wins.
 - Conflict choices: keep the local copy (rebased onto the cloud revision) or use the cloud copy. Both are explicit.
 - Transient failures stay queued with exponential backoff. Authorisation expiry stops retrying and asks for sign-in.
-- Snapshot sync is limited to the class owner. Simultaneous multi-teacher editing is **not implemented**.
+- Snapshot sync is limited to the Class Teacher. Simultaneous multi-teacher editing is **not implemented**.
 - Background Sync may only nudge open clients. It never holds credentials.
 
 ## 17. Gender analysis

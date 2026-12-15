@@ -5,8 +5,9 @@
  * This module validates it field by field, then maps it to normalized Convex
  * tables. Pull does the reverse mapping.
  */
-import type { Id } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { classRole } from './authz';
 
 export interface WTimestamps {
   createdAt: string;
@@ -610,16 +611,24 @@ export async function applyWorkspace(
 ): Promise<ApplySummary> {
   const now = new Date().toISOString();
 
-  // The offline snapshot path supports classes owned by this user only.
+  // The offline snapshot path is a Class Teacher tool. A subject teacher or
+  // viewer may read the class but must never replace its structure.
   for (const cls of payload.classes) {
     const existing = await ctx.db
       .query('classes')
-      .withIndex('by_ownerUserId_clientId', (q) =>
-        q.eq('ownerUserId', userId).eq('clientId', cls.id),
-      )
+      .withIndex('by_clientId', (q) => q.eq('clientId', cls.id))
       .unique();
-    if (existing && existing.ownerUserId !== userId) {
-      throw new Error('FORBIDDEN: class belongs to another user.');
+    if (!existing) continue;
+    const membership = await ctx.db
+      .query('classMemberships')
+      .withIndex('by_classId_userId', (q) => q.eq('classId', existing._id).eq('userId', userId))
+      .unique();
+    if (
+      !membership ||
+      membership.status !== 'active' ||
+      classRole(membership.role) !== 'class_teacher'
+    ) {
+      throw new Error('FORBIDDEN: only the Class Teacher can replace this workspace.');
     }
   }
 
@@ -630,9 +639,7 @@ export async function applyWorkspace(
   for (const year of payload.academicYears) {
     const existing = await ctx.db
       .query('academicYears')
-      .withIndex('by_ownerUserId_clientId', (q) =>
-        q.eq('ownerUserId', userId).eq('clientId', year.id),
-      )
+      .withIndex('by_clientId', (q) => q.eq('clientId', year.id))
       .unique();
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -660,9 +667,7 @@ export async function applyWorkspace(
     if (!yearId) throw new Error('Invalid workspace: term has no year.');
     const existing = await ctx.db
       .query('terms')
-      .withIndex('by_ownerUserId_clientId', (q) =>
-        q.eq('ownerUserId', userId).eq('clientId', term.id),
-      )
+      .withIndex('by_clientId', (q) => q.eq('clientId', term.id))
       .unique();
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -695,9 +700,7 @@ export async function applyWorkspace(
     if (!termId) throw new Error('Invalid workspace: class has no term.');
     const existing = await ctx.db
       .query('classes')
-      .withIndex('by_ownerUserId_clientId', (q) =>
-        q.eq('ownerUserId', userId).eq('clientId', cls.id),
-      )
+      .withIndex('by_clientId', (q) => q.eq('clientId', cls.id))
       .unique();
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -732,27 +735,35 @@ export async function applyWorkspace(
       await ctx.db.insert('classMemberships', {
         classId,
         userId,
-        role: 'owner',
+        role: 'class_teacher',
         permissions: { view: true, enterMarks: true, edit: true, finalize: true },
         status: 'active',
         acceptedAt: now,
         createdAt: now,
         updatedAt: now,
       });
-    } else if (membership.role !== 'owner') {
-      throw new Error('FORBIDDEN: only the class owner can replace this workspace.');
+    } else if (classRole(membership.role) !== 'class_teacher') {
+      throw new Error('FORBIDDEN: only the Class Teacher can replace this workspace.');
     }
   }
 
-  // Delete classes this user owns that are no longer in the workspace.
+  // Delete classes this teacher administers that are no longer in the
+  // workspace. A subject teacher's classes are never deleted here.
   const keptClassIds = new Set(classIdByClient.values());
-  const ownedClasses = await ctx.db
-    .query('classes')
-    .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', userId))
-    .collect();
+  const administered = (
+    await ctx.db
+      .query('classMemberships')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .collect()
+  ).filter(
+    (membership) =>
+      membership.status === 'active' && classRole(membership.role) === 'class_teacher',
+  );
   let deletedClasses = 0;
-  for (const cls of ownedClasses) {
-    if (keptClassIds.has(cls._id)) continue;
+  for (const membership of administered) {
+    if (keptClassIds.has(membership.classId)) continue;
+    const cls = await ctx.db.get(membership.classId);
+    if (!cls) continue;
     await deleteClassCascade(ctx, cls._id);
     await ctx.db.delete(cls._id);
     deletedClasses += 1;
@@ -1362,18 +1373,32 @@ export async function buildWorkspace(
   userId: Id<'users'>,
   clientId: string,
 ): Promise<WorkspacePayload> {
-  const years = await ctx.db
-    .query('academicYears')
-    .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', userId))
-    .collect();
-  const terms = await ctx.db
-    .query('terms')
-    .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', userId))
-    .collect();
-  const classes = await ctx.db
-    .query('classes')
-    .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', userId))
-    .collect();
+  // A teacher pulls every class they are an active member of, so a completed
+  // handover gives the new Class Teacher the same records as the old one.
+  const memberships = (
+    await ctx.db
+      .query('classMemberships')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .collect()
+  ).filter((membership) => membership.status === 'active');
+  const classById = new Map<Id<'classes'>, Doc<'classes'>>();
+  for (const membership of memberships) {
+    const cls = await ctx.db.get(membership.classId);
+    if (cls) classById.set(cls._id, cls);
+  }
+  const classes = [...classById.values()];
+  const termById = new Map<Id<'terms'>, Doc<'terms'>>();
+  const yearById = new Map<Id<'academicYears'>, Doc<'academicYears'>>();
+  for (const cls of classes) {
+    const term = await ctx.db.get(cls.termId);
+    if (term) {
+      termById.set(term._id, term);
+      const year = await ctx.db.get(term.academicYearId);
+      if (year) yearById.set(year._id, year);
+    }
+  }
+  const terms = [...termById.values()];
+  const years = [...yearById.values()];
   const settings = await ctx.db
     .query('teacherSettings')
     .withIndex('by_userId', (q) => q.eq('userId', userId))

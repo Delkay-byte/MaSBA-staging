@@ -94,7 +94,7 @@ export const TUTORIALS: Tutorial[] = [
         route: '/settings',
         target: '[data-tour="settings-shared"]',
         title: 'Assign teachers',
-        body: 'If teachers share the class, the owner assigns subjects to them. Only assigned teachers can enter those marks.',
+        body: 'If teachers share the class, the Class Teacher assigns subjects to them. Only assigned teachers can enter those marks.',
         fallback: 'Teacher assignment is available when a shared class exists.',
       },
     ],
@@ -252,7 +252,7 @@ export const TUTORIALS: Tutorial[] = [
         route: '/settings',
         target: '[data-tour="settings-shared"]',
         title: 'Shared classes',
-        body: 'Accept invitations, see members and revoke access here. A class owner can invite a teacher.',
+        body: 'Accept invitations, see members and revoke access here. The Class Teacher can invite another teacher.',
         fallback: 'Shared classes appear after you sign in with Google.',
       },
       {

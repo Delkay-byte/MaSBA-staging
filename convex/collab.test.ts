@@ -31,6 +31,11 @@ const refs = {
   sendMessage: makeFunctionReference<'mutation'>('messages:send'),
   listMessages: makeFunctionReference<'query'>('messages:list'),
   notifications: makeFunctionReference<'query'>('notifications:listMine'),
+  listMembers: makeFunctionReference<'query'>('invitations:listMembers'),
+  initiateHandover: makeFunctionReference<'mutation'>('handovers:initiate'),
+  acceptHandover: makeFunctionReference<'mutation'>('handovers:accept'),
+  cancelHandover: makeFunctionReference<'mutation'>('handovers:cancel'),
+  listHandovers: makeFunctionReference<'query'>('handovers:listForClass'),
   finalizeSubject: makeFunctionReference<'mutation'>('results:finalizeSubject'),
 };
 
@@ -71,7 +76,7 @@ async function setup(t: Base) {
   const invitationId = await owner.mutation(refs.invite, {
     classId,
     email: 'subject-teacher@example.com',
-    role: 'teacher',
+    role: 'subject_teacher',
     permissions: { view: true, enterMarks: true, edit: false, finalize: true },
   });
   await secondTester.mutation(refs.accept, { invitationId });
@@ -376,6 +381,110 @@ describe('incremental collaboration', () => {
     const outsider = await teacher(t, 'no-invite');
     const outsiderNotices = await outsider.query(refs.notifications, {});
     expect(outsiderNotices).toHaveLength(0);
+  });
+
+  it('moves Class Teacher authority only after the receiving teacher accepts', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester } = await setup(t);
+    const handoverId = await owner.mutation(refs.initiateHandover, {
+      classId,
+      toEmail: 'subject-teacher@example.com',
+      previousTeacherDisposition: 'viewer',
+      note: 'Synthetic handover',
+    });
+
+    const before = await owner.query(refs.listMembers, { classId });
+    const activeBefore = before.filter(
+      (member: { role: string; status: string }) =>
+        member.role === 'class_teacher' && member.status === 'active',
+    );
+    expect(activeBefore).toHaveLength(1);
+    expect(activeBefore[0].email).toBe('owner@example.com');
+
+    await secondTester.mutation(refs.acceptHandover, { handoverId });
+
+    const after = await owner.query(refs.listMembers, { classId });
+    const activeAfter = after.filter(
+      (member: { role: string; status: string }) =>
+        member.role === 'class_teacher' && member.status === 'active',
+    );
+    expect(activeAfter).toHaveLength(1);
+    expect(activeAfter[0].email).toBe('subject-teacher@example.com');
+    const previous = after.find(
+      (member: { email: string }) => member.email === 'owner@example.com',
+    );
+    expect(previous.role).toBe('viewer');
+    expect(previous.permissions.enterMarks).toBe(false);
+
+    // The previous Class Teacher cannot start another handover.
+    await expect(
+      owner.mutation(refs.initiateHandover, {
+        classId,
+        toEmail: 'subject-teacher@example.com',
+        previousTeacherDisposition: 'revoke',
+      }),
+    ).rejects.toThrow(/Class Teacher/i);
+
+    // Duplicate acceptance stays idempotent.
+    await expect(secondTester.mutation(refs.acceptHandover, { handoverId })).resolves.toBe(classId);
+  });
+
+  it('keeps authority unchanged while a handover is pending and allows cancellation', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId } = await setup(t);
+    const handoverId = await owner.mutation(refs.initiateHandover, {
+      classId,
+      toEmail: 'subject-teacher@example.com',
+      previousTeacherDisposition: 'subject_teacher',
+    });
+    const members = await owner.query(refs.listMembers, { classId });
+    expect(
+      members.filter(
+        (member: { role: string; status: string }) =>
+          member.role === 'class_teacher' && member.status === 'active',
+      ),
+    ).toHaveLength(1);
+    await owner.mutation(refs.cancelHandover, { handoverId });
+    const rows = await owner.query(refs.listHandovers, { classId });
+    expect(rows[0].status).toBe('cancelled');
+  });
+
+  it('prevents anyone but the Class Teacher from starting a handover', async () => {
+    const t = convexTest(schema, modules);
+    const { secondTester, classId } = await setup(t);
+    await expect(
+      secondTester.mutation(refs.initiateHandover, {
+        classId,
+        toEmail: 'owner@example.com',
+        previousTeacherDisposition: 'revoke',
+      }),
+    ).rejects.toThrow(/Class Teacher/i);
+  });
+
+  it('never leaks Class Teacher authority between classes', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, secondTester, classId } = await setup(t);
+    const yearId = await secondTester.mutation(refs.createYear, { name: '2027/2028' });
+    const termId = await secondTester.mutation(refs.createTerm, {
+      academicYearId: yearId,
+      name: 'Second Term',
+    });
+    const otherClassId = await secondTester.mutation(refs.createClass, {
+      termId,
+      name: 'Another Class',
+      level: 'Another Class',
+    });
+    const ownerId = (await owner.query(refs.me, {}))!.userId as string;
+    const secondId = (await secondTester.query(refs.me, {}))!.userId as string;
+
+    // The second teacher administers their own class but not the shared one.
+    await expect(
+      secondTester.mutation(refs.revokeMembership, { classId, userId: ownerId }),
+    ).rejects.toThrow(/Class Teacher/i);
+    // The first teacher administers the shared class but not the other one.
+    await expect(
+      owner.mutation(refs.revokeMembership, { classId: otherClassId, userId: secondId }),
+    ).rejects.toThrow(/not accessible|Class Teacher/i);
   });
 
   it('records reviewed and submitted workflow states', async () => {

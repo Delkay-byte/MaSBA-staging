@@ -53,7 +53,8 @@ export default defineSchema({
     ...timestamps,
   })
     .index('by_ownerUserId', ['ownerUserId'])
-    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId']),
+    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId'])
+    .index('by_clientId', ['clientId']),
 
   terms: defineTable({
     ownerUserId: v.id('users'),
@@ -65,7 +66,8 @@ export default defineSchema({
   })
     .index('by_academicYearId', ['academicYearId'])
     .index('by_ownerUserId', ['ownerUserId'])
-    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId']),
+    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId'])
+    .index('by_clientId', ['clientId']),
 
   classes: defineTable({
     ownerUserId: v.id('users'),
@@ -77,12 +79,13 @@ export default defineSchema({
   })
     .index('by_termId', ['termId'])
     .index('by_ownerUserId', ['ownerUserId'])
-    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId']),
+    .index('by_ownerUserId_clientId', ['ownerUserId', 'clientId'])
+    .index('by_clientId', ['clientId']),
 
   classMemberships: defineTable({
     classId: v.id('classes'),
     userId: v.id('users'),
-    role: v.union(v.literal('owner'), v.literal('teacher'), v.literal('viewer')),
+    role: v.union(v.literal('class_teacher'), v.literal('subject_teacher'), v.literal('viewer')),
     permissions,
     status: v.union(v.literal('active'), v.literal('invited'), v.literal('revoked')),
     invitedBy: v.optional(v.id('users')),
@@ -98,7 +101,7 @@ export default defineSchema({
     classId: v.id('classes'),
     invitedUserId: v.id('users'),
     invitedBy: v.id('users'),
-    role: v.union(v.literal('teacher'), v.literal('viewer')),
+    role: v.union(v.literal('subject_teacher'), v.literal('viewer')),
     permissions,
     status: v.union(
       v.literal('pending'),
@@ -343,6 +346,32 @@ export default defineSchema({
     .index('by_classId', ['classId'])
     .index('by_learnerId', ['learnerId'])
     .index('by_masterId', ['masterId']),
+
+  classTeacherHandovers: defineTable({
+    classId: v.id('classes'),
+    fromUserId: v.id('users'),
+    toUserId: v.id('users'),
+    status: v.union(
+      v.literal('pending'),
+      v.literal('accepted'),
+      v.literal('cancelled'),
+      v.literal('superseded'),
+    ),
+    previousTeacherDisposition: v.union(
+      v.literal('subject_teacher'),
+      v.literal('viewer'),
+      v.literal('revoke'),
+    ),
+    retainedSubjectIds: v.array(v.id('subjects')),
+    note: v.optional(v.string()),
+    initiatedAt: v.string(),
+    acceptedAt: v.optional(v.string()),
+    cancelledAt: v.optional(v.string()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_classId', ['classId'])
+    .index('by_toUserId_status', ['toUserId', 'status']),
 
   messages: defineTable({
     classId: v.id('classes'),

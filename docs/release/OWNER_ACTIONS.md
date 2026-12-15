@@ -21,3 +21,10 @@ No owner action in this register has been performed.
 | 8   | Create the staging repository    | Create `Delkay-byte/MaSBA-staging` (or confirm access if private). It does not exist yet. |
 | 9   | Approve the staging publication  | After the repository exists and variables/environment are configured.                     |
 | 10  | Complete the live mark scenarios | Both profiles: different learners, same mark conflict, offline interruption, revocation.  |
+
+## Class Teacher model actions
+
+| #   | Action                       | Details                                                                                                                                                                |
+| --- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 11  | Live handover acceptance     | Use both Chrome profiles: initiate a handover from the current Class Teacher, accept it in the other, confirm the new role and the previous teacher's retained access. |
+| 12  | Decide account-loss recovery | If a Class Teacher loses their Google account, there is no approved recovery path today. A controlled auditable process needs an owner decision.                       |

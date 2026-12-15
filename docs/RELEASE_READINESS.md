@@ -336,3 +336,7 @@ Report: `docs/release/CONFLICT_RESOLUTION_REPORT.md`.
 | Previous resolved conflict record retained; Recovery Export unchanged in format        | **VERIFIED** from code and existing recovery tests                                                |
 | Owner device inspection and resolution                                                 | **OWNER ACTION REQUIRED** after separately approved staging update                                |
 | Staging publication / production                                                       | **NOT DONE / NO-GO**                                                                              |
+
+## 20. Conflict-resolution staging publication - 15 December 2026
+
+Report: `docs/release/CONFLICT_PUBLICATION_REPORT.md`. Source commit `06f8566`; staging deployment commit `1f18d0e`; Actions run `49647891894` success. Full unit suite 242/242 (pull-test timeout raised to 300s with justification; seeding cost, assertions unchanged). No backend deployment required. Owner conflict inspection/resolution remains **OWNER ACTION REQUIRED** on device. Production **NO-GO**.

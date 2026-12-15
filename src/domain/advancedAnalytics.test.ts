@@ -66,18 +66,27 @@ describe('learner profile', () => {
     const workspace = makeWorkspace({ learnerNames: ['A', 'B'] });
     addSecondSubject(workspace);
     fullMarks(workspace, 'learner_1', 90);
-    // Second subject: one CA mark only -> low and incomplete.
+    // Second subject: one CA mark only -> incomplete, never judged as support.
     fillSubject(workspace, 'learner_1', { test1: 2 }, 'subject_2');
     fullMarks(workspace, 'learner_2', 60);
     fullMarks(workspace, 'learner_2', 60, 'subject_2');
 
     const profile = learnerProfile(workspace, 'class_1', 'learner_1')!;
     expect(profile.strengths.map((row) => row.subjectName)).toEqual(['English Language']);
-    expect(profile.support.map((row) => row.subjectName)).toEqual(['Mathematics']);
+    expect(profile.support.map((row) => row.subjectName)).toEqual([]);
+    const second = profile.subjects.find((row) => row.subjectName === 'Mathematics')!;
+    expect(second.classification).toBe('incomplete');
+    expect(second.reason).toMatch(/missing components/i);
     expect(profile.missingMarks).toBeGreaterThan(0);
     expect(profile.strengths[0].reason).toMatch(/strength threshold/i);
-    expect(profile.support[0].reason).toMatch(/support threshold/i);
     expect(profile.note).toMatch(/not permanent labels/i);
+
+    // A complete low result is still classified as support.
+    const completeLow = makeWorkspace({ learnerNames: ['A'] });
+    fullMarks(completeLow, 'learner_1', 10);
+    const lowProfile = learnerProfile(completeLow, 'class_1', 'learner_1')!;
+    expect(lowProfile.support.map((row) => row.subjectName)).toEqual(['English Language']);
+    expect(lowProfile.support[0].reason).toMatch(/support threshold/i);
   });
 });
 
@@ -143,8 +152,17 @@ describe('at-risk indicators', () => {
   it('shows exact evidence and attaches teacher acknowledgement', () => {
     const workspace = makeWorkspace({ learnerNames: ['A'] });
     addSecondSubject(workspace);
+    // Two complete low subjects produce the multi-subject support indicator.
     fillSubject(workspace, 'learner_1', { test1: 2, group: 1, test2: 1, project: 1, exam: 10 });
-    fillSubject(workspace, 'learner_1', { test1: 1 }, 'subject_2');
+    fillSubject(
+      workspace,
+      'learner_1',
+      { test1: 2, group: 1, test2: 1, project: 1, exam: 10 },
+      'subject_2',
+    );
+    // A third subject with a single CA mark keeps the missing-assessment indicator.
+    addSecondSubject(workspace, 'class_1', 'subject_3');
+    fillSubject(workspace, 'learner_1', { test1: 1 }, 'subject_3');
     workspace.riskAcknowledgements.push({
       id: 'risk_1',
       classId: 'class_1',

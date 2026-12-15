@@ -266,3 +266,27 @@ Evidence: `docs/release/PHASE_8_REPORT.md`, `docs/release/RELEASE_REGISTER.md`, 
 ## 15. Staging destination correction (Phase 9)
 
 GitHub Pages serves one site per repository, and a project site's URL comes from the repository name. The staging destination is therefore the dedicated repository **`Delkay-byte/MaSBA-staging`**, served at **`https://delkay-byte.github.io/MaSBA-staging/`** with base path `/MaSBA-staging/`. A sub-path inside the `MaSBA` repository would not produce that URL. As of Phase 9 the repository does not exist or is not accessible (`git ls-remote` returned "Repository not found"). No remote was added and nothing was pushed.
+
+## 16. Phase 11 status - 15 December 2026
+
+**Decision: READY FOR STAGING UPDATE AND OWNER RETEST. Production with real learner records remains NO-GO.**
+
+Full report: `docs/release/STAGING_DEFECT_RESOLUTION_REPORT.md`.
+
+| Question                                              | Status                                                                                                                                                                                                                           |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the owner's existing class and workbook protected? | **VERIFIED from source.** One encrypted IndexedDB workspace. Nothing in this phase cleared, migrated or re-imported it. Recovery procedure in `docs/release/OWNER_DATA_PROTECTION.md`. Live backup is **OWNER ACTION REQUIRED**. |
+| Was the sign-in "Failed to fetch" cause found?        | **VERIFIED LOCALLY.** The live staging CSP `connect-src` omitted the Convex origin used by the deployed bundle. The CSP is now derived from `VITE_CONVEX_URL`. Live sign-in: **OWNER ACTION REQUIRED**.                          |
+| Tutorial Next on mobile                               | **VERIFIED** at 1440, 390 and 360 px across route changes.                                                                                                                                                                       |
+| Notification panel clipping                           | **VERIFIED LOCALLY** by placement tests at 320-1440 px and DOM tests.                                                                                                                                                            |
+| PWA install prompt                                    | **IMPLEMENTED**, tested; phone installation **OWNER ACTION REQUIRED**.                                                                                                                                                           |
+| Learner sorting and gender filtering                  | **VERIFIED**. No third gender option; unknown values are flagged for correction.                                                                                                                                                 |
+| Mobile All Sections menu                              | **VERIFIED**. Every route listed and opened.                                                                                                                                                                                     |
+| Add Subject after import                              | **VERIFIED**. Existing data preserved; duplicate and authority rules enforced.                                                                                                                                                   |
+| Intelligence calculations                             | **VERIFIED with synthetic data**. Twelve defects corrected.                                                                                                                                                                      |
+| Authenticated DAST                                    | **BLOCKED** until a signed-in staging session exists.                                                                                                                                                                            |
+| Staging update publication                            | **OWNER ACTION REQUIRED**. Nothing published in this phase.                                                                                                                                                                      |
+| Independent penetration test                          | **DEFERRED** to 12 June 2027.                                                                                                                                                                                                    |
+| Production deployment                                 | **NOT APPROVED**.                                                                                                                                                                                                                |
+
+Automated results: 195 unit/backend tests passed; 61 browser tests passed and 9 environment-dependent tests skipped; typecheck, Convex typecheck, lint and format passed; production build passed; `npm audit --audit-level=high` exit 0; Semgrep 0 findings; Gitleaks 0 leaks; ZAP passive baseline 0 FAIL, 7 WARN, 61 PASS.

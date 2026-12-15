@@ -277,8 +277,11 @@ export function computeClassSummary(workspace: Workspace, classId: string): Clas
   const learners = activeLearners(workspace, classId);
   const subjects = workspace.subjects.filter((s) => s.classId === classId);
   const overall = computeOverallResults(workspace, classId);
+  // Only complete results are comparable. A partial total mixes entered marks
+  // with blanks and must never lower the class average or pass rate.
   const averages = overall.results
-    .map((r) => r.average)
+    .filter((result) => result.complete)
+    .map((result) => result.average)
     .filter((value): value is number => value !== null);
   const passThreshold = workspace.settings.passThreshold;
   return {

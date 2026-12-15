@@ -583,3 +583,35 @@ describe('intervention evidence', () => {
     });
   });
 });
+
+describe('subject creation authority', () => {
+  it('allows the Class Teacher but rejects duplicate names and invalid scales', async () => {
+    const t = convexTest(schema, modules);
+    const teacher = await newTeacher(t, 'subject-owner');
+    const { classId } = await setupClass(teacher, 'Subject Class');
+    await teacher.mutation(refs.addSubject, { classId, name: 'Mathematics' });
+    await expect(
+      teacher.mutation(refs.addSubject, { classId, name: ' mathematics ' }),
+    ).rejects.toThrow(/already exists/i);
+    await expect(
+      teacher.mutation(refs.addSubject, { classId, name: 'English', examScaleMax: 0 }),
+    ).rejects.toThrow(/greater than zero/i);
+  });
+
+  it('denies subject creation to a subject teacher even with edit permission', async () => {
+    const t = convexTest(schema, modules);
+    const owner = await newTeacher(t, 'subject-owner-2');
+    const helper = await newTeacher(t, 'subject-helper');
+    const { classId } = await setupClass(owner, 'Shared Subject Class');
+    const invitationId = await owner.mutation(refs.invite, {
+      classId,
+      email: 'subject-helper@example.com',
+      role: 'subject_teacher',
+      permissions: { view: true, enterMarks: true, edit: true, finalize: false },
+    });
+    await helper.mutation(refs.accept, { invitationId });
+    await expect(
+      helper.mutation(refs.addSubject, { classId, name: 'Illegal Subject' }),
+    ).rejects.toThrow(/only the Class Teacher/i);
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, Field, Modal } from '../components/ui';
+import { InstallGuidance } from '../app/InstallPrompt';
 import { updateScheme, updateSettings } from '../data/actions';
 import { LocalRepository } from '../data/localRepository';
 import { disconnectGoogle } from '../data/google/auth';
@@ -24,6 +25,7 @@ import { formatDateTime } from '../lib/format';
 import { clearOfflineData, listConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { clearGoogleIdToken, getGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
+import { classifySignInError, recentCspViolation, signInMessage } from '../cloud/cloudErrors';
 import { SharedClassesCard } from '../components/SharedClassesCard';
 import { downloadTextFile } from '../domain/csv';
 import { buildDiagnostics } from '../lib/diagnostics';
@@ -47,13 +49,27 @@ export function SettingsPage() {
     void renderGoogleButton(googleButtonRef.current, clientId, async () => {
       try {
         await sync.collab.bootstrapAccount();
-        setCloudSignedIn(true);
+      } catch (error) {
+        const failure = classifySignInError(error, {
+          online: navigator.onLine,
+          violatedDirective: recentCspViolation(),
+        });
+        toast(signInMessage(failure === 'unknown' ? 'bootstrap-failed' : failure), 'error');
+        return;
+      }
+      setCloudSignedIn(true);
+      try {
         await sync.engine.syncNow();
         toast('Signed in for cloud sync.', 'success');
-      } catch (error) {
-        toast(error instanceof Error ? error.message : 'Google sign-in failed.', 'error');
+      } catch {
+        toast(
+          'Signed in, but syncing did not finish. Your records on this device are unchanged. Retry from Sync.',
+          'warning',
+        );
       }
-    }).catch(() => undefined);
+    }).catch(() => {
+      toast(signInMessage('config'), 'error');
+    });
   }, [cloudSignedIn, sync, toast]);
 
   const [pin, setPin] = useState('');
@@ -801,11 +817,17 @@ export function SettingsPage() {
         <div className="row small muted">
           <span>Version 1.0.0</span>
           <span>·</span>
+          <span>Release {import.meta.env.VITE_APP_RELEASE ?? 'local'}</span>
+          <span>·</span>
           <span>Schema {workspace.schemaVersion}</span>
           <span>·</span>
           <span>Standard BC-SEC-STD-001 v1.0</span>
           <span>·</span>
           <span>Runtime tier 2 (Convex backend), confidential learner data</span>
+        </div>
+        <div className="mt-3">
+          <strong className="small">Install MaSBA</strong>
+          <InstallGuidance />
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           <button

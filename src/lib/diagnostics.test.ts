@@ -11,14 +11,14 @@ describe('support diagnostics', () => {
       pendingCount: 3,
       conflictCount: 1,
       rejectedCount: 2,
-      error: 'Bearer ya29.secret-token-value was rejected',
+      error: 'Bearer not-a-real-google-token was rejected',
       message: 'Saving failed for SYNTHETIC LEARNER with mark 17',
       now: new Date('2026-12-14T12:00:00.000Z'),
     });
     const json = JSON.stringify(bundle);
     expect(bundle.counts).toEqual({ pending: 3, conflicts: 1, rejected: 2 });
     expect(bundle.generatedAt).toBe('2026-12-14T12:00:00.000Z');
-    expect(json).not.toContain('ya29.secret-token-value');
+    expect(json).not.toContain('not-a-real-google-token');
     expect(json).toContain('Bearer [redacted]');
   });
 

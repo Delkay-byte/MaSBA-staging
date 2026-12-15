@@ -224,10 +224,12 @@ Every one has an automated regression test unless marked otherwise.
 
 ## 17. Gender analysis
 
-- Gender is optional: boy, girl, or unspecified/not recorded.
+- The learner UI offers only **boy** and **girl**. New learners require one of them. Existing records with no value stay `unspecified` until the teacher corrects them, and are shown as **Needs correction**. There is no third gender category.
 - Gender is never inferred from a name.
+- Import maps only an explicitly labelled gender column: `male`/`M` to boy, `female`/`F` to girl, and existing boy/girl values unchanged. Blank, unknown or conflicting values stay unspecified and are reported for correction.
 - The boys-versus-girls comparison excludes unspecified learners. Whole-class analytics still include them.
-- Every comparison shows group sample sizes.
+- Every comparison shows group sample sizes. A difference is shown only when each group has at least 3 complete results.
+- Only complete results are used for averages, support indicators and trends. Missing marks are never treated as zero.
 - Differences are descriptive. MaSBA makes no causal claim and no individual ability judgement.
 - Pass marks, grades or ability labels are never derived from gender.
 
@@ -262,3 +264,12 @@ Every one has an automated regression test unless marked otherwise.
 - Subject submission follows Draft to Reviewed to Submitted to Finalized. Only complete subject results can be submitted. Finalized results block writes until an authorised, audited reopen.
 - Overall positions remain unavailable until every required subject is complete. Subject rankings remain available independently.
 - Local learner records are encrypted at rest. Losing the recovery passphrase loses local records; recovery comes only from an authorised cloud or Drive backup. BloomCore cannot recover it.
+
+## Phase 11 additions
+
+- A new subject is created only by the Class Teacher of that class. A subject teacher with edit permission is refused by the backend.
+- A subject name must be unique within its class, compared case-insensitively.
+- A subject needs a valid scheme: exactly one examination component and a positive maximum for every component and for the examination scale.
+- Adding a subject never seeds marks. Every existing learner has blank marks until the teacher enters them; blank is never zero.
+- Adding a required subject with missing marks makes the overall result incomplete or provisional. It never silently changes a previous final position.
+- Learner list sorting and filtering are display-only. They never rewrite learner order, gender or identity.

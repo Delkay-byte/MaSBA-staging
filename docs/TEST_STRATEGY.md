@@ -112,7 +112,7 @@ Reviewed at 1440×900 desktop and 390×844 mobile emulation.
 
 - No horizontal page overflow on primary routes.
 - Marks grid scrolls horizontally inside its container on mobile.
-- Mobile bottom navigation provides Home, Marks, Results, Analytics and More. Settings links to every other section.
+- Mobile bottom navigation provides Home, Marks, Results, All Sections and More. All Sections lists every page, and Settings still links to every section. (Phase 11 replaced the standalone Analytics item.)
 - Fixed top bar and tables were adjusted to remove mobile overflow.
 - No real learner data was used in screenshots. QA screenshots were written outside the repository.
 
@@ -213,3 +213,22 @@ No test claims a live multi-account session. That remains owner-action-required.
 | Staging build              | Local `vite build --mode staging`          | Base path, manifest scope, service-worker precache and absence of backend secrets in the bundle.                                      |
 
 Live tests that still need the owner: second authenticated teacher account, Drive restore after reload, token expiry and revocation, phone PWA acceptance.
+
+## Phase 11 test additions
+
+| Layer          | New coverage                                  | Purpose                                                                                                                                                                 |
+| -------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit           | `src/lib/csp.test.ts`                         | The CSP allows the exact Convex origin, uses no wildcard, stays strict elsewhere and ignores malformed or insecure URLs.                                                |
+| Unit           | `src/cloud/cloudErrors.test.ts`               | Sign-in failures are classified (offline, CSP-blocked, backend unreachable, expired, cancelled, configuration) and never show only "Failed to fetch".                   |
+| Unit           | `src/components/notificationPosition.test.ts` | The notification panel stays inside the viewport at 320–1440 px, both bell edges, safe-area insets and both vertical placements.                                        |
+| Component      | `src/components/NotificationBell.test.tsx`    | Focus, Escape, outside click, empty state and a long list.                                                                                                              |
+| Component      | `src/app/InstallPrompt.test.tsx`              | First eligible visit, Install accepted, Not now remembered, already installed, `appinstalled` and a dismissed native choice.                                            |
+| Domain         | `src/domain/intelligenceValidation.test.ts`   | Independent arithmetic for 8 Intelligence calculations on a populated synthetic two-term dataset.                                                                       |
+| Domain         | `src/import/genderMapping.test.ts`            | Boy/girl mapping, unknown values left for correction, gender column detection and required gender on registration.                                                      |
+| Domain         | `src/domain/assessment.test.ts`               | Class summary uses complete results only.                                                                                                                               |
+| Data           | `src/data/actions.test.ts`                    | Add-subject duplicate, scheme and preservation rules; blank marks; audit.                                                                                               |
+| Backend        | `convex/masba.test.ts`                        | Subject creation by Class Teacher, duplicate refusal, invalid scale and refusal for a subject teacher.                                                                  |
+| Browser        | `tests/e2e/phase11.spec.ts`                   | Full cross-page tutorial at 1440/390/360, tutorial controls, All Sections routes, 8-width overflow sweep, Add Subject after import, install event, learner sort/filter. |
+| Browser helper | `tests/e2e/phase11-shots.spec.ts`             | Regenerates synthetic-data mobile screenshots in `docs/release/screenshots-phase11/`.                                                                                   |
+
+Counts after Phase 11: 195 unit/backend tests in 30 files; 61 browser tests passed with 9 environment-dependent skips.

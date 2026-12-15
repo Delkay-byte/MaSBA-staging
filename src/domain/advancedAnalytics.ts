@@ -57,9 +57,11 @@ function groupSummary(
   overallByLearner: Map<string, { average: number | null; complete: boolean }>,
   supportThreshold: number,
 ): GroupSummary {
+  // Only complete overall results are comparable. A partial total mixes
+  // entered marks with blanks and must never be read as a real average.
   const rows = learners
     .map((learner) => overallByLearner.get(learner.id))
-    .filter((row): row is { average: number | null; complete: boolean } => Boolean(row));
+    .filter((row): row is { average: number | null; complete: boolean } => Boolean(row?.complete));
   const averages = numbers(rows.map((row) => row.average));
   return {
     count: learners.length,
@@ -72,7 +74,7 @@ function groupSummary(
     completionRate: learners.length
       ? rows.filter((row) => row.complete).length / learners.length
       : 0,
-    needingSupport: averages.filter((value) => value < supportThreshold).length,
+    needingSupport: averages.filter((value) => value <= supportThreshold).length,
     distribution: distribution(averages),
   };
 }
@@ -121,24 +123,27 @@ export function genderAnalysis(workspace: Workspace, classId: string) {
       const term = terms.find((item) => item.id === cls.termId);
       const classOverall = computeOverallResults(workspace, cls.id);
       const termLearners = classLearners(workspace, cls.id);
-      const genderAverage = (gender: Learner['gender']) => {
+      const genderStats = (gender: Learner['gender']) => {
         const ids = new Set(
           termLearners.filter((learner) => learner.gender === gender).map((l) => l.id),
         );
-        return mean(
-          numbers(
-            classOverall.results
-              .filter((result) => ids.has(result.learnerId))
-              .map((result) => result.average),
-          ),
+        const values = numbers(
+          classOverall.results
+            .filter((result) => ids.has(result.learnerId) && result.complete)
+            .map((result) => result.average),
         );
+        return { average: mean(values), count: values.length };
       };
+      const boysStats = genderStats('boy');
+      const girlsStats = genderStats('girl');
       return {
         termId: cls.termId,
         termName: term?.name ?? 'Term',
         className: cls.name,
-        boysAverage: genderAverage('boy'),
-        girlsAverage: genderAverage('girl'),
+        boysAverage: boysStats.average,
+        boysCount: boysStats.count,
+        girlsAverage: girlsStats.average,
+        girlsCount: girlsStats.count,
       };
     })
     .filter((row) => row.boysAverage !== null || row.girlsAverage !== null);
@@ -152,7 +157,8 @@ export function genderAnalysis(workspace: Workspace, classId: string) {
     girls: groupSummary(girls, overallByLearner, supportThreshold),
     unspecified: {
       count: unspecified.length,
-      note: 'Not included in the boys-versus-girls comparison. Still included in whole-class results.',
+      learners: unspecified.map((learner) => ({ id: learner.id, fullName: learner.fullName })),
+      note: 'Not included in the boys-versus-girls comparison. Still included in whole-class results. Set Boy or Girl on the Learners page to correct these records.',
     },
     subjectComparisons,
     termComparison,
@@ -184,10 +190,13 @@ export function learnerProfile(workspace: Workspace, classId: string, learnerId:
   const rows: SubjectProfileRow[] = subjects.map((subject) => {
     const results = computeSubjectResults(workspace, subject.id);
     const row = results.find((result) => result.learnerId === learnerId);
-    const classAverage = mean(numbers(results.map((result) => result.percentage)));
+    const classAverage = mean(
+      numbers(results.filter((result) => result.complete).map((result) => result.percentage)),
+    );
     const percentage = row?.percentage ?? null;
+    const complete = row?.complete ?? false;
     const classification =
-      percentage === null
+      !complete || percentage === null
         ? 'incomplete'
         : percentage >= workspace.settings.strengthThreshold
           ? 'strength'
@@ -202,17 +211,19 @@ export function learnerProfile(workspace: Workspace, classId: string, learnerId:
       position: row?.finalPosition ?? row?.provisionalPosition ?? null,
       classAverage,
       differenceFromClass:
-        percentage !== null && classAverage !== null ? percentage - classAverage : null,
+        percentage !== null && complete && classAverage !== null ? percentage - classAverage : null,
       classification,
       missingComponents: row?.missingComponentIds.length ?? 0,
       reason:
         percentage === null
           ? 'No comparable result yet.'
-          : classification === 'strength'
-            ? `${percentage.toFixed(1)}% is at or above the strength threshold (${workspace.settings.strengthThreshold}%).`
-            : classification === 'support'
-              ? `${percentage.toFixed(1)}% is at or below the support threshold (${workspace.settings.supportThreshold}%).`
-              : `${percentage.toFixed(1)}% is between the support and strength thresholds.`,
+          : !complete
+            ? 'This subject has missing components. No judgement is made until it is complete.'
+            : classification === 'strength'
+              ? `${percentage.toFixed(1)}% is at or above the strength threshold (${workspace.settings.strengthThreshold}%).`
+              : classification === 'support'
+                ? `${percentage.toFixed(1)}% is at or below the support threshold (${workspace.settings.supportThreshold}%).`
+                : `${percentage.toFixed(1)}% is between the support and strength thresholds.`,
     };
   });
 
@@ -238,8 +249,8 @@ export function learnerProfile(workspace: Workspace, classId: string, learnerId:
     })
     .filter((row): row is NonNullable<typeof row> => row !== null)
     .sort((a, b) => a.sequence - b.sequence || a.className.localeCompare(b.className));
-  const currentTermId = workspace.classes.find((cls) => cls.id === classId)?.termId;
-  const previous = history.filter((row) => row.termId !== currentTermId).at(-1) ?? null;
+  const currentIndex = history.findIndex((row) => row.classId === classId);
+  const previous = currentIndex > 0 ? history[currentIndex - 1] : null;
 
   return {
     learner,
@@ -328,7 +339,7 @@ export function performanceTrends(workspace: Workspace, classId: string) {
       );
       if (!match) continue;
       const result = classResults.get(cls.id)?.results.find((item) => item.learnerId === match.id);
-      if (!result || result.average === null) continue;
+      if (!result || result.average === null || !result.complete) continue;
       const term = workspace.terms.find((item) => item.id === cls.termId);
       series.push({
         classId: cls.id,
@@ -342,9 +353,14 @@ export function performanceTrends(workspace: Workspace, classId: string) {
           workspace.subjects
             .filter((subject) => subject.classId === cls.id)
             .map((subject) => [
-              subject.name,
-              computeSubjectResults(workspace, subject.id).find((row) => row.learnerId === match.id)
-                ?.percentage ?? null,
+              subject.id,
+              {
+                name: subject.name,
+                percentage:
+                  computeSubjectResults(workspace, subject.id).find(
+                    (row) => row.learnerId === match.id,
+                  )?.percentage ?? null,
+              },
             ]),
         ),
       });
@@ -363,15 +379,17 @@ export function performanceTrends(workspace: Workspace, classId: string) {
       lastPosition: last.position,
       positionChange:
         first.position !== null && last.position !== null ? first.position - last.position : null,
-      subjectChanges: Object.keys(last.subjects).map((name) => ({
-        subjectName: name,
-        change:
-          first.subjects[name] !== null &&
-          first.subjects[name] !== undefined &&
-          last.subjects[name] !== null
-            ? last.subjects[name]! - first.subjects[name]!
-            : null,
-      })),
+      subjectChanges: Object.entries(last.subjects).map(([subjectId, latest]) => {
+        const earlier = first.subjects[subjectId];
+        return {
+          subjectId,
+          subjectName: latest.name,
+          change:
+            earlier && earlier.percentage !== null && latest.percentage !== null
+              ? latest.percentage - earlier.percentage
+              : null,
+        };
+      }),
     });
   }
   if (rows.length === 0) {
@@ -412,9 +430,10 @@ export function atRiskLearners(workspace: Workspace, classId: string) {
     const overallResult = overallByLearner.get(learner.id);
     const indicators: { key: string; label: string; evidence: string }[] = [];
     if (
-      overallResult?.average !== null &&
-      overallResult?.average !== undefined &&
-      overallResult.average < workspace.settings.supportThreshold
+      overallResult?.complete &&
+      overallResult.average !== null &&
+      overallResult.average !== undefined &&
+      overallResult.average <= workspace.settings.supportThreshold
     ) {
       indicators.push({
         key: 'overall-below-support',
@@ -427,8 +446,9 @@ export function atRiskLearners(workspace: Workspace, classId: string) {
         const row = subjectResults
           .get(subject.id)
           ?.find((result) => result.learnerId === learner.id);
-        return row?.percentage !== null &&
-          row?.percentage !== undefined &&
+        return row?.complete === true &&
+          row.percentage !== null &&
+          row.percentage !== undefined &&
           row.percentage <= workspace.settings.supportThreshold
           ? `${subject.name}: ${row.percentage.toFixed(1)}%`
           : null;

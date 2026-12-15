@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeClassSummary,
   computeOverallResults,
   computeSubjectResults,
   schemeCaMax,
@@ -310,5 +311,33 @@ describe('completion', () => {
     expect(completion.required).toBe(10);
     expect(completion.entered).toBe(2);
     expect(completion.outstanding).toBe(8);
+  });
+});
+
+describe('class summary', () => {
+  it('uses complete results only and never turns missing marks into a low average', () => {
+    const workspace = makeWorkspace({ learnerNames: ['A', 'B'], subjects: 2 });
+    fillSubject(workspace, 'learner_1', {
+      test1: 20,
+      group: 10,
+      test2: 10,
+      project: 10,
+      exam: 100,
+    });
+    fillSubject(
+      workspace,
+      'learner_1',
+      { test1: 20, group: 10, test2: 10, project: 10, exam: 100 },
+      'subject_2',
+    );
+    // Learner 2 has one CA mark only: a partial total, not a real average.
+    fillSubject(workspace, 'learner_2', { test1: 2 });
+    workspace.settings.passThreshold = 50;
+    const summary = computeClassSummary(workspace, 'class_1');
+    expect(summary.average).toBe(100);
+    expect(summary.lowest).toBe(100);
+    expect(summary.passRate).toBe(1);
+    expect(summary.completeLearners).toBe(1);
+    expect(summary.incompleteLearners).toBe(1);
   });
 });

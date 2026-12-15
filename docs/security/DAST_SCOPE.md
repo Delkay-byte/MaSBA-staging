@@ -96,3 +96,21 @@ Result: **0 FAIL, 11 WARN, 57 PASS**, report `docs/security/masba-zap-staging-re
 | Cross-Origin-Embedder-Policy Header Missing or Invalid [90004] | Deliberately omitted; COEP would block Google Identity. Accepted with rationale.                                                       |
 
 No warning was suppressed. Authenticated active DAST remains blocked until a signed-in staging session is captured.
+
+## Phase 11 baseline - 15 December 2026
+
+Target: local production build served by `vite preview` on port 4173 (HTTP, isolated machine).
+Report: `docs/security/masba-zap-phase11-report.html`.
+Result: **0 FAIL, 7 WARN, 61 PASS**.
+
+| Warning                                                        | Disposition                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Missing Anti-clickjacking Header [10020]                       | Header-only. The meta CSP keeps `frame-ancestors 'none'` and `security/frame-buster.js` is loaded. Accepted. |
+| X-Content-Type-Options Header Missing [10021]                  | Header-only; no server we control sets it in preview. GitHub Pages has the same limit. Accepted.             |
+| Storable but Non-Cacheable Content [10049]                     | Informational caching notice. Offline caching belongs to the service worker. Accepted.                       |
+| CSP: Failure to Define Directive with No Fallback [10055]      | The CSP is delivered by a meta element with `default-src 'self'`. Accepted.                                  |
+| Permissions Policy Header Not Set [10063]                      | Header-only; no powerful APIs are used. Accepted.                                                            |
+| Modern Web Application [10109]                                 | Informational SPA detection. Accepted.                                                                       |
+| Cross-Origin-Embedder-Policy Header Missing or Invalid [90004] | Deliberately omitted; COEP would block Google Identity. Accepted with rationale.                             |
+
+No warning was suppressed. The CSP now includes the configured Convex origin in `connect-src`; the missing origin was the root cause of the staging "Failed to fetch" sign-in defect. Authenticated active testing remains blocked until a signed-in staging session exists.

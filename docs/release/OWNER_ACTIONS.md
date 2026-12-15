@@ -40,3 +40,17 @@ No owner action in this register has been performed.
 | Teacher acceptance                                                     | **PENDING**                                                             |
 | Independent penetration test                                           | **DEFERRED** to 12 June 2027                                            |
 | Production deployment                                                  | **NOT APPROVED**                                                        |
+
+## Phase 11 status
+
+| Action                                                                                                | Status                                                                                              |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Back up the existing class and workbook                                                               | **DO THIS FIRST**: Archives → Download full backup. See `docs/release/OWNER_DATA_PROTECTION.md`.    |
+| Approve the corrected staging publication                                                             | **REQUIRED BEFORE RETEST**. Nothing was published in this phase.                                    |
+| Retest Google sign-in on staging after the update                                                     | **OWNER ACTION REQUIRED**. Root cause was found locally; the live result needs your Google profile. |
+| Retest tutorials, notification panel, install prompt, learners, sections and Add Subject on the phone | **OWNER ACTION REQUIRED** after publication                                                         |
+| Authenticated DAST session                                                                            | **PENDING** (blocked until sign-in works)                                                           |
+| Two-account collaboration acceptance                                                                  | **PENDING**                                                                                         |
+| Teacher acceptance                                                                                    | **PENDING**                                                                                         |
+| Independent penetration test                                                                          | **DEFERRED** to 12 June 2027                                                                        |
+| Production deployment                                                                                 | **NOT APPROVED**                                                                                    |

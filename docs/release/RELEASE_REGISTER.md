@@ -75,3 +75,19 @@ Sidebar, logo and attribution changes are implemented and browser-tested. Notifi
 | Authenticated DAST                   | **BLOCKED**               | Needs an authenticated session                                 |
 | Phone acceptance                     | **OWNER ACTION REQUIRED** | PWA published                                                  |
 | Independent penetration test         | **DEFERRED**              | 12 June 2027                                                   |
+
+## Phase 11 update - 15 December 2026
+
+| Gate                                        | Status                           | Evidence                                                                                                                 |
+| ------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Owner data preservation                     | **VERIFIED from source**         | `docs/release/OWNER_DATA_PROTECTION.md`; no storage cleared, no schema or vault change                                   |
+| Google sign-in "Failed to fetch" root cause | **VERIFIED locally**             | Live staging CSP `connect-src` omitted the Convex host in the deployed bundle; CSP is now derived from `VITE_CONVEX_URL` |
+| Google sign-in on live staging              | **OWNER ACTION REQUIRED**        | Needs the corrected staging build published and the owner's Google profile                                               |
+| Tutorial cross-route navigation             | **VERIFIED**                     | Playwright desktop and mobile at 1440, 390 and 360 px; full guide followed end to end                                    |
+| Notification panel clipping                 | **VERIFIED locally**             | Placement unit-tested at 320/360/390/430/768/820/1280/1440; DOM tests for Escape, outside click, long lists              |
+| PWA install prompt                          | **IMPLEMENTED**                  | `beforeinstallprompt` captured, Install / Not now, platform guidance; unit and browser tests                             |
+| Learner sorting and gender filter           | **VERIFIED**                     | A–Z, Z–A, roster order; All/Boys/Girls/Need gender; no third gender option                                               |
+| Mobile All Sections menu                    | **VERIFIED**                     | Every authorised route listed and opened in browser tests                                                                |
+| Add Subject after import                    | **VERIFIED**                     | Existing learners and marks preserved; new subject blank; duplicate and authority tests                                  |
+| Intelligence calculations                   | **VERIFIED with synthetic data** | `docs/release/INTELLIGENCE_VALIDATION.md`; 12 defects corrected                                                          |
+| Staging publication of the correction       | **OWNER ACTION REQUIRED**        | Approval boundary; nothing published in this phase                                                                       |

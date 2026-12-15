@@ -101,3 +101,45 @@ describe('finalization guards', () => {
     expect(finalized.finalizations['final_overall_class_1']).toBeDefined();
   });
 });
+
+describe('adding a subject to an existing class', () => {
+  it('rejects duplicate names, blank names and invalid schemes', () => {
+    const workspace = makeWorkspace();
+    expect(() => addSubject(workspace, 'class_1', '  ')).toThrow(/Enter a subject name/);
+    expect(() => addSubject(workspace, 'class_1', 'english language')).toThrow(/already exists/i);
+    expect(() => addSubject(workspace, 'class_1', 'Physics', 'missing_scheme')).toThrow(
+      /no longer exists|valid assessment scheme/i,
+    );
+  });
+
+  it('preserves learners and marks and gives the new subject blank marks', () => {
+    const withMark = makeWorkspace();
+    fillSubject(withMark, 'learner_1', {
+      test1: 20,
+      group: 10,
+      test2: 10,
+      project: 10,
+      exam: 100,
+    });
+    const after = addSubject(withMark, 'class_1', 'Physics');
+    const newSubject = after.subjects.find((item) => item.name === 'Physics')!;
+    expect(after.learners).toHaveLength(withMark.learners.length);
+    expect(
+      Object.values(after.marks).filter((mark) => mark.subjectId === 'subject_1'),
+    ).toHaveLength(
+      Object.values(withMark.marks).filter((mark) => mark.subjectId === 'subject_1').length,
+    );
+    expect(
+      Object.values(after.marks).filter((mark) => mark.subjectId === newSubject.id),
+    ).toHaveLength(0);
+    const overall = computeOverallResults(after, 'class_1');
+    expect(overall.finalReady).toBe(false);
+    expect(auditHasSubjectCreate(after, newSubject.id)).toBe(true);
+  });
+});
+
+function auditHasSubjectCreate(workspace: ReturnType<typeof makeWorkspace>, subjectId: string) {
+  return workspace.audits.some(
+    (item) => item.action === 'subject.create' && item.entityId === subjectId,
+  );
+}

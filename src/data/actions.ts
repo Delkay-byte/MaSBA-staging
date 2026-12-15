@@ -16,7 +16,6 @@ import type {
 import { markKey } from '../domain/types';
 import { newId, normalizeName, nowIso } from '../domain/ids';
 import { computeOverallResults, computeSubjectResults } from '../domain/assessment';
-import { createDefaultScheme } from './seed';
 
 function mutate(workspace: Workspace, fn: (draft: Workspace) => void): Workspace {
   const draft = structuredClone(workspace);
@@ -113,7 +112,16 @@ export function createClass(
   });
 }
 
-export function addLearner(workspace: Workspace, classId: string, fullName: string): Workspace {
+export function addLearner(
+  workspace: Workspace,
+  classId: string,
+  fullName: string,
+  gender: 'boy' | 'girl',
+): Workspace {
+  if (!fullName.trim()) throw new Error('A learner needs a name.');
+  if (gender !== 'boy' && gender !== 'girl') {
+    throw new Error('Choose Boy or Girl before adding a learner.');
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
     const learner: Learner = {
@@ -122,7 +130,7 @@ export function addLearner(workspace: Workspace, classId: string, fullName: stri
       fullName: fullName.trim(),
       normalizedName: normalizeName(fullName),
       masterId: '',
-      gender: 'unspecified',
+      gender,
       status: 'active',
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -152,21 +160,47 @@ export function updateLearner(
   });
 }
 
+function assertValidScheme(
+  scheme: AssessmentScheme | undefined,
+): asserts scheme is AssessmentScheme {
+  if (!scheme) throw new Error('Choose a valid assessment scheme.');
+  if (scheme.components.filter((component) => component.kind === 'exam').length !== 1) {
+    throw new Error('An assessment scheme needs exactly one examination component.');
+  }
+  if (scheme.components.some((component) => !(component.max > 0))) {
+    throw new Error('Every assessment component needs a maximum greater than zero.');
+  }
+  if (!(scheme.examScaleMax > 0)) throw new Error('The examination scale maximum is invalid.');
+}
+
 export function addSubject(
   workspace: Workspace,
   classId: string,
   name: string,
   schemeId?: string,
 ): Workspace {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter a subject name.');
+  if (
+    workspace.subjects.some(
+      (subject) =>
+        subject.classId === classId && subject.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    )
+  ) {
+    throw new Error(`A subject named ${trimmed} already exists in this class and term.`);
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
     let scheme = draft.schemes.find((s) => s.id === schemeId);
+    if (schemeId && !scheme) throw new Error('The chosen assessment scheme no longer exists.');
+    if (scheme) assertValidScheme(scheme);
     if (!scheme) {
       const base = draft.schemes.find((s) => s.id === draft.settings.defaultSchemeId);
+      assertValidScheme(base);
       scheme = {
-        ...(base ? structuredClone(base) : createDefaultScheme()),
+        ...structuredClone(base),
         id: newId('scheme'),
-        name: `${name} scheme`,
+        name: `${trimmed} scheme`,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
@@ -175,8 +209,8 @@ export function addSubject(
     const subject: Subject = {
       id: newId('subject'),
       classId,
-      name: name.trim(),
-      code: name.trim().slice(0, 3).toUpperCase(),
+      name: trimmed,
+      code: trimmed.slice(0, 3).toUpperCase(),
       schemeId: scheme.id,
       includeInOverall: true,
       assignedToMe: true,
@@ -200,6 +234,16 @@ export function updateSubject(
     if (patch.name !== undefined) {
       const trimmed = patch.name.trim();
       if (!trimmed) throw new Error('A subject needs a name.');
+      if (
+        draft.subjects.some(
+          (item) =>
+            item.id !== subject.id &&
+            item.classId === subject.classId &&
+            item.name.trim().toLowerCase() === trimmed.toLowerCase(),
+        )
+      ) {
+        throw new Error(`A subject named ${trimmed} already exists in this class and term.`);
+      }
       subject.name = trimmed;
       subject.code = trimmed.slice(0, 3).toUpperCase();
     }

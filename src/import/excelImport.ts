@@ -31,6 +31,7 @@ export interface ParsedLearnerRow {
   rowNumber: number;
   name: string;
   marks: Record<number, ParsedMark>;
+  gender: 'boy' | 'girl' | 'unspecified';
   issues: string[];
 }
 
@@ -42,6 +43,7 @@ export interface ParsedSheet {
   teacherName: string;
   headerRow: number;
   components: ParsedComponent[];
+  genderColumnIndex?: number;
   learners: ParsedLearnerRow[];
   warnings: string[];
   fingerprint: string;
@@ -116,6 +118,23 @@ function parseHeaderColumns(row: unknown[]): ParsedComponent[] {
   return components;
 }
 
+/** Only an unambiguously labelled column is treated as gender. Never infer from a name. */
+export function findGenderColumn(headerRow: unknown[]): number | undefined {
+  const index = headerRow.findIndex((cell) => {
+    const upper = headerText(cell);
+    return upper === 'GENDER' || upper === 'SEX' || upper === 'BOY/GIRL' || upper === 'GIRL/BOY';
+  });
+  return index === -1 ? undefined : index;
+}
+
+/** Deterministic mapping. Unknown and blank values stay unspecified for correction. */
+export function parseGenderCell(raw: unknown): 'boy' | 'girl' | 'unspecified' {
+  const value = cleanCell(raw).toLowerCase();
+  if (value === 'male' || value === 'm' || value === 'boy' || value === 'b') return 'boy';
+  if (value === 'female' || value === 'f' || value === 'girl' || value === 'g') return 'girl';
+  return 'unspecified';
+}
+
 function parseNumber(raw: unknown): { value: number | null; issue?: string } {
   if (raw === null || raw === undefined || raw === '') return { value: null };
   if (typeof raw === 'number') {
@@ -173,6 +192,7 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
 
     const headerRow = rows[headerRowIndex];
     const components = parseHeaderColumns(headerRow);
+    const genderColumnIndex = findGenderColumn(headerRow);
     if (components.length === 0) {
       warnings.push(`Sheet "${sheetName}" has no assessment columns with maximum marks.`);
       continue;
@@ -182,6 +202,7 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
     }
 
     const learners: ParsedLearnerRow[] = [];
+    let missingGender = 0;
     for (let index = headerRowIndex + 1; index < rows.length; index += 1) {
       const row = rows[index];
       const name = cleanCell(row[0]);
@@ -209,7 +230,16 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
           issue,
         };
       }
-      learners.push({ rowNumber: index + 1, name, marks, issues });
+      const gender =
+        genderColumnIndex === undefined ? 'unspecified' : parseGenderCell(row[genderColumnIndex]);
+      if (gender === 'unspecified') missingGender += 1;
+      learners.push({ rowNumber: index + 1, name, marks, gender, issues });
+    }
+
+    if (missingGender > 0) {
+      warnings.push(
+        `${missingGender} learner(s) have a missing or unrecognised gender. Set Boy or Girl on the Learners page before using group analysis.`,
+      );
     }
 
     if (learners.length === 0) {
@@ -227,6 +257,7 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
       teacherName: findMetadata(rows, 'Teacher Name'),
       headerRow: headerRowIndex + 1,
       components,
+      genderColumnIndex,
       learners,
       warnings: [],
       fingerprint: fingerprintOf(learners),
@@ -460,6 +491,8 @@ export function commitImport(
     masterByName.set(normalizeName(learner.fullName), learner);
   }
   const assignmentToLearner = new Map<string, Learner>();
+  const genderByLearner = new Map<string, 'boy' | 'girl'>();
+  const genderConflicts = new Set<string>();
   for (const resolution of included) {
     const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
     for (const row of sheet.learners) {
@@ -473,7 +506,7 @@ export function commitImport(
           fullName: assigned,
           normalizedName: key,
           masterId: '',
-          gender: 'unspecified',
+          gender: row.gender,
           status: 'active',
           createdAt: timestamp,
           updatedAt: timestamp,
@@ -482,7 +515,23 @@ export function commitImport(
         workspace.learners.push(learner);
         masterByName.set(key, learner);
       }
+      if (row.gender !== 'unspecified') {
+        const recorded = genderByLearner.get(learner.id);
+        if (recorded && recorded !== row.gender) genderConflicts.add(learner.id);
+        else genderByLearner.set(learner.id, row.gender);
+      }
       assignmentToLearner.set(`${resolution.sheetName}::${row.rowNumber}`, learner);
+    }
+  }
+  for (const id of genderConflicts) {
+    const learner = workspace.learners.find((item) => item.id === id);
+    if (learner) learner.gender = 'unspecified';
+  }
+  for (const [id, gender] of genderByLearner) {
+    if (genderConflicts.has(id)) continue;
+    const learner = workspace.learners.find((item) => item.id === id);
+    if (learner && (learner.gender === 'unspecified' || !learner.gender)) {
+      learner.gender = gender;
     }
   }
 

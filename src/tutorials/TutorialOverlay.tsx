@@ -5,6 +5,8 @@ import { useTutorial } from './hooks';
 
 const CARD_WIDTH = 380;
 const MARGIN = 14;
+const MAX_ATTEMPTS = 24;
+const ATTEMPT_MS = 75;
 
 interface Placement {
   top: number;
@@ -21,58 +23,86 @@ export function TutorialOverlay() {
   const [missing, setMissing] = useState(false);
   const step = active?.steps[stepIndex];
 
+  const targetElement = useCallback(() => {
+    if (!step?.target) return null;
+    const element = document.querySelector<HTMLElement>(step.target);
+    if (!element) return null;
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden') return null;
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return null;
+    return element;
+  }, [step]);
+
   const locate = useCallback(() => {
     if (!step?.target) {
       setRect(null);
       setMissing(false);
       return;
     }
-    const element = document.querySelector(step.target);
+    const element = targetElement();
     if (!element) {
       setRect(null);
       setMissing(true);
       return;
     }
     setMissing(false);
-    const box = element.getBoundingClientRect();
-    const offscreen = box.top < 8 || box.bottom > window.innerHeight - 8;
-    if (offscreen) element.scrollIntoView({ block: 'center', behavior: 'auto' });
     setRect(element.getBoundingClientRect());
-  }, [step]);
+  }, [step, targetElement]);
 
-  useEffect(() => {
-    if (step?.route && step.route !== location.pathname) {
-      navigate(step.route);
+  const reveal = useCallback((element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    const card = cardRef.current?.getBoundingClientRect();
+    const isMobile = window.innerWidth <= 640;
+    const topInset = 76;
+    const bottomInset = isMobile && card ? Math.max(16, window.innerHeight - card.top + 16) : 32;
+    let delta = 0;
+    if (box.top < topInset) delta = box.top - topInset - 12;
+    else if (box.bottom > window.innerHeight - bottomInset) {
+      delta = box.bottom - (window.innerHeight - bottomInset) + 12;
     }
-    // The route may need a render before the target exists.
-    let attempts = 0;
+    if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'auto' });
+  }, []);
+
+  // Navigate first, then wait for the new page and its target to exist before
+  // measuring. A target inside a collapsed mobile area is treated as missing
+  // until it becomes visible, so the overlay never highlights a stale element.
+  useEffect(() => {
+    if (!active || !step) return;
+    let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    if (step.route && step.route !== location.pathname) navigate(step.route);
+    let attempts = 0;
     const attempt = () => {
-      attempts += 1;
-      const element = step?.target ? document.querySelector(step.target) : null;
-      if (!element && attempts < 8 && step?.target) {
-        timer = setTimeout(attempt, 120);
+      if (cancelled) return;
+      const element = step.target ? targetElement() : null;
+      if (step.target && !element && attempts < MAX_ATTEMPTS) {
+        attempts += 1;
+        timer = setTimeout(attempt, ATTEMPT_MS);
         return;
       }
+      if (element) reveal(element);
       locate();
     };
-    timer = setTimeout(attempt, 60);
+    timer = setTimeout(attempt, 40);
     return () => {
+      cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [step, stepIndex, location.pathname, navigate, locate]);
+  }, [active, step, stepIndex, location.pathname, navigate, targetElement, reveal, locate]);
 
   useEffect(() => {
-    window.addEventListener('resize', locate);
-    window.addEventListener('scroll', locate, true);
+    const update = () => locate();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
     return () => {
-      window.removeEventListener('resize', locate);
-      window.removeEventListener('scroll', locate, true);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
     };
   }, [locate]);
 
   useEffect(() => {
-    cardRef.current?.focus();
+    cardRef.current?.focus({ preventScroll: true });
   }, [stepIndex]);
 
   const placement = useMemo<Placement>(() => {
@@ -86,18 +116,18 @@ export function TutorialOverlay() {
         width,
       };
     }
+    const cardHeight = cardRef.current?.offsetHeight ?? 230;
     const below = rect.bottom + MARGIN;
-    const above = rect.top - MARGIN;
-    const estimatedHeight = 230;
+    const above = rect.top - MARGIN - cardHeight;
     const top =
-      below + estimatedHeight < viewportHeight
+      below + cardHeight < viewportHeight
         ? below
-        : above - estimatedHeight > 0
-          ? above - estimatedHeight
-          : viewportHeight - estimatedHeight - MARGIN;
+        : above > MARGIN
+          ? above
+          : Math.max(MARGIN, viewportHeight - cardHeight - MARGIN);
     const left = Math.min(
       Math.max(MARGIN, rect.left + rect.width / 2 - width / 2),
-      viewportWidth - width - MARGIN,
+      Math.max(MARGIN, viewportWidth - width - MARGIN),
     );
     return { top, left, width };
   }, [rect]);
@@ -110,6 +140,7 @@ export function TutorialOverlay() {
         <div
           className="tutorial-spotlight"
           aria-hidden="true"
+          data-tour-highlight={step.target ?? undefined}
           style={{
             top: Math.max(0, rect.top - 6),
             left: Math.max(0, rect.left - 6),
@@ -148,7 +179,12 @@ export function TutorialOverlay() {
         </div>
         <h2 id="tutorial-title">{step.title}</h2>
         <p>{step.body}</p>
-        {missing && step.fallback ? <p className="tutorial-fallback">{step.fallback}</p> : null}
+        {missing ? (
+          <p className="tutorial-fallback" id="tutorial-fallback">
+            {step.fallback ??
+              'This control is not visible right now. Continue to the next step, skip the guide or close it.'}
+          </p>
+        ) : null}
         <div className="tutorial-actions">
           <button className="btn btn-ghost btn-sm" onClick={skip} type="button">
             Skip tutorial
@@ -163,7 +199,8 @@ export function TutorialOverlay() {
               <ArrowLeft size={14} /> Previous
             </button>
             <button className="btn btn-primary btn-sm" onClick={next} type="button">
-              {stepIndex === active.steps.length - 1 ? 'Finish' : 'Next'} <ArrowRight size={14} />
+              {stepIndex === active.steps.length - 1 ? 'Finish' : missing ? 'Continue' : 'Next'}{' '}
+              <ArrowRight size={14} />
             </button>
           </span>
         </div>

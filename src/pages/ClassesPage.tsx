@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
@@ -21,13 +21,19 @@ import {
   updateSubject,
 } from '../data/actions';
 import { formatDate } from '../lib/format';
-import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useWorkspaceState, useWorkspaceStore, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
+import { useActiveContext } from '../app/selectors';
 type ModalKind = 'year' | 'term' | 'class' | 'reuse' | null;
 export function ClassesPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
+  const { collab, collabState } = useSync();
+  const context = useActiveContext();
+  const [sharedRoles, setSharedRoles] = useState<Record<string, string>>({});
+  const [rolesLoaded, setRolesLoaded] = useState(false);
+  const [newSubjectSchemeId, setNewSubjectSchemeId] = useState('');
   const [modal, setModal] = useState<ModalKind>(null);
   const [name, setName] = useState('');
   const [level, setLevel] = useState('');
@@ -39,10 +45,50 @@ export function ClassesPage() {
     Record<string, { assignedToMe: boolean; includeInOverall: boolean; teacherLabel: string }>
   >({});
   const [newSubjectName, setNewSubjectName] = useState('');
+  useEffect(() => {
+    if (collabState.status === 'local-only') {
+      setSharedRoles({});
+      setRolesLoaded(true);
+      return;
+    }
+    let active = true;
+    setRolesLoaded(false);
+    void collab
+      .classes()
+      .then((rows) => {
+        if (active) {
+          setSharedRoles(Object.fromEntries(rows.map((row) => [row.classId, row.role])));
+          setRolesLoaded(true);
+        }
+      })
+      .catch(() => {
+        // Offline or signed out: no role is known, so no admin control is shown.
+        if (active) setRolesLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [collab, collabState.status]);
+  // Device-only records belong to this teacher. In cloud mode a class that is
+  // shared with someone else is administered only by its Class Teacher. A class
+  // with no membership row is local-only and stays with this teacher. The
+  // backend enforces the same rule.
+  const canAdminister = (classId: string | null | undefined) => {
+    if (!classId) return false;
+    if (collabState.status === 'local-only') return true;
+    if (!rolesLoaded) return false;
+    const role = sharedRoles[classId];
+    return role === undefined || role === 'class_teacher';
+  };
   const subjectClass = workspace.classes.find((cls) => cls.id === subjectClassId) ?? null;
   const subjectClassSubjects = subjectClass
     ? workspace.subjects.filter((subject) => subject.classId === subjectClass.id)
     : [];
+  const subjectTerm = workspace.terms.find((term) => term.id === subjectClass?.termId);
+  const subjectYear = workspace.academicYears.find(
+    (year) => year.id === subjectTerm?.academicYearId,
+  );
+  const chosenScheme = workspace.schemes.find((scheme) => scheme.id === newSubjectSchemeId);
   const openSubjects = (classId: string) => {
     const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
     setSubjectDrafts(
@@ -58,6 +104,7 @@ export function ClassesPage() {
       ),
     );
     setNewSubjectName('');
+    setNewSubjectSchemeId('');
     setSubjectClassId(classId);
   };
   const draftFor = (subjectId: string) => {
@@ -72,6 +119,10 @@ export function ClassesPage() {
   };
   const saveSubjects = () => {
     if (!subjectClassId) return;
+    if (!canAdminister(subjectClassId)) {
+      toast('Only the Class Teacher can change subjects.', 'warning');
+      return;
+    }
     try {
       store.update((current) => {
         let next = current;
@@ -93,14 +144,20 @@ export function ClassesPage() {
     }
   };
   const addNewSubject = () => {
-    if (!subjectClassId) return;
-    if (!newSubjectName.trim()) {
-      toast('Enter a subject name.', 'warning');
+    if (!subjectClassId || !canAdminister(subjectClassId)) {
+      toast('Only the Class Teacher can add subjects.', 'warning');
       return;
     }
-    store.update((current) => addSubject(current, subjectClassId, newSubjectName.trim()));
-    setNewSubjectName('');
-    toast('Subject added. Choose whether you teach it below.', 'success');
+    try {
+      store.update((current) =>
+        addSubject(current, subjectClassId, newSubjectName.trim(), newSubjectSchemeId || undefined),
+      );
+      setNewSubjectName('');
+      setNewSubjectSchemeId('');
+      toast('Subject added with blank marks for every existing learner.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not add the subject.', 'error');
+    }
   };
   const open = (kind: ModalKind) => {
     setName('');
@@ -161,6 +218,16 @@ export function ClassesPage() {
             <Link className="btn" to="/import">
               <FileSpreadsheet size={15} /> Import workbook
             </Link>
+            {canAdminister(context.cls?.id ?? workspace.classes[0]?.id) ? (
+              <button
+                className="btn"
+                data-tour="classes-add-subject"
+                onClick={() => openSubjects(context.cls?.id ?? workspace.classes[0]!.id)}
+                type="button"
+              >
+                <BookOpen size={15} /> Add subject
+              </button>
+            ) : null}
             <button
               className="btn btn-primary"
               data-tour="classes-actions"
@@ -285,15 +352,17 @@ export function ClassesPage() {
                                           Use
                                         </button>
                                       ) : null}
-                                      <button
-                                        className="icon-btn"
-                                        title="Manage subjects"
-                                        aria-label={`Manage subjects for ${cls.name}`}
-                                        onClick={() => openSubjects(cls.id)}
-                                        type="button"
-                                      >
-                                        <BookOpen size={14} />
-                                      </button>
+                                      {canAdminister(cls.id) ? (
+                                        <button
+                                          className="icon-btn"
+                                          title="Manage and add subjects"
+                                          aria-label={`Manage subjects for ${cls.name}`}
+                                          onClick={() => openSubjects(cls.id)}
+                                          type="button"
+                                        >
+                                          <BookOpen size={14} />
+                                        </button>
+                                      ) : null}
                                       <button
                                         className="icon-btn"
                                         title="Reuse roster in a new term"
@@ -499,6 +568,39 @@ export function ClassesPage() {
               );
             })
           )}
+          <div className="card flat" style={{ padding: 12 }} data-tour="classes-add-subject-form">
+            <strong className="small">Add another subject</strong>
+            <p className="muted small mt-2">
+              Class: {subjectClass?.name ?? '—'} · Academic year: {subjectYear?.name ?? 'not set'} ·
+              Term: {subjectTerm?.name ?? 'not set'}
+            </p>
+            <Field
+              label="Assessment scheme"
+              hint="Choose a valid existing scheme, or leave the default selected to copy it. You must configure components and weights; MaSBA never invents a grading scheme."
+            >
+              <select
+                className="select"
+                value={newSubjectSchemeId}
+                onChange={(event) => setNewSubjectSchemeId(event.target.value)}
+                aria-label="Assessment scheme for new subject"
+              >
+                <option value="">Copy the default scheme</option>
+                {workspace.schemes.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} · {scheme.components.length} components
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p className="hint mt-2">
+              Review: {newSubjectName.trim() || 'new subject'} will be added to{' '}
+              {subjectClass?.name ?? 'this class'} ({subjectTerm?.name ?? 'term not set'}) using{' '}
+              {chosenScheme ? chosenScheme.name : 'the copied default scheme'}. Every existing
+              learner gets blank marks, never zero. Existing subjects, marks, schemes and results
+              are not changed. Overall results stay incomplete if any required subject has missing
+              marks.
+            </p>
+          </div>
           <div className="row">
             <input
               className="input"

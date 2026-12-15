@@ -129,7 +129,21 @@ A **pass rate** appears only if you set an official pass mark in Settings. MaSBA
 Open **Intelligence** for deeper analysis:
 
 - **Class overview** – averages, strongest and weakest subject, completion, learners with indicators.
-- **Gender analysis** – boys versus girls, with the number of learners in each group. Learners with no recorded gender are left out of that comparison. This is a description, not proof that gender caused a result.
+- **Gender analysis** – boys versus girls, with the number of learners in each group. Learners with no recorded gender are left out of that comparison and are named so you can set Boy or Girl on the Learners page. Differences are shown only when each group has at least 3 complete results. This is a description, not proof that gender caused a result.
+
+## Sorting and filtering learners
+
+The Learners page has two independent controls:
+
+- **Sort**: Name A–Z, Name Z–A, Overall position, or Original roster order.
+- **Filter by gender**: All learners, Boys, Girls, or Need gender.
+
+They work together, for example Girls sorted A–Z. Sorting changes only what you see; it never reorders or rewrites the saved learner records. A learner whose gender is missing or unrecognised shows a **Needs correction** badge. Open that learner and choose Boy or Girl. MaSBA never guesses gender from a name, and there is no third gender option.
+
+## Adding a subject after importing
+
+Open **Classes**, then **Add subject** (or the book icon on a class). Choose the class, confirm the year and term, type the subject name, and choose an assessment scheme or keep the default copy. Review the summary and confirm. Every existing learner gets blank marks for the new subject, never zero. Existing subjects, marks and schemes are not changed. Only the Class Teacher can add subjects to a shared class.
+
 - **Subject performance** – averages, spread, learners needing support and completion.
 - **Learner performance** – one learner's strengths, subjects needing support, history and notes.
 - **Strengths & weaknesses** – how many subjects each learner has in each category.

@@ -69,9 +69,23 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const user = await getViewer(ctx);
-    const { cls } = await assertClassPermission(ctx, user._id, args.classId, 'edit');
+    const { cls, membership } = await assertClassPermission(ctx, user._id, args.classId, 'edit');
+    if (classRole(membership.role) !== 'class_teacher') {
+      appError('FORBIDDEN', 'Only the Class Teacher can add subjects to a class.');
+    }
     const name = cleanName(args.name);
     if (!name) appError('VALIDATION', 'Enter a subject name.');
+    const existingSubjects = await ctx.db
+      .query('subjects')
+      .withIndex('by_classId', (q) => q.eq('classId', cls._id))
+      .collect();
+    if (
+      existingSubjects.some(
+        (subject) => cleanName(subject.name).toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      appError('VALIDATION', `A subject named ${name} already exists in this class.`);
+    }
     const components: {
       id?: string;
       name: string;
@@ -84,6 +98,9 @@ export const create = mutation({
     }
     for (const component of components) {
       if (!(component.max > 0)) appError('VALIDATION', 'Every component needs a positive maximum.');
+    }
+    if (args.examScaleMax !== undefined && !(args.examScaleMax > 0)) {
+      appError('VALIDATION', 'The examination scale maximum must be greater than zero.');
     }
     const now = nowIso();
     const schemeId = await ctx.db.insert('assessmentSchemes', {

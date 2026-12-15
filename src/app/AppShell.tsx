@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   ChevronsLeft,
@@ -10,8 +10,10 @@ import {
   GraduationCap,
   HeartHandshake,
   LayoutDashboard,
+  LayoutGrid,
   Settings,
   Table2,
+  Upload,
   BookOpen,
   MessageSquare,
   Undo2,
@@ -38,6 +40,9 @@ const NAV = [
   { to: '/messages', label: 'Messages', icon: MessageSquare },
   { to: '/help', label: 'Help', icon: BookOpen },
 ];
+// Every user-accessible route, including Import which has no desktop sidebar item.
+const ALL_SECTIONS = [...NAV, { to: '/import', label: 'Import workbook', icon: Upload }];
+
 const TITLES: Record<string, string> = {
   '/': 'Overview',
   '/classes': 'Classes',
@@ -74,7 +79,31 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
   const store = useWorkspaceStore();
   const context = useActiveContext();
   const location = useLocation();
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const sectionsRef = useRef<HTMLDivElement>(null);
   const { workspace } = state;
+
+  useEffect(() => {
+    setSectionsOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!sectionsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSectionsOpen(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if ((target as Element).closest?.('[data-all-sections-toggle]')) return;
+      if (!sectionsRef.current?.contains(target)) setSectionsOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [sectionsOpen]);
   const title = TITLES[location.pathname] ?? 'MaSBA';
   const terms = workspace.terms;
   const classes = workspace.classes.filter(
@@ -236,8 +265,6 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
           { to: '/marks', label: 'Marks', icon: Table2 },
           { to: '/results', label: 'Results', icon: ClipboardList },
-          { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-          { to: '/settings', label: 'More', icon: Settings },
         ].map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -249,7 +276,67 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
             <span>{label}</span>
           </NavLink>
         ))}
+        <button
+          type="button"
+          data-all-sections-toggle
+          className={
+            sectionsOpen || !['/', '/marks', '/results', '/settings'].includes(location.pathname)
+              ? 'active'
+              : ''
+          }
+          aria-expanded={sectionsOpen}
+          aria-controls="all-sections-menu"
+          onClick={() => setSectionsOpen((current) => !current)}
+        >
+          <LayoutGrid size={19} />
+          <span>All Sections</span>
+        </button>
+        <NavLink to="/settings" className={({ isActive }) => (isActive ? 'active' : '')}>
+          <Settings size={19} />
+          <span>More</span>
+        </NavLink>
       </nav>
+      {sectionsOpen ? (
+        <>
+          <div className="sections-backdrop" aria-hidden="true" />
+          <div
+            className="sections-sheet"
+            id="all-sections-menu"
+            ref={sectionsRef}
+            role="dialog"
+            aria-label="All Sections"
+          >
+            <div className="row-between" style={{ marginBottom: 10 }}>
+              <strong>All Sections</strong>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSectionsOpen(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <div className="sections-grid">
+              {ALL_SECTIONS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) => `sections-item ${isActive ? 'active' : ''}`}
+                  onClick={() => setSectionsOpen(false)}
+                >
+                  <Icon size={18} />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
+            <p className="hint mt-2">
+              Every section you can open is listed here. Marks and results stay available in the
+              bottom bar.
+            </p>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

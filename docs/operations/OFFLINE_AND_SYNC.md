@@ -76,7 +76,7 @@ Results calculated on the device are labelled provisional. Final positions come 
 
 ## 7. Privacy and residual risk
 
-- IndexedDB holds learner data in plaintext under the browser profile. Use a device lock, full-disk encryption and the in-app PIN lock.
+- IndexedDB holds learner data encrypted at rest with AES-GCM-256 once the data vault is enabled. The recovery passphrase unlocks it; the PIN lock is a separate convenience lock and does not encrypt data. Data is readable while the app is unlocked, so also use a device lock and full-disk encryption. A forgotten recovery passphrase makes local records unreadable; restore from a JSON, Drive or Convex backup.
 - Sign-out clears the local workspace, outbox and conflict records after confirmation.
 - A malicious extension or compromised device can read local data. The app cannot prevent that.
 - Service-worker caches hold only static assets, never learner records.

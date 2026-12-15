@@ -27,6 +27,7 @@ import { HelpPage } from './pages/HelpPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { TutorialProvider } from './tutorials/TutorialProvider';
 import { WelcomeTour } from './tutorials/WelcomeTour';
+import { InstallPrompt } from './app/InstallPrompt';
 import { Brand } from './components/Logo';
 import { EmptyState, Skeleton } from './components/ui';
 import { useWorkspaceState, useWorkspaceStore } from './app/hooks';
@@ -144,6 +145,7 @@ function AppRoutes() {
         </Route>
       </Routes>
       <WelcomeTour />
+      <InstallPrompt />
     </TutorialProvider>
   );
 }

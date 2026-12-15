@@ -100,6 +100,9 @@ jobs:
             --exclude playwright-report \
             --exclude coverage \
             --exclude convex/_generated \
+            --exclude docs/security/masba-zap-report.html \
+            --exclude docs/security/masba-zap-preview-report.html \
+            --exclude docs/security/masba-zap-staging-report.html \
             .
 
   e2e:

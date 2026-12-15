@@ -1,6 +1,7 @@
 import { BookOpen, CheckCircle2, PlayCircle, RotateCcw } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead } from '../components/ui';
+import { InstallGuidance } from '../app/InstallPrompt';
 import { useTutorial } from '../tutorials/hooks';
 import { TUTORIALS } from '../tutorials/content';
 
@@ -17,7 +18,7 @@ export function HelpPage() {
           </button>
         }
       />
-      <Card>
+      <Card data-tour="help-tutorials">
         <CardHead
           title="Learn MaSBA"
           subtitle="Each guide points at the real controls on the screen."
@@ -66,6 +67,13 @@ export function HelpPage() {
             );
           })}
         </div>
+      </Card>
+      <Card className="mt-4">
+        <CardHead
+          title="Install MaSBA"
+          subtitle="Open it from your home screen and work offline."
+        />
+        <InstallGuidance />
       </Card>
     </>
   );

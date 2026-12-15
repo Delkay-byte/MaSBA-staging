@@ -236,10 +236,12 @@ export function IntelligencePage() {
             <Card>
               <CardHead title="Subject averages" subtitle="Complete results, normalized to 100." />
               <BarChart
-                data={subjects.subjects.map((row) => ({
-                  label: row.subjectName,
-                  value: row.average ?? 0,
-                }))}
+                data={subjects.subjects
+                  .filter((row) => row.average !== null)
+                  .map((row) => ({
+                    label: row.subjectName,
+                    value: row.average ?? 0,
+                  }))}
                 max={100}
                 format={(value) => formatNumber(value)}
               />
@@ -313,10 +315,19 @@ export function IntelligencePage() {
                 </tbody>
               </table>
             </div>
-            <p className="hint mt-2">
-              {gender.unspecified.count} learner(s) have no recorded gender and are{' '}
-              {gender.unspecified.note}
-            </p>
+            {gender.boys.withResults < 3 || gender.girls.withResults < 3 ? (
+              <p className="hint mt-2">
+                One or both groups have fewer than 3 learners with results. Treat these averages as
+                descriptive only.
+              </p>
+            ) : null}
+            {gender.unspecified.count > 0 ? (
+              <p className="hint mt-2">
+                {gender.unspecified.count} learner(s) need correction:{' '}
+                {gender.unspecified.learners.map((item) => item.fullName).join(', ')}.{' '}
+                {gender.unspecified.note}
+              </p>
+            ) : null}
             <p className="hint">{gender.note}</p>
           </Card>
           <Card>
@@ -370,9 +381,9 @@ export function IntelligencePage() {
                       <td className="num">{formatNumber(row.girls.average)}</td>
                       <td className="num">{row.girls.count}</td>
                       <td className="num">
-                        {row.boys.average !== null && row.girls.average !== null
-                          ? formatNumber(row.boys.average - row.girls.average)
-                          : '—'}
+                        {row.boys.count >= 3 && row.girls.count >= 3
+                          ? formatNumber((row.boys.average ?? 0) - (row.girls.average ?? 0))
+                          : 'Small sample'}
                       </td>
                     </tr>
                   ))}
@@ -380,7 +391,8 @@ export function IntelligencePage() {
               </table>
             </div>
             <p className="hint mt-2">
-              Small groups can produce large differences by chance. No causal conclusion is drawn.
+              Differences are shown only when each group has at least 3 learners with complete
+              results. Small groups can still vary by chance. No causal conclusion is drawn.
             </p>
           </Card>
           <Card className="span-2">
@@ -394,8 +406,10 @@ export function IntelligencePage() {
                     <tr>
                       <th>Term</th>
                       <th>Class</th>
-                      <th className="num">Boys</th>
-                      <th className="num">Girls</th>
+                      <th className="num">Boys average</th>
+                      <th className="num">Boys n</th>
+                      <th className="num">Girls average</th>
+                      <th className="num">Girls n</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -404,7 +418,9 @@ export function IntelligencePage() {
                         <td>{row.termName}</td>
                         <td>{row.className}</td>
                         <td className="num">{formatNumber(row.boysAverage)}</td>
+                        <td className="num">{row.boysCount}</td>
                         <td className="num">{formatNumber(row.girlsAverage)}</td>
+                        <td className="num">{row.girlsCount}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -427,10 +443,12 @@ export function IntelligencePage() {
             }
           />
           <BarChart
-            data={subjects.subjects.map((row) => ({
-              label: row.subjectName,
-              value: row.average ?? 0,
-            }))}
+            data={subjects.subjects
+              .filter((row) => row.average !== null)
+              .map((row) => ({
+                label: row.subjectName,
+                value: row.average ?? 0,
+              }))}
             max={100}
             format={(value) => formatNumber(value)}
           />
@@ -945,10 +963,14 @@ export function IntelligencePage() {
                       </span>
                       <span>{formatNumber(component.averagePercentage)}%</span>
                     </div>
-                    <Progress
-                      value={(component.averagePercentage ?? 0) / 100}
-                      label={`${component.name} average`}
-                    />
+                    {component.averagePercentage !== null ? (
+                      <Progress
+                        value={component.averagePercentage / 100}
+                        label={`${component.name} average`}
+                      />
+                    ) : (
+                      <span className="faint small">No entered marks</span>
+                    )}
                   </div>
                 ))}
               </div>

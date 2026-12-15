@@ -127,7 +127,7 @@ See `docs/operations/OFFLINE_AND_SYNC.md` for the full contract.
 
 - Live Convex authentication and sync are unverified until the owner deploys.
 - Shared editing is implemented in the backend through incremental operations. The frontend still synchronises the owner's workspace as a snapshot; the incremental collaboration UI wiring remains outstanding.
-- IndexedDB is not application-encrypted. The PIN lock stores only a one-way verifier and protects against casual access.
+- IndexedDB is encrypted at rest with AES-GCM-256 when the data vault is enabled. The workspace, pending snapshot, recovery copy, outbox payloads, conflicts and raw drafts are sealed with a key wrapped by the recovery passphrase (PBKDF2-SHA-256, 310,000 iterations). The PIN lock is separate and stores only a one-way verifier; it does not encrypt data. Data is readable while the app is unlocked.
 - Workbook parsing runs on the main thread, bounded by file and row limits.
 - No DAST, independent penetration test or physical-device matrix has been completed.
 - Sentry browser SDK is implemented but disabled until a DSN is supplied. Prometheus/Grafana are not applicable to a managed backend we do not operate; Convex logs and dashboard are the substitute.

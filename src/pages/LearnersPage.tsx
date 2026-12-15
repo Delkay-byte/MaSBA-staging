@@ -11,7 +11,8 @@ import { formatNumber, initials, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
 import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
-type SortMode = 'name' | 'position';
+type SortMode = 'name-az' | 'name-za' | 'position' | 'roster';
+type GenderFilter = 'all' | 'boy' | 'girl' | 'needs-correction';
 export function LearnersPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -19,7 +20,9 @@ export function LearnersPage() {
   const context = useActiveContext();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | Learner['status']>('active');
-  const [sort, setSort] = useState<SortMode>('name');
+  const [sort, setSort] = useState<SortMode>('name-az');
+  const [genderFilter, setGenderFilter] = useState<GenderFilter>('all');
+  const [newGender, setNewGender] = useState<'boy' | 'girl'>('boy');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Learner | null>(null);
   const [viewing, setViewing] = useState<Learner | null>(null);
@@ -69,11 +72,21 @@ export function LearnersPage() {
     );
   }
   const allLearners = workspace.learners.filter((l) => l.classId === context.cls!.id);
+  const rosterIndex = new Map(allLearners.map((learner, index) => [learner.id, index]));
   const filtered = allLearners
     .filter((learner) => (status === 'all' ? true : learner.status === status))
+    .filter((learner) => {
+      if (genderFilter === 'all') return true;
+      if (genderFilter === 'needs-correction') {
+        return !learner.gender || learner.gender === 'unspecified';
+      }
+      return learner.gender === genderFilter;
+    })
     .filter((learner) => learner.fullName.toLowerCase().includes(query.toLowerCase().trim()))
     .sort((a, b) => {
-      if (sort === 'name') return a.fullName.localeCompare(b.fullName);
+      if (sort === 'name-az') return a.fullName.localeCompare(b.fullName);
+      if (sort === 'name-za') return b.fullName.localeCompare(a.fullName);
+      if (sort === 'roster') return (rosterIndex.get(a.id) ?? 0) - (rosterIndex.get(b.id) ?? 0);
       const pa = positionById.get(a.id)?.provisional ?? Number.MAX_SAFE_INTEGER;
       const pb = positionById.get(b.id)?.provisional ?? Number.MAX_SAFE_INTEGER;
       return pa - pb || a.fullName.localeCompare(b.fullName);
@@ -83,9 +96,10 @@ export function LearnersPage() {
       toast('Enter the learner name.', 'warning');
       return;
     }
-    store.update((current) => addLearner(current, context.cls!.id, name.trim()));
+    store.update((current) => addLearner(current, context.cls!.id, name.trim(), newGender));
     toast('Learner added.', 'success');
     setName('');
+    setNewGender('boy');
     setAdding(false);
   };
   const saveEdit = () => {
@@ -112,7 +126,9 @@ export function LearnersPage() {
         return [
           learner.id,
           learner.fullName,
-          learner.gender ?? 'unspecified',
+          learner.gender === 'boy' || learner.gender === 'girl'
+            ? learner.gender
+            : 'needs-correction',
           learner.status,
           position?.average ?? '',
           position?.provisional ?? '',
@@ -174,12 +190,26 @@ export function LearnersPage() {
             <select
               className="select"
               style={{ width: 150 }}
+              value={genderFilter}
+              onChange={(event) => setGenderFilter(event.target.value as GenderFilter)}
+              aria-label="Filter by gender"
+            >
+              <option value="all">All learners</option>
+              <option value="boy">Boys</option>
+              <option value="girl">Girls</option>
+              <option value="needs-correction">Need gender</option>
+            </select>
+            <select
+              className="select"
+              style={{ width: 150 }}
               value={sort}
               onChange={(event) => setSort(event.target.value as SortMode)}
               aria-label="Sort learners"
             >
-              <option value="name">Sort by name</option>
-              <option value="position">Sort by position</option>
+              <option value="name-az">Name A–Z</option>
+              <option value="name-za">Name Z–A</option>
+              <option value="position">Overall position</option>
+              <option value="roster">Original roster order</option>
             </select>
           </div>
           <span className="muted small">{filtered.length} shown</span>
@@ -188,7 +218,7 @@ export function LearnersPage() {
           <EmptyState
             icon={<Users size={22} />}
             title="No learners match"
-            description="Change the search or filter, or add a learner."
+            description="No learner matches the current search, status or gender filter. Change the filter, or add a learner."
           />
         ) : (
           <div className="table-wrap" tabIndex={0}>
@@ -197,6 +227,7 @@ export function LearnersPage() {
                 <tr>
                   <th>Learner</th>
                   <th>Status</th>
+                  <th>Gender</th>
                   <th className="num">Average</th>
                   <th className="num">Overall position</th>
                   <th />
@@ -234,6 +265,13 @@ export function LearnersPage() {
                         >
                           {learner.status}
                         </Badge>
+                      </td>
+                      <td>
+                        {learner.gender === 'boy' || learner.gender === 'girl' ? (
+                          <Badge tone="default">{learner.gender === 'boy' ? 'Boy' : 'Girl'}</Badge>
+                        ) : (
+                          <Badge tone="warning">Needs correction</Badge>
+                        )}
                       </td>
                       <td className="num">{formatNumber(position?.average)}</td>
                       <td className="num">
@@ -316,6 +354,28 @@ export function LearnersPage() {
             autoFocus
           />
         </Field>
+        <Field label="Gender" hint="Required. Used only for descriptive group analysis.">
+          <div className="row" role="radiogroup" aria-label="Gender">
+            <label className="row" style={{ gap: 6 }}>
+              <input
+                type="radio"
+                name="new-learner-gender"
+                checked={newGender === 'boy'}
+                onChange={() => setNewGender('boy')}
+              />
+              Boy
+            </label>
+            <label className="row" style={{ gap: 6 }}>
+              <input
+                type="radio"
+                name="new-learner-gender"
+                checked={newGender === 'girl'}
+                onChange={() => setNewGender('girl')}
+              />
+              Girl
+            </label>
+          </div>
+        </Field>
       </Modal>
       <Modal
         open={editing !== null}
@@ -355,7 +415,7 @@ export function LearnersPage() {
         </Field>
         <Field
           label="Gender"
-          hint="Optional. Used only for descriptive group analysis. Never inferred from a name."
+          hint="Set Boy or Girl when it is missing. There is no third gender category. Never inferred from a name."
         >
           <select
             className="select"
@@ -364,7 +424,7 @@ export function LearnersPage() {
               setEditGender(event.target.value as 'boy' | 'girl' | 'unspecified')
             }
           >
-            <option value="unspecified">Prefer not to specify / not recorded</option>
+            <option value="unspecified">Not recorded — needs correction</option>
             <option value="boy">Boy</option>
             <option value="girl">Girl</option>
           </select>

@@ -115,6 +115,8 @@ Allowed values: PASS, FAIL, NOT TESTED. The owner fills this after staging is pu
 
 ### During the test
 
+- If MaSBA offers an **Install MaSBA** dialog, tap **Install**. Tap **Not now** to be asked again only after a later update.
+- If no dialog appears, use the browser menu (Android) or Share → Add to Home Screen (iPhone Safari). Settings and Help show the right instructions for the current browser.
 - Keep the phone charged and connected for the first sign-in.
 - Turn on airplane mode only when the guide asks.
 - Take a screenshot of any error, but never of real learner names.
@@ -123,3 +125,15 @@ Allowed values: PASS, FAIL, NOT TESTED. The owner fills this after staging is pu
 ### Tablet
 
 Repeat the install steps on a tablet if available. Check that the marks table scrolls sideways without hiding the learner name column.
+
+## Phase 11 owner-reported defects
+
+| Defect                                      | Local status                                                                                                 | Phone retest                                          |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| Tutorial Next did not change page on mobile | **FIXED LOCALLY**: route-aware steps, waits for the target, fallback, no card/target overlap                 | Retest on the phone                                   |
+| Notification panel cut off on the left      | **FIXED LOCALLY**: viewport-clamped portal placement with safe-area insets, tested at 320/360/390 px         | Retest after sign-in works                            |
+| No PWA install prompt                       | **IMPLEMENTED LOCALLY**: captured `beforeinstallprompt`, Install / Not now, platform guidance                | Retest on the phone                                   |
+| Google sign-in shows "Failed to fetch"      | **ROOT CAUSE FOUND LOCALLY**: the CSP blocked the Convex host. CSP fixed and classified error messages added | **OWNER ACTION REQUIRED** on staging after the update |
+| No learner sorting / gender filter          | **IMPLEMENTED LOCALLY**: A–Z, Z–A, roster order; All / Boys / Girls / Need gender                            | Review on the phone                                   |
+| Mobile sections hidden in Settings          | **IMPLEMENTED LOCALLY**: All Sections menu lists every route                                                 | Review on the phone                                   |
+| Cannot add a subject after import           | **IMPLEMENTED LOCALLY**: Add subject with scheme choice, duplicate check, blank marks                        | Review on the phone                                   |

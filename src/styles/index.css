@@ -28,6 +28,8 @@
   --radius: 16px;
   --radius-sm: 10px;
   --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --masba-safe-left: env(safe-area-inset-left, 0px);
+  --masba-safe-right: env(safe-area-inset-right, 0px);
 }
 
 * {
@@ -1483,22 +1485,70 @@ details.accordion .accordion-body {
     gap: 2px;
     justify-content: space-around;
   }
-  .mobile-nav a {
+  .mobile-nav a,
+  .mobile-nav button {
     display: grid;
     justify-items: center;
     gap: 2px;
     font-size: 9.5px;
     color: var(--text-faint);
     padding: 5px 7px;
+    border: 0;
     border-radius: 8px;
     min-width: 54px;
+    background: transparent;
+    cursor: pointer;
   }
-  .mobile-nav a.active {
+  .mobile-nav a.active,
+  .mobile-nav button.active {
     color: #dce6ff;
     background: var(--blue-soft);
   }
-  .mobile-nav a:hover {
+  .mobile-nav a:hover,
+  .mobile-nav button:hover {
     text-decoration: none;
+  }
+  .sections-backdrop {
+    position: fixed;
+    inset: 0 0 64px;
+    z-index: 69;
+    background: rgba(6, 9, 16, 0.66);
+  }
+  .sections-sheet {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 70;
+    max-height: 62vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 14px;
+    background: #161d2d;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .sections-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sections-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    color: var(--text);
+    background: var(--surface-soft);
+    font-size: 13px;
+  }
+  .sections-item.active {
+    border-color: var(--blue-strong);
+    background: var(--blue-soft);
   }
   .content {
     padding: 20px 18px 96px;
@@ -1951,17 +2001,14 @@ h3 {
   text-align: center;
 }
 .notification-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: min(360px, calc(100vw - 24px));
-  max-height: 70vh;
+  position: fixed;
   overflow: auto;
+  overscroll-behavior: contain;
   background: #161d2d;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  z-index: 60;
+  z-index: 95;
 }
 .notification-head {
   display: flex;
@@ -1977,6 +2024,7 @@ h3 {
   display: flex;
   gap: var(--space-3);
   width: 100%;
+  overflow-wrap: anywhere;
   text-align: left;
   padding: 10px 12px;
   background: transparent;

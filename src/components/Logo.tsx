@@ -15,13 +15,13 @@ export function LogoMark({ size = 38, className }: { size?: number; className?: 
   );
 }
 
-export function Brand({ subtitle = 'BloomCore Technologies' }: { subtitle?: string }) {
+export function Brand({ subtitle }: { subtitle?: string }) {
   return (
     <span className="brand">
-      <LogoMark />
-      <span>
+      <LogoMark size={44} className="brand-mark" />
+      <span className="brand-text">
         <span className="brand-name">MaSBA</span>
-        <span className="brand-sub">{subtitle}</span>
+        {subtitle ? <span className="brand-sub">{subtitle}</span> : null}
       </span>
     </span>
   );

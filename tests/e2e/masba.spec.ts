@@ -549,3 +549,17 @@ test('notification bell and teacher messages page are reachable', async ({ page 
   await page.goto('/#/help');
   await expect(page.getByRole('heading', { name: 'Help and tutorials' })).toBeVisible();
 });
+
+test('the sidebar collapses and remembers the choice', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'The sidebar toggle is desktop-only.');
+  await enterApp(page);
+  const shell = page.locator('.app-shell');
+  await expect(shell).not.toHaveClass(/sidebar-collapsed/);
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(shell).toHaveClass(/sidebar-collapsed/);
+  await expect(page.locator('.sidebar-footer')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.app-shell')).toHaveClass(/sidebar-collapsed/);
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(page.locator('.app-shell')).not.toHaveClass(/sidebar-collapsed/);
+});

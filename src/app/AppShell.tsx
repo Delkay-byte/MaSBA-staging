@@ -1,7 +1,9 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Archive,
+  ChevronsLeft,
+  ChevronsRight,
   BarChart3,
   Brain,
   ClipboardList,
@@ -51,8 +53,24 @@ const TITLES: Record<string, string> = {
   '/messages': 'Messages',
   '/import': 'Import workbook',
 };
+const SIDEBAR_KEY = 'masba.sidebar.collapsed';
+
 export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
   const state = useWorkspaceState();
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
+    } catch {
+      // Private browsing can block storage; the toggle still works this session.
+    }
+  }, [collapsed]);
   const store = useWorkspaceStore();
   const context = useActiveContext();
   const location = useLocation();
@@ -69,14 +87,26 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
     }));
   };
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <a className="sr-only" href="#main-content">
         Skip to main content
       </a>
       <aside className="sidebar" aria-label="Main navigation">
-        <NavLink to="/" className="brand" aria-label="MaSBA home">
-          <Brand />
-        </NavLink>
+        <div className="sidebar-top">
+          <NavLink to="/" className="brand" aria-label="MaSBA home">
+            <Brand />
+          </NavLink>
+          <button
+            className="icon-btn sidebar-toggle"
+            onClick={() => setCollapsed((current) => !current)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            type="button"
+          >
+            {collapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+          </button>
+        </div>
         <nav className="nav" aria-label="Sections">
           <span className="nav-label">Workspace</span>
           {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -87,7 +117,7 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
               data-tour={`nav-${to === '/' ? 'overview' : to.slice(1)}`}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             >
-              <Icon size={17} /> {label}
+              <Icon size={17} /> <span className="nav-text">{label}</span>
             </NavLink>
           ))}
         </nav>
@@ -163,6 +193,9 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
             <span>{context.learners.length} learners</span>
             <span>{context.subjects.length} subjects</span>
           </div>
+        </div>
+        <div className="sidebar-footer">
+          <span>BloomCore Technologies</span>
         </div>
       </aside>
       <div className="main">

@@ -2086,3 +2086,66 @@ h3 {
     max-width: 90%;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Sidebar: brand, footer and collapse                                  */
+/* ------------------------------------------------------------------ */
+.sidebar {
+  transition:
+    width var(--motion-base) var(--ease-out),
+    flex-basis var(--motion-base) var(--ease-out);
+}
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.sidebar-toggle {
+  flex: none;
+}
+.brand-mark {
+  width: 44px;
+  height: 44px;
+}
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.app-shell.sidebar-collapsed .sidebar {
+  width: 76px;
+  flex-basis: 76px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.app-shell.sidebar-collapsed .brand-text,
+.app-shell.sidebar-collapsed .nav-text,
+.app-shell.sidebar-collapsed .nav-label,
+.app-shell.sidebar-collapsed .context-card,
+.app-shell.sidebar-collapsed .sidebar-footer {
+  display: none;
+}
+.app-shell.sidebar-collapsed .sidebar-top {
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-shell.sidebar-collapsed .brand {
+  justify-content: center;
+  padding: 2px 0;
+}
+.app-shell.sidebar-collapsed .nav-item {
+  justify-content: center;
+  padding: 10px;
+}
+@media (max-width: 900px) {
+  .sidebar-toggle {
+    display: none;
+  }
+}

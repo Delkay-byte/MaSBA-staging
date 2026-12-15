@@ -145,6 +145,55 @@ describe('buildConflictReview', () => {
     expect(review.explanation).toMatch(/could not be loaded/i);
   });
 
+  it('describes a subject finalization with subject and class context', () => {
+    const base = makeWorkspace({ learnerNames: ['A'] });
+    const local = structuredClone(base);
+    const finId = 'final_subject_subject_1';
+    local.finalizations[finId] = {
+      id: finId,
+      scope: 'subject',
+      subjectId: 'subject_1',
+      classId: 'class_1',
+      finalizedAt: '2026-12-15T12:37:41.370Z',
+      finalizedBy: 'teacher',
+    };
+    const cloud = structuredClone(base);
+    cloud.finalizations[finId] = {
+      id: finId,
+      scope: 'subject',
+      subjectId: 'subject_1',
+      classId: 'class_1',
+      finalizedAt: '2026-12-14T09:00:00.000Z',
+      finalizedBy: 'teacher',
+      note: 'Cloud note',
+    };
+    const review = buildConflictReview({
+      conflict: conflictFor(local, {
+        changes: [{ entityType: 'finalization', entityId: finId, action: 'create' }],
+      }),
+      cloudWorkspace: cloud,
+    });
+    expect(review.records[0].title).toContain('finalization');
+    expect(review.records[0].title).toContain('English Language');
+    expect(review.records[0].context.join(' ')).toContain('Basic One');
+    const at = review.records[0].fields.find((f) => f.key === 'finalizedAt');
+    expect(at?.local).toBe('2026-12-15T12:37:41.370Z');
+    expect(at?.cloud).toBe('2026-12-14T09:00:00.000Z');
+  });
+
+  it('explains an auth-caused cloud load failure without claiming absence', () => {
+    const local = makeWorkspace({ learnerNames: ['A'] });
+    const review = buildConflictReview({
+      conflict: conflictFor(local),
+      cloudWorkspace: null,
+      cloudUnavailableReason: 'auth-required',
+    });
+    expect(review.cloudUnavailableReason).toBe('auth-required');
+    expect(review.explanation).toMatch(/not signed in/i);
+    expect(review.explanation).toMatch(/does not mean/i);
+    expect(review.records[0].cloudExists).toBe(false);
+  });
+
   it('fingerprint changes when the local copy changes', () => {
     expect(fingerprintText('{"a":1}')).not.toBe(fingerprintText('{"a":2}'));
     expect(fingerprintText('same')).toBe(fingerprintText('same'));

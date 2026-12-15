@@ -340,3 +340,7 @@ Report: `docs/release/CONFLICT_RESOLUTION_REPORT.md`.
 ## 20. Conflict-resolution staging publication - 15 December 2026
 
 Report: `docs/release/CONFLICT_PUBLICATION_REPORT.md`. Source commit `06f8566`; staging deployment commit `1f18d0e`; Actions run `49647891894` success. Full unit suite 242/242 (pull-test timeout raised to 300s with justification; seeding cost, assertions unchanged). No backend deployment required. Owner conflict inspection/resolution remains **OWNER ACTION REQUIRED** on device. Production **NO-GO**.
+
+## 21. Final sync closure candidate - 15 December 2026
+
+Report: `docs/release/FINAL_SYNC_CLOSURE_REPORT.md`. Shared auth state, bounded collaboration batching (server 500 limit), same-value no-op ordering, structural-import queue suppression, disabled-until-loaded conflict choices, finalization context/consequences, and a redacted sync diagnostic. **Not published**; requires separate approval including the development Convex deploy for `convex/collab.ts`. Owner's 1,327 collaboration operations preserved untouched on device. Production **NO-GO**.

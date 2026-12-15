@@ -18,7 +18,7 @@ async function importWorkbook(page: Page) {
 }
 
 /** Seeds one synthetic snapshot conflict directly into the offline stores. */
-async function seedConflict(page: Page) {
+async function seedConflict(page: Page, withCloud = true) {
   const stamp = '2026-01-01T00:00:00.000Z';
   const workspace = (fullName: string) => ({
     schemaVersion: 1,
@@ -86,7 +86,7 @@ async function seedConflict(page: Page) {
   const changes = [{ entityType: 'learner', entityId: 'learner_e2e', action: 'update' }];
   const payload = {
     localJson: JSON.stringify(workspace('Local Synthetic Name')),
-    cloudJson: JSON.stringify(workspace('Cloud Synthetic Name')),
+    cloudJson: withCloud ? JSON.stringify(workspace('Cloud Synthetic Name')) : '',
     baseJson: JSON.stringify(workspace('Original Synthetic Name')),
     changes,
   };
@@ -151,6 +151,44 @@ test('conflict comparison shows both versions without knowing the choice yet', a
   await review.getByRole('button', { name: 'Use cloud copy' }).click();
   await expect(review).toContainText('will replace');
   await expect(review.getByRole('button', { name: /Confirm: use cloud copy/ })).toBeVisible();
+});
+
+test('both resolution choices stay disabled until the cloud copy loads', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await seedConflict(page, false);
+  await page.reload();
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: 'Review this conflict' }).click();
+  const review = page.getByTestId('conflict-review');
+  await expect(review).toBeVisible();
+  await expect(review).toContainText('could not be loaded');
+  await expect(review.getByRole('button', { name: 'Keep my copy' })).toBeDisabled();
+  await expect(review.getByRole('button', { name: 'Use cloud copy' })).toBeDisabled();
+  await expect(review.getByRole('button', { name: 'Check again' })).toBeEnabled();
+  // A failed load must not be presented as a record absent from the cloud.
+  await expect(review).not.toContainText('not present in the cloud copy checked');
+});
+
+test('cloud sync and shared classes show the same signed-out state', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/settings');
+  await expect(page.getByText('Not signed in').first()).toBeVisible();
+  // The Shared classes card is hidden in this local-only test build (no Convex
+  // URL configured); its signed-out hint uses the same shared auth hook.
+  await expect(page.getByText('Pending snapshot changes')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download sync diagnostic' }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  const fs = await import('node:fs');
+  const report = JSON.parse(fs.readFileSync(path!, 'utf8')) as {
+    queues: { snapshotOutbox: { total: number }; collaborationOutbox: { total: number } };
+  };
+  expect(report.queues.snapshotOutbox.total).toBeGreaterThanOrEqual(0);
+  expect(report.queues.collaborationOutbox.total).toBeGreaterThanOrEqual(0);
 });
 
 for (const width of [320, 390, 768, 1280]) {

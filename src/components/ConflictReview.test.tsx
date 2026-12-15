@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeWorkspace, setMark } from '../test/factories';
-import { buildConflictReview } from '../offline/conflictReview';
+import { buildConflictReview, type ConflictReview } from '../offline/conflictReview';
 import { ConflictReviewCard } from './ConflictReview';
 
 function review() {
@@ -53,6 +53,56 @@ describe('ConflictReviewCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm: keep my copy' }));
     expect(onKeepLocal).toHaveBeenCalledTimes(1);
     expect(onUseCloud).not.toHaveBeenCalled();
+  });
+
+  it('disables both choices when the cloud copy could not be loaded', () => {
+    const noCloud: ConflictReview = {
+      ...review(),
+      hasCloudVersion: false,
+      serverSnapshotRevision: undefined,
+      cloudUnavailableReason: 'auth-required',
+      explanation: 'This device is not signed in, so the current cloud copy could not be checked.',
+    };
+    render(
+      <ConflictReviewCard
+        review={noCloud}
+        busy={false}
+        onKeepLocal={vi.fn()}
+        onUseCloud={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(/not signed in/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Keep my copy' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Use cloud copy' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Check again' })).toHaveProperty('disabled', false);
+    // A failed load must never be presented as a record absent from the cloud.
+    expect(screen.queryByText(/not present in the cloud copy checked/)).toBeNull();
+  });
+
+  it('explains the finalization effect before confirming', () => {
+    const fin = review();
+    fin.records = [
+      {
+        ...fin.records[0],
+        entityType: 'finalization',
+        entityId: 'final_subject_subject_1',
+        typeLabel: 'Finalization',
+        title: 'Subject results finalization — English Language',
+      },
+    ];
+    render(
+      <ConflictReviewCard
+        review={fin}
+        busy={false}
+        onKeepLocal={vi.fn()}
+        onUseCloud={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my copy' }));
+    expect(screen.getByText(/Finalization effect/)).toBeTruthy();
+    expect(screen.getByText(/cannot accept mark changes until/)).toBeTruthy();
   });
 
   it('explains the cloud choice consequences before applying it', () => {

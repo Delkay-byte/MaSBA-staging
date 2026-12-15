@@ -40,6 +40,11 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
   for (const [key, mark] of Object.entries(next.marks ?? {})) {
     const old = (previous.marks ?? {})[key];
     if (old && old.value === mark.value) continue;
+    // Marks first created by a structural edit (import, new learner/class)
+    // travel with the workspace snapshot, which the collaboration API cannot
+    // use to create their learner/subject scaffolding. Queuing one operation
+    // per imported mark only duplicates the snapshot on the server.
+    if (!old && structuralChange) continue;
     const classId = findClassId(next, mark.subjectId);
     if (!classId) {
       structuralChange = true;

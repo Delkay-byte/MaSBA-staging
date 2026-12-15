@@ -49,6 +49,8 @@ export interface ConflictReview {
   hasCloudVersion: boolean;
   /** Short fingerprint of the reviewed local copy, for stale-choice checks. */
   localFingerprint: string;
+  /** Why the cloud copy could not be loaded, when it could not. */
+  cloudUnavailableReason?: 'auth-required' | 'unavailable';
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -258,6 +260,25 @@ function describeRecord(
   if (entityType === 'settings') {
     return { title: 'School settings', context: [] };
   }
+  if (entityType === 'finalization') {
+    const fin =
+      recordOf(workspaces.local, 'finalization', entityId) ??
+      recordOf(workspaces.cloud, 'finalization', entityId) ??
+      recordOf(workspaces.base, 'finalization', entityId);
+    const subjectId = fin?.subjectId as string | undefined;
+    const subjectName = pick((w) => nameOf(w, 'subjects', subjectId ?? ''));
+    const scope = fin?.scope === 'overall' ? 'Overall results' : 'Subject results';
+    const classId =
+      (fin?.classId as string | undefined) ??
+      pick((w) => w.subjects?.find((row) => row.id === subjectId)?.classId);
+    return {
+      title: subjectName ? `${scope} finalization — ${subjectName}` : `${scope} finalization`,
+      context: [
+        ...(subjectName ? [`Subject: ${subjectName}`] : []),
+        ...classContext(workspaces.local ?? workspaces.cloud, classId),
+      ],
+    };
+  }
   const collectionByType = {
     subject: 'subjects',
     scheme: 'schemes',
@@ -325,6 +346,7 @@ export interface BuildConflictReviewInput {
   operation?: OutboxOperation | null;
   /** Fetched cloud copy for review; null when it could not be loaded. */
   cloudWorkspace: Workspace | null;
+  cloudUnavailableReason?: 'auth-required' | 'unavailable';
 }
 
 export function buildConflictReview(input: BuildConflictReviewInput): ConflictReview {
@@ -368,7 +390,9 @@ export function buildConflictReview(input: BuildConflictReviewInput): ConflictRe
       ? `the ${records[0].typeLabel.toLowerCase()} “${records[0].title}”`
       : `${records.length} records`;
   const explanation = !cloudWorkspace
-    ? 'This device has a local change based on an older cloud revision, and the cloud has moved on since. The cloud copy could not be loaded for comparison yet, so no version is shown as checked. Your local copy is preserved.'
+    ? input.cloudUnavailableReason === 'auth-required'
+      ? 'This device is not signed in, so the current cloud copy could not be checked. Sign in with Google in Cloud Sync above, then choose “Check again”. Your local copy is preserved and nothing has been overwritten. A failed check does not mean the record is missing from the cloud.'
+      : 'This device has a local change based on an older cloud revision, and the cloud has moved on since. The cloud copy could not be loaded for comparison yet, so no version is shown as checked. Your local copy is preserved. A failed check does not mean the record is missing from the cloud.'
     : baseAvailable
       ? `Both this device and the cloud changed ${recordText} since revision ${conflict.baseRevision ?? 'the original copy'}. Neither version has been overwritten. Compare the values, then choose which copy to keep.`
       : `This device has a local change to ${recordText} based on an older cloud revision, and the cloud is now at revision ${conflict.serverSnapshotRevision ?? conflict.serverRevision}. The original value from before both changes is not stored, so only the two current versions can be compared. Neither version has been overwritten.`;
@@ -383,5 +407,8 @@ export function buildConflictReview(input: BuildConflictReviewInput): ConflictRe
     serverSnapshotRevision: conflict.serverSnapshotRevision,
     hasCloudVersion: cloudWorkspace !== null,
     localFingerprint: fingerprintText(conflict.localWorkspaceJson ?? ''),
+    ...(cloudWorkspace
+      ? {}
+      : { cloudUnavailableReason: input.cloudUnavailableReason ?? 'unavailable' }),
   };
 }

@@ -23,7 +23,9 @@ import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
 import { clearOfflineData, listAllConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
-import { clearGoogleIdToken, getGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
+import { clearGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
+import { googleAuthLabel, useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
+import { collectSyncDiagnostic, syncDiagnosticFileName } from '../offline/syncDiagnostics';
 import { classifySignInError, recentCspViolation, signInMessage } from '../cloud/cloudErrors';
 import { SharedClassesCard } from '../components/SharedClassesCard';
 import { ConflictReviewCard } from '../components/ConflictReview';
@@ -104,7 +106,8 @@ export function SettingsPage() {
       setResolvingReviews((current) => current.filter((id) => id !== operationId));
     }
   };
-  const [cloudSignedIn, setCloudSignedIn] = useState(Boolean(getGoogleIdToken()));
+  const googleAuthStatus = useGoogleAuthStatus();
+  const cloudSignedIn = googleAuthStatus === 'signed-in';
   const googleButtonRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -120,9 +123,9 @@ export function SettingsPage() {
         toast(signInMessage(failure === 'unknown' ? 'bootstrap-failed' : failure), 'error');
         return;
       }
-      setCloudSignedIn(true);
       try {
         await sync.engine.syncNow();
+        await sync.collab.syncNow();
         toast('Signed in for cloud sync.', 'success');
       } catch {
         toast(
@@ -533,7 +536,7 @@ export function SettingsPage() {
           </div>
           <div className="row-between small">
             <span className="muted">Cloud sign-in</span>
-            <span>{sync.state.cloudSignedIn ? 'Signed in' : 'Not signed in'}</span>
+            <span>{googleAuthLabel(googleAuthStatus)}</span>
           </div>
           <div className="row-between small">
             <span className="muted">Download (pull)</span>
@@ -547,9 +550,13 @@ export function SettingsPage() {
             <span>{sync.state.pushStatus}</span>
           </div>
           <div className="row-between small">
-            <span className="muted">Pending changes</span>
+            <span className="muted">Pending snapshot changes</span>
             <span>{sync.state.pendingCount}</span>
           </div>
+          <p className="hint">
+            Snapshot changes are whole-workspace uploads. Shared classes counts its own
+            single-record queue separately below.
+          </p>
           <div className="row-between small">
             <span className="muted">Conflicts needing attention</span>
             <span>{sync.state.conflictCount}</span>
@@ -645,9 +652,35 @@ export function SettingsPage() {
             >
               Pull from cloud
             </button>
+            <button
+              className="btn btn-sm"
+              onClick={async () => {
+                try {
+                  const report = await collectSyncDiagnostic();
+                  downloadTextFile(
+                    syncDiagnosticFileName(),
+                    JSON.stringify(report, null, 2),
+                    'application/json',
+                  );
+                  toast(
+                    'Sync diagnostic downloaded. It contains counts only, no marks.',
+                    'success',
+                  );
+                } catch (error) {
+                  toast(
+                    error instanceof Error ? error.message : 'Could not create the diagnostic.',
+                    'error',
+                  );
+                }
+              }}
+              type="button"
+            >
+              Download sync diagnostic
+            </button>
             <span className="hint">
               Pull downloads the school records. It is not the same as Keep my copy or Use cloud
-              copy, which decide one conflicting record.
+              copy, which decide one conflicting record. The diagnostic contains counts and record
+              IDs only — no learner names, marks, or tokens.
             </span>
             {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
               cloudSignedIn ? (
@@ -655,7 +688,6 @@ export function SettingsPage() {
                   className="btn btn-sm"
                   onClick={() => {
                     clearGoogleIdToken();
-                    setCloudSignedIn(false);
                     toast('Google sign-in cleared for this session.', 'success');
                   }}
                   type="button"

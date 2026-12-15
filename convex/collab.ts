@@ -133,9 +133,7 @@ async function applyMark(
 ): Promise<{ outcome: Outcome; subject: Doc<'subjects'> }> {
   const subject = await findSubject(ctx, op.classId, op.subjectClientId);
   await assertSubjectPermission(ctx, userId, subject._id, 'enterMarks');
-  await assertNotFinalized(ctx, subject.classId, subject._id);
   const learner = await findLearner(ctx, op.classId, op.learnerClientId);
-  if (learner.status !== 'active') throw new Error('Learner is not active in this class.');
   const scheme = await ctx.db.get(subject.schemeId);
   if (!scheme) throw new Error('Assessment scheme not found.');
   const component = await ctx.db
@@ -157,6 +155,18 @@ async function applyMark(
     )
     .collect();
   const current = existingRows.find((row) => row.componentId === component._id);
+  // Already-achieved values are an idempotent no-op, even when the caller's
+  // base is stale (for example marks first delivered by a workspace snapshot
+  // and later replayed as collaboration operations) or the subject has since
+  // been finalized. No write happens on this path.
+  if (current && current.value === op.value) {
+    return {
+      subject,
+      outcome: { status: 'applied', serverRevision: current.revision, changed: false },
+    };
+  }
+  await assertNotFinalized(ctx, subject.classId, subject._id);
+  if (learner.status !== 'active') throw new Error('Learner is not active in this class.');
   if (current && current.value !== op.baseValue) {
     return {
       subject,
@@ -167,12 +177,6 @@ async function applyMark(
         currentValue: current.value,
         message: `This mark changed on another device (current value ${current.value ?? 'blank'}, revision ${current.revision}).`,
       },
-    };
-  }
-  if (current && current.value === op.value) {
-    return {
-      subject,
-      outcome: { status: 'applied', serverRevision: current.revision, changed: false },
     };
   }
   const now = nowIso();

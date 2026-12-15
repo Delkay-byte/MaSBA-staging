@@ -133,6 +133,41 @@ describe('collaboration operation planning', () => {
     expect(plan.operations).toHaveLength(0);
   });
 
+  it('does not queue new-mark operations for a structural import (snapshot carries them)', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.learners.push({
+      ...previous.learners[0]!,
+      id: 'learner_2',
+      fullName: 'Imported Synthetic Learner',
+    });
+    next.marks['subject_1::learner_2::c1'] = {
+      learnerId: 'learner_2',
+      subjectId: 'subject_1',
+      componentId: 'c1',
+      value: 15,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const plan = planCollabOperations(previous, next);
+    expect(plan.structuralChange).toBe(true);
+    expect(plan.operations).toHaveLength(0);
+  });
+
+  it('still queues a first mark entered without structural change', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.marks['subject_1::learner_1::c1'] = {
+      learnerId: 'learner_1',
+      subjectId: 'subject_1',
+      componentId: 'c1',
+      value: 15,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const plan = planCollabOperations(previous, next);
+    expect(plan.structuralChange).toBe(false);
+    expect(plan.operations).toHaveLength(1);
+  });
+
   it('produces nothing when the workspace did not change', () => {
     const previous = workspace();
     const plan = planCollabOperations(previous, structuredClone(previous));

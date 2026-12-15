@@ -396,6 +396,27 @@ describe('staged workspace pull', () => {
     engine.dispose();
   });
 
+  it('reports an auth-caused cloud load failure in the conflict review', async () => {
+    const { CloudAuthError: AuthError } = await import('./syncEngine');
+    const gateway = new ScriptedGateway();
+    gateway.handler = () => new AuthError('Sign in with Google to use cloud sync.');
+    const engine = await engineWith(gateway);
+    await queueThree(engine);
+    const operation = (await listOperations())[0];
+    await updateOperation(operation.operationId, { status: 'conflict' });
+    await saveConflict({
+      operationId: operation.operationId,
+      localWorkspaceJson: operation.workspaceJson,
+      serverRevision: 5,
+      detectedAt: new Date().toISOString(),
+    });
+    const review = await engine.loadConflictReview(operation.operationId);
+    expect(review.hasCloudVersion).toBe(false);
+    expect(review.cloudUnavailableReason).toBe('auth-required');
+    expect(review.explanation).toMatch(/not signed in/i);
+    engine.dispose();
+  });
+
   it('keep-local resolves only after the cloud acknowledges the push', async () => {
     const gateway = new ScriptedGateway();
     let pushes = 0;

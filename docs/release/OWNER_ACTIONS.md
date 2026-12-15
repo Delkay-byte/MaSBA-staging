@@ -95,3 +95,13 @@ No owner action in this register has been performed.
 | Choose Keep my copy or Use cloud copy and confirm                      | **OWNER ACTION REQUIRED** — neither choice is made for you           |
 | Verify counts: pending, unresolved, resolved kept, last pull/push/sync | **OWNER ACTION REQUIRED** after resolution                           |
 | Report which record the comparison showed (type only, no learner data) | **OWNER ACTION REQUIRED**                                            |
+
+## Final sync closure actions - 15 December 2026
+
+| Action                                                                                    | Status                                                                |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Approve corrected staging candidate **including** dev Convex deploy of `convex/collab.ts` | **OWNER ACTION REQUIRED**                                             |
+| After publication: sign in with Google (same account)                                     | **OWNER ACTION REQUIRED**                                             |
+| Download sync diagnostic if counts still look wrong (keep private; counts only)           | **OWNER ACTION REQUIRED**                                             |
+| Open the finalization conflict → Check again → read cloud version → choose                | **OWNER ACTION REQUIRED** — do not choose while cloud copy not loaded |
+| Production                                                                                | **NOT APPROVED, NO-GO**                                               |

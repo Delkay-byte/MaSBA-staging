@@ -53,7 +53,15 @@ function FieldCard({ field, showBase }: { field: ConflictFieldRow; showBase: boo
   );
 }
 
-function RecordCard({ record, showBase }: { record: ConflictRecordReview; showBase: boolean }) {
+function RecordCard({
+  record,
+  showBase,
+  cloudLoaded,
+}: {
+  record: ConflictRecordReview;
+  showBase: boolean;
+  cloudLoaded: boolean;
+}) {
   const changedFields = record.fields.filter((field) => field.differs);
   const sameFields = record.fields.filter((field) => !field.differs);
   return (
@@ -76,8 +84,8 @@ function RecordCard({ record, showBase }: { record: ConflictRecordReview; showBa
       {!record.localExists ? (
         <p className="small">This record is not present in the copy on this device.</p>
       ) : null}
-      {!record.cloudExists && record.cloudExists !== undefined ? (
-        <p className="small">This record is not present in the cloud copy.</p>
+      {cloudLoaded && !record.cloudExists ? (
+        <p className="small">This record is not present in the cloud copy checked just now.</p>
       ) : null}
       <div className="conflict-fields">
         {changedFields.map((field) => (
@@ -155,16 +163,24 @@ export function ConflictReviewCard({
           <RecordCard
             record={record}
             showBase={review.baseAvailable}
+            cloudLoaded={review.hasCloudVersion}
             key={`${record.entityType}:${record.entityId}`}
           />
         ))
       )}
 
+      {!review.hasCloudVersion ? (
+        <p className="small conflict-cloud-warning" role="alert">
+          {review.cloudUnavailableReason === 'auth-required'
+            ? 'You are not signed in, so the current cloud copy has not been checked. Sign in with Google in Cloud Sync above, then choose “Check again”. Neither copy can be chosen until the cloud version is loaded.'
+            : 'The cloud copy could not be loaded, so it has not been checked. Choose “Check again” when the connection is back. Neither copy can be chosen until the cloud version is loaded.'}
+        </p>
+      ) : null}
       <div className="row" role="group" aria-label="Choose which copy to keep">
         <button
           className="btn btn-sm"
           type="button"
-          disabled={busy || review.records.length === 0}
+          disabled={busy || review.records.length === 0 || !review.hasCloudVersion}
           aria-pressed={choice === 'keep-local'}
           onClick={() => setChoice('keep-local')}
         >
@@ -209,6 +225,14 @@ export function ConflictReviewCard({
               changes are not changed.
             </p>
           )}
+          {review.records.some((record) => record.entityType === 'finalization') ? (
+            <p className="small">
+              <strong>Finalization effect:</strong>{' '}
+              {choice === 'keep-local'
+                ? 'keeping this copy finalizes the subject on the cloud. A finalized subject cannot accept mark changes until an authorized teacher reopens it.'
+                : 'using the cloud copy replaces this device’s finalization with the cloud finalization state for this subject. If the cloud shows the subject finalized, marks stay locked; if it does not, this device’s finalization is discarded for this record.'}
+            </p>
+          ) : null}
           <div className="row">
             <button
               className="btn btn-primary btn-sm"

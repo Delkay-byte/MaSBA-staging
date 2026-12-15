@@ -27,6 +27,37 @@ interface GoogleIdClient {
 let token: { value: string; expiresAt: number } | null = null;
 let loader: Promise<GoogleIdClient> | null = null;
 
+export type GoogleAuthStatus = 'signed-out' | 'signed-in' | 'expired';
+
+const authListeners = new Set<() => void>();
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function notifyAuthListeners(): void {
+  authListeners.forEach((listener) => listener());
+}
+
+export function getGoogleAuthStatus(): GoogleAuthStatus {
+  if (!token) return 'signed-out';
+  if (Date.now() > token.expiresAt - 60_000) return 'expired';
+  return 'signed-in';
+}
+
+export function subscribeGoogleAuth(listener: () => void): () => void {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+function scheduleExpiryNotification(): void {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+  if (!token) return;
+  const delay = Math.max(0, token.expiresAt - 60_000 - Date.now());
+  expiryTimer = setTimeout(notifyAuthListeners, delay);
+  if (typeof expiryTimer === 'object' && expiryTimer && 'unref' in expiryTimer) {
+    (expiryTimer as { unref?: () => void }).unref?.();
+  }
+}
+
 function expiryFromJwt(jwt: string): number {
   try {
     const payload = jwt.split('.')[1];
@@ -44,6 +75,8 @@ function expiryFromJwt(jwt: string): number {
 
 export function setGoogleIdToken(credential: string): void {
   token = { value: credential, expiresAt: expiryFromJwt(credential) };
+  scheduleExpiryNotification();
+  notifyAuthListeners();
 }
 
 export function getGoogleIdToken(): string | null {
@@ -54,6 +87,9 @@ export function getGoogleIdToken(): string | null {
 
 export function clearGoogleIdToken(): void {
   token = null;
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+  notifyAuthListeners();
 }
 
 function loadGis(): Promise<GoogleIdClient> {

@@ -13,8 +13,10 @@ import { Badge, Card, CardHead } from './ui';
 import { HandoverPanel } from './HandoverPanel';
 import { useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
+import { googleAuthLabel, useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 export function SharedClassesCard() {
   const { collab, collabState } = useSync();
+  const googleAuthStatus = useGoogleAuthStatus();
   const toast = useToast();
   const [classes, setClasses] = useState<SharedClass[]>([]);
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
@@ -95,7 +97,11 @@ export function SharedClassesCard() {
         actions={
           <span className="row">
             <Badge tone={collabState.conflictCount ? 'danger' : 'default'}>
-              {collabState.pendingCount} queued · {collabState.conflictCount} conflict
+              {collabState.pendingCount} queued collaboration changes · {collabState.conflictCount}{' '}
+              conflict
+            </Badge>
+            <Badge tone={googleAuthStatus === 'signed-in' ? 'success' : 'warning'}>
+              {googleAuthLabel(googleAuthStatus)}
             </Badge>
             <button className="btn btn-sm" onClick={() => void load()} type="button">
               <RefreshCw size={13} /> Refresh
@@ -103,7 +109,15 @@ export function SharedClassesCard() {
           </span>
         }
       />
-      {error ? <p className="error-text">{error}</p> : null}
+      {googleAuthStatus !== 'signed-in' ? (
+        <p className="hint">
+          {googleAuthLabel(googleAuthStatus)}. Sign in with Google in Cloud Sync above to load
+          shared classes and send queued collaboration changes. Queued changes stay safely on this
+          device meanwhile.
+        </p>
+      ) : error ? (
+        <p className="error-text">{error}</p>
+      ) : null}
       {invitations.length ? (
         <div className="stack" style={{ marginBottom: 12 }}>
           <strong className="small">Pending invitations</strong>

@@ -634,6 +634,7 @@ export class SyncEngine {
     const operation = (await listOperations()).find((row) => row.operationId === operationId);
     let cloudWorkspace: Workspace | null = parseWorkspaceJson(conflict.serverWorkspaceJson);
     let snapshotRevision = conflict.serverSnapshotRevision;
+    let cloudUnavailableReason: 'auth-required' | 'unavailable' | undefined;
     if (this.gateway) {
       try {
         const downloaded = await this.downloadStagedPull();
@@ -648,14 +649,39 @@ export class SyncEngine {
         await saveConflict(refreshed);
         this.setState({ pullStatus: 'idle', pullSessionId: null, cloudSignedIn: true });
         return buildConflictReview({ conflict: refreshed, operation, cloudWorkspace });
-      } catch {
-        this.setState({ pullStatus: 'failed' });
+      } catch (error) {
+        cloudUnavailableReason =
+          error instanceof CloudAuthError ||
+          /unauthenticated|sign in/i.test(error instanceof Error ? error.message : '')
+            ? 'auth-required'
+            : 'unavailable';
+        this.setState({
+          pullStatus: 'failed',
+          ...(cloudUnavailableReason === 'auth-required' ? { cloudSignedIn: false } : {}),
+        });
+        // A stored snapshot from an earlier successful check may still be
+        // shown, but only as checked at its own revision; the UI labels the
+        // current cloud version as not freshly loaded in the explanation.
+        if (!cloudWorkspace) {
+          return buildConflictReview({
+            conflict: { ...conflict, serverSnapshotRevision: snapshotRevision },
+            operation,
+            cloudWorkspace: null,
+            cloudUnavailableReason,
+          });
+        }
+        return buildConflictReview({
+          conflict: { ...conflict, serverSnapshotRevision: snapshotRevision },
+          operation,
+          cloudWorkspace,
+        });
       }
     }
     return buildConflictReview({
       conflict: { ...conflict, serverSnapshotRevision: snapshotRevision },
       operation,
       cloudWorkspace,
+      cloudUnavailableReason: cloudWorkspace ? undefined : 'unavailable',
     });
   }
 

@@ -86,3 +86,7 @@ Do not choose while the comparison shows no values. No automatic resolution occu
 - Actual record identity of the owner's unresolved conflict: **BLOCKED** (device-only data; new on-device comparison resolves this).
 - Comparison interface and safe resolution: **IMPLEMENTED**, verified locally (see test results in the final report).
 - Live-device verification and staging publication: **OWNER ACTION REQUIRED** / **DEFERRED** pending separate approval.
+
+## Addendum — final acceptance closure (15 December 2026)
+
+The owner's device identified the unresolved record as a subject finalization (base revision 2, original not stored). The cloud copy could not load because the in-memory Google token was absent after reload/PWA update; both resolution buttons are now disabled until a cloud copy loads, with the failure reason shown. Shared auth state, bounded collaboration batching, same-value server no-op, structural-import queue suppression, distinct queue labels, and a redacted on-device sync diagnostic are implemented. See `docs/release/FINAL_SYNC_CLOSURE_REPORT.md`. The owner's 1,327 collaboration operations remain preserved on device; none were submitted or cleared by this work.

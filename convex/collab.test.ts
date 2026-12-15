@@ -202,6 +202,86 @@ describe('incremental collaboration', () => {
     expect(replay[0].changed).toBe(false);
   });
 
+  it('treats an already-achieved value with a stale base as an applied no-op', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    const initial = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      9,
+      null,
+      'op-sv-init',
+    );
+    await owner.mutation(refs.applyOperations, { operations: [initial] });
+    // Same value reaching the server twice (e.g. snapshot then collab replay):
+    // base is stale, but the desired value already exists, so no conflict.
+    const replayValue = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      9,
+      4,
+      'op-sv-replay',
+    );
+    const result = await owner.mutation(refs.applyOperations, { operations: [replayValue] });
+    expect(result[0].status).toBe('applied');
+    expect(result[0].changed).toBe(false);
+  });
+
+  it('allows a same-value no-op after finalization but rejects a real change', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    const scheme = first.scheme as { components: unknown[] };
+    const ops = [];
+    for (let index = 0; index < scheme.components.length; index += 1) {
+      ops.push(
+        await markOp(
+          owner,
+          classId,
+          first.subjectId,
+          learnerId,
+          index,
+          10,
+          null,
+          `op-fin-${index}`,
+        ),
+      );
+    }
+    await owner.mutation(refs.applyOperations, { operations: ops });
+    await owner.mutation(refs.finalizeSubject, { subjectId: first.subjectId });
+    const same = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      10,
+      null,
+      'op-fin-same',
+    );
+    const sameResult = await owner.mutation(refs.applyOperations, { operations: [same] });
+    expect(sameResult[0].status).toBe('applied');
+    expect(sameResult[0].changed).toBe(false);
+    const changed = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      12,
+      10,
+      'op-fin-changed',
+    );
+    const changedResult = await owner.mutation(refs.applyOperations, { operations: [changed] });
+    expect(changedResult[0].status).toBe('rejected');
+    expect(changedResult[0].message).toMatch(/finalized/i);
+  });
+
   it('rejects writes after assignment revocation, including old pending operations', async () => {
     const t = convexTest(schema, modules);
     const { owner, classId, learnerId, secondTester, secondSubject } = await setup(t);

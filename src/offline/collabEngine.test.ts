@@ -186,6 +186,45 @@ describe('incremental collaboration engine', () => {
     expect(await listCollabOperations()).toHaveLength(1);
   });
 
+  it('sends a large queue in bounded batches instead of one oversized request', async () => {
+    const batchSizes: number[] = [];
+    const engine = new CollabEngine({
+      gateway: gateway(async (ops) => {
+        batchSizes.push(ops.length);
+        return ops.map(applied);
+      }),
+      autoSchedule: false,
+    });
+    await engine.initialize();
+    await engine.enqueue(
+      Array.from({ length: 250 }, (_, index) => markOp(`op-big-${index}`, 10, null)),
+    );
+    await engine.syncNow();
+    expect(batchSizes).toEqual([100, 100, 50]);
+    expect(await listCollabOperations()).toHaveLength(0);
+    expect(engine.getState().pendingCount).toBe(0);
+  });
+
+  it('stops at an auth failure mid-queue and preserves every unsent operation', async () => {
+    let calls = 0;
+    const engine = new CollabEngine({
+      gateway: gateway(async (ops) => {
+        calls += 1;
+        if (calls === 2) throw new CloudAuthError('Session expired.');
+        return ops.map(applied);
+      }),
+      autoSchedule: false,
+    });
+    await engine.initialize();
+    await engine.enqueue(
+      Array.from({ length: 250 }, (_, index) => markOp(`op-auth-${index}`, 10, null)),
+    );
+    await engine.syncNow();
+    expect(calls).toBe(2);
+    expect(engine.getState().status).toBe('auth-required');
+    expect(await listCollabOperations()).toHaveLength(150);
+  });
+
   it('does not duplicate replayed operation IDs', async () => {
     const seen = new Set<string>();
     const engine = new CollabEngine({

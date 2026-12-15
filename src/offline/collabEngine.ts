@@ -173,10 +173,38 @@ export class CollabEngine {
       await this.refreshCounts();
       return;
     }
-    try {
-      const results = await this.gateway!.apply(rows.map((row) => row.payload));
+    // The server accepts at most 500 operations per call; send bounded
+    // batches so a large legitimate queue (for example a first import)
+    // drains instead of failing as one oversized request. An auth failure
+    // stops the remaining batches with every unsent row preserved.
+    const BATCH_SIZE = 100;
+    for (let start = 0; start < rows.length; start += BATCH_SIZE) {
+      const batch = rows.slice(start, start + BATCH_SIZE);
+      let results: Awaited<ReturnType<NonNullable<CollabEngineOptions['gateway']>['apply']>>;
+      try {
+        results = await this.gateway!.apply(batch.map((row) => row.payload));
+      } catch (error) {
+        if (error instanceof CloudAuthError) {
+          this.setState({ status: 'auth-required', error: error.message });
+          return;
+        }
+        const message = error instanceof Error ? error.message : 'Collaboration sync failed.';
+        for (const row of batch) {
+          const retryCount = row.retryCount + 1;
+          await updateCollabOperation(row.operationId, {
+            status: 'failed',
+            retryCount,
+            nextAttemptAt: Date.now() + Math.min(60_000, 1000 * 2 ** retryCount),
+            lastError: message,
+          });
+        }
+        this.setState({ status: 'error', error: message });
+        this.schedule(5000);
+        await this.refreshCounts();
+        return;
+      }
       for (const result of results) {
-        const row = rows.find((item) => item.operationId === result.operationId);
+        const row = batch.find((item) => item.operationId === result.operationId);
         if (!row) continue;
         if (result.status === 'applied' || result.status === 'duplicate') {
           await deleteCollabOperation(row.operationId);
@@ -198,25 +226,8 @@ export class CollabEngine {
           lastError: result.message ?? 'The server rejected this change.',
         });
       }
-      await this.refreshCounts('synced');
-    } catch (error) {
-      if (error instanceof CloudAuthError) {
-        this.setState({ status: 'auth-required', error: error.message });
-        return;
-      }
-      const message = error instanceof Error ? error.message : 'Collaboration sync failed.';
-      for (const row of rows) {
-        const retryCount = row.retryCount + 1;
-        await updateCollabOperation(row.operationId, {
-          status: 'failed',
-          retryCount,
-          nextAttemptAt: Date.now() + Math.min(60_000, 1000 * 2 ** retryCount),
-          lastError: message,
-        });
-      }
-      this.setState({ status: 'error', error: message });
-      this.schedule(5000);
     }
+    await this.refreshCounts('synced');
   }
 
   /** Later queued edits of the same cell now start from the acknowledged value. */

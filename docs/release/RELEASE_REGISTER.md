@@ -61,3 +61,17 @@ Sidebar, logo and attribution changes are implemented and browser-tested. Notifi
 | Production migration                          | **NOT PERFORMED**                  | Not authorised                                             |
 | `ownerUserId` creator metadata rename         | **NOT IMPLEMENTED**                | Documented in `docs/release/CLASS_TEACHER_MODEL_REPORT.md` |
 | Account-loss recovery                         | **NOT IMPLEMENTED**                | Owner decision required                                    |
+
+## Phase 10 update - 15 December 2026
+
+| Gate                                 | Status                    | Evidence                                                       |
+| ------------------------------------ | ------------------------- | -------------------------------------------------------------- |
+| Staging repository and deployment    | **VERIFIED LIVE**         | `Delkay-byte/MaSBA-staging`, public deployment-only repository |
+| Staging URL                          | **VERIFIED LIVE**         | https://delkay-byte.github.io/MaSBA-staging/                   |
+| Staging source commit                | **VERIFIED**              | `f0386fc`, recorded in the staging `DEPLOYMENT.md`             |
+| Pages workflow run                   | **VERIFIED**              | Run `49467815355`, conclusion success                          |
+| Google sign-in on staging            | **OWNER ACTION REQUIRED** | Button and origin verified                                     |
+| Two-account collaboration on staging | **OWNER ACTION REQUIRED** | Both identities exist; simultaneous session sequence pending   |
+| Authenticated DAST                   | **BLOCKED**               | Needs an authenticated session                                 |
+| Phone acceptance                     | **OWNER ACTION REQUIRED** | PWA published                                                  |
+| Independent penetration test         | **DEFERRED**              | 12 June 2027                                                   |

@@ -3,7 +3,8 @@ env:
     - excludePaths: []
       name: baseline
       urls:
-        - http://host.docker.internal:4173
+        - https://delkay-byte.github.io/MaSBA-staging/
+        - https://delkay-byte.github.io/
   parameters:
     failOnError: true
     progressToStdout: false
@@ -14,11 +15,11 @@ jobs:
     type: passiveScan-config
   - parameters:
       maxDuration: 1
-      url: http://host.docker.internal:4173
+      url: https://delkay-byte.github.io/
     type: spider
   - parameters:
       maxDuration: 1
-      url: http://host.docker.internal:4173
+      url: https://delkay-byte.github.io/
     type: spiderClient
   - parameters:
       maxDuration: 0
@@ -31,7 +32,7 @@ jobs:
   - parameters:
       reportDescription: ''
       reportDir: /zap/wrk/
-      reportFile: masba-zap-preview-report.html
+      reportFile: masba-zap-staging-report.html
       reportTitle: ZAP Scanning Report
       template: traditional-html
     type: report

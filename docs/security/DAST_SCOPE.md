@@ -74,3 +74,25 @@ No warning was suppressed. All are either informational or constrained by the ap
 ## Authenticated DAST status
 
 **BLOCKED.** Authenticated active scanning needs a published staging target and an authenticated session. Backend authorisation, cross-user, cross-class, revocation, replay and concurrency are covered by `convex-test`. Live authenticated scanning remains outstanding.
+
+## Phase 10 staging baseline - 15 December 2026
+
+Target: `https://delkay-byte.github.io/MaSBA-staging/` (published staging site, HTTPS).
+
+Result: **0 FAIL, 11 WARN, 57 PASS**, report `docs/security/masba-zap-staging-report.html`.
+
+| Warning                                                        | Disposition                                                                                                                            |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Re-examine Cache-control Directives [10015]                    | GitHub Pages static caching; service worker owns offline caching. Accepted.                                                            |
+| Missing Anti-clickjacking Header [10020]                       | Header-only; meta CSP has `frame-ancestors 'none'` plus a frame-buster. Pages cannot set headers. Accepted.                            |
+| X-Content-Type-Options Header Missing [10021]                  | Header-only; Pages limitation. Accepted.                                                                                               |
+| Strict-Transport-Security Header Not Set [10035]               | Header-only; Pages limitation. HTTPS is enforced. Accepted.                                                                            |
+| Storable and Cacheable Content [10049]                         | Expected for hashed static assets. Accepted.                                                                                           |
+| Retrieved from Cache [10050]                                   | Informational. Accepted.                                                                                                               |
+| CSP: Failure to Define Directive with No Fallback [10055]      | CSP delivered by meta element; `default-src 'self'` is present. Pages cannot set headers. Accepted.                                    |
+| Permissions Policy Header Not Set [10063]                      | Header-only; no powerful APIs used. Accepted.                                                                                          |
+| Cross-Domain Misconfiguration [10098]                          | GitHub Pages sends `Access-Control-Allow-Origin: *` for public static files; no private data is served without backend auth. Accepted. |
+| Modern Web Application [10109]                                 | Informational SPA detection. Accepted.                                                                                                 |
+| Cross-Origin-Embedder-Policy Header Missing or Invalid [90004] | Deliberately omitted; COEP would block Google Identity. Accepted with rationale.                                                       |
+
+No warning was suppressed. Authenticated active DAST remains blocked until a signed-in staging session is captured.

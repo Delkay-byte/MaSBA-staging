@@ -70,3 +70,15 @@ Redeploy the previous Pages artefact from deployment history, or disable the sta
 ## 8. Approval request
 
 > Please approve publishing the prepared MaSBA staging build to the `github-pages-staging` environment. It will be served over HTTPS from GitHub Pages, use the development Convex backend, contain synthetic data only, and will not touch production, billing or repository permissions. Reply with explicit approval and I will run the workflow.
+
+## Publication result - 15 December 2026
+
+**PUBLISHED.** The owner approved staging publication in Phase 10.
+
+- Repository: `https://github.com/Delkay-byte/MaSBA-staging` (public, deployment-only).
+- URL: **https://delkay-byte.github.io/MaSBA-staging/**
+- Environment: `github-pages-staging` with the owner as reviewer.
+- Workflow run: `49467815355` (success).
+- Published source commit: `f0386fc` (recorded in `DEPLOYMENT.md`).
+- Visibility: public because the GitHub plan does not allow Pages for private repositories.
+- Rollback: redeploy the previous artefact or disable Pages.

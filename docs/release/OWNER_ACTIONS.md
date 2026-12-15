@@ -28,3 +28,15 @@ No owner action in this register has been performed.
 | --- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 11  | Live handover acceptance     | Use both Chrome profiles: initiate a handover from the current Class Teacher, accept it in the other, confirm the new role and the previous teacher's retained access. |
 | 12  | Decide account-loss recovery | If a Class Teacher loses their Google account, there is no approved recovery path today. A controlled auditable process needs an owner decision.                       |
+
+## Phase 10 status
+
+| Action                                                                 | Status                                                                  |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Create staging repository and publish                                  | **COMPLETED** (public deployment-only repository, Pages run successful) |
+| Open staging on the phone and install the PWA                          | **NEXT**: https://delkay-byte.github.io/MaSBA-staging/                  |
+| Sign in on staging with both accounts and run collaboration acceptance | **PENDING**                                                             |
+| Authenticated DAST session                                             | **PENDING** (blocked until sign-in)                                     |
+| Teacher acceptance                                                     | **PENDING**                                                             |
+| Independent penetration test                                           | **DEFERRED** to 12 June 2027                                            |
+| Production deployment                                                  | **NOT APPROVED**                                                        |

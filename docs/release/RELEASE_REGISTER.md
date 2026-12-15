@@ -90,4 +90,5 @@ Sidebar, logo and attribution changes are implemented and browser-tested. Notifi
 | Mobile All Sections menu                    | **VERIFIED**                     | Every authorised route listed and opened in browser tests                                                                |
 | Add Subject after import                    | **VERIFIED**                     | Existing learners and marks preserved; new subject blank; duplicate and authority tests                                  |
 | Intelligence calculations                   | **VERIFIED with synthetic data** | `docs/release/INTELLIGENCE_VALIDATION.md`; 12 defects corrected                                                          |
-| Staging publication of the correction       | **OWNER ACTION REQUIRED**        | Approval boundary; nothing published in this phase                                                                       |
+| Staging publication of the correction       | **VERIFIED LIVE**                | Source `858504b`, deployment `0e9d1c7`, run `49562211731`; live CSP, manifest, scope and backend host checked            |
+| Google sign-in on the updated staging       | **OWNER ACTION REQUIRED**        | Not claimed fixed without an authenticated sign-in                                                                       |

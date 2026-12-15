@@ -282,18 +282,21 @@ Verified in the candidate:
 - No synthetic test records in the bundle.
 - The backend is the existing development Convex deployment, never production.
 
-## 18. Staging release approval request
+## 18. Staging release approval and publication
 
-| Item              | Value                                                                                                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source            | Local `main` after the Phase 11 commit, to be stated when the candidate is approved                                                                                           |
-| Destination       | `Delkay-byte/MaSBA-staging`, remote `main`, Pages environment `github-pages-staging`                                                                                          |
-| URL               | https://delkay-byte.github.io/MaSBA-staging/                                                                                                                                  |
-| Backend           | Development Convex deployment (`fast-meerkat-264`)                                                                                                                            |
-| Expected impact   | Corrects sign-in CSP, tutorial navigation, notification panel, install prompt, learner sorting/filtering, mobile sections menu, Add Subject and Intelligence calculations     |
-| Data preservation | No IndexedDB schema, vault, outbox, service-worker data handling or Convex schema change. Existing local records are read, never reset. Add Subject only appends records.     |
-| Rollback          | Redeploy the previous Pages artifact from the staging deployment history, or disable Pages for the staging repository. Local owner data is unaffected by a frontend rollback. |
-| Sequence          | Owner downloads a backup, approves publication, staging is rebuilt and published, owner retests sign-in and the reported defects                                              |
+**PUBLISHED on 15 December 2026 after explicit owner approval.** Details: `docs/release/PHASE_11_REPORT.md`.
+
+| Item                      | Value                                                                                                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source                    | Local `main`, source commit `858504b`                                                                                                                                         |
+| Staging deployment commit | `0e9d1c7`; GitHub Actions run `49562211731` (success)                                                                                                                         |
+| Destination               | `Delkay-byte/MaSBA-staging`, remote `main`, Pages environment `github-pages-staging`                                                                                          |
+| URL                       | https://delkay-byte.github.io/MaSBA-staging/                                                                                                                                  |
+| Backend                   | Development Convex deployment (`fast-meerkat-264`)                                                                                                                            |
+| Expected impact           | Corrects sign-in CSP, tutorial navigation, notification panel, install prompt, learner sorting/filtering, mobile sections menu, Add Subject and Intelligence calculations     |
+| Data preservation         | No IndexedDB schema, vault, outbox, service-worker data handling or Convex schema change. Existing local records are read, never reset. Add Subject only appends records.     |
+| Rollback                  | Redeploy the previous Pages artifact from the staging deployment history, or disable Pages for the staging repository. Local owner data is unaffected by a frontend rollback. |
+| Sequence                  | Owner downloaded a backup, approved publication, staging was rebuilt and published; owner retests sign-in and the reported defects next                                       |
 
 Nothing will be published until the owner explicitly approves it.
 

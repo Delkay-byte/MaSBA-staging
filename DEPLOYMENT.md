@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Source commit | 858504bcdddbbc1ab8ae93c8f4cfe701580792d2 |
+| Source commit | f8d4f80dc1c95f0655a89e8017f52903cfb9a819 |
 | Source branch | main |
 | Build | `vite build --mode staging` from the verified local source |
 | Base path | `/MaSBA-staging/` |

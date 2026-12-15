@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Source commit | f0386fc4f8fe547e1483f30ba6d43e010cc0dfed |
+| Source commit | 858504bcdddbbc1ab8ae93c8f4cfe701580792d2 |
 | Source branch | main |
 | Build | `vite build --mode staging` from the verified local source |
 | Base path | `/MaSBA-staging/` |
 | Backend | Development Convex deployment (not production) |
-| Data | Synthetic only |
+| Data | Compiled static assets only; no learner data |
 | Published | GitHub Pages via `.github/workflows/pages.yml` |
 | Rollback | Redeploy the previous Pages artefact, or disable Pages for this repository |
 

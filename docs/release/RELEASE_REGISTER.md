@@ -20,3 +20,18 @@
 ## Decision rule
 
 Any unmet mandatory gate means **NO-GO** for production learner records. See `docs/release/PHASE_7_REPORT.md`.
+
+## Phase 8 update - 15 December 2026
+
+| #   | Gate                                    | Status                                                                                | Evidence                                                                               |
+| --- | --------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 3   | Collaboration permissions and conflicts | **VERIFIED locally**; live two-account membership VERIFIED                            | Backend tests plus live invite acceptance and subject assignment                       |
+| 4   | Authenticated collaboration performance | **BLOCKED**                                                                           | No supported authenticated JSON endpoint or short-lived token; static k6 baseline only |
+| 5   | Google Drive backup and recovery        | **VERIFIED live** for the round trip; **OWNER ACTION REQUIRED** for expiry/revocation | Phase 4 live test                                                                      |
+| 6   | Authenticated security testing          | **BLOCKED**                                                                           | Staging not published; no authenticated ZAP session                                    |
+| 7   | Staging release checks                  | **READY FOR APPROVAL**                                                                | `docs/release/STAGING_PUBLICATION_CHECKLIST.md`, `docs/release/PHASE_8_REPORT.md`      |
+| 8   | Real phone acceptance                   | **OWNER ACTION REQUIRED**                                                             | After staging publication                                                              |
+| 9   | Teacher acceptance                      | **OWNER ACTION REQUIRED**                                                             | Journey prepared                                                                       |
+| 11  | Independent penetration-test deferral   | **DEFERRED**                                                                          | Review 12 June 2027                                                                    |
+
+New capability: notification bell and class teacher chat are implemented and covered by backend and browser tests.

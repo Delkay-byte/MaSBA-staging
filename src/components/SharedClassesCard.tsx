@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Users } from 'lucide-react';
 import { listCollabOperations } from '../offline/offlineDb';
-import type { ClassMember, PendingInvitation, SharedClass } from '../cloud/collabGateway';
+import type {
+  ClassMember,
+  ClassProgress,
+  PendingInvitation,
+  SharedClass,
+} from '../cloud/collabGateway';
 import type { CollabOutboxRecord } from '../offline/types';
 import { Badge, Card, CardHead } from './ui';
 import { useSync } from '../app/hooks';
@@ -12,6 +17,7 @@ export function SharedClassesCard() {
   const [classes, setClasses] = useState<SharedClass[]>([]);
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
   const [members, setMembers] = useState<Record<string, ClassMember[]>>({});
+  const [progress, setProgress] = useState<Record<string, ClassProgress>>({});
   const [problems, setProblems] = useState<CollabOutboxRecord[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,8 +56,12 @@ export function SharedClassesCard() {
   const showMembers = async (classId: string) => {
     try {
       setMembers((current) => ({ ...current, [classId]: [] }));
-      const rows = await collab.members(classId);
+      const [rows, classProgress] = await Promise.all([
+        collab.members(classId),
+        collab.progress(classId),
+      ]);
       setMembers((current) => ({ ...current, [classId]: rows }));
+      if (classProgress) setProgress((current) => ({ ...current, [classId]: classProgress }));
     } catch (caught) {
       toast(caught instanceof Error ? caught.message : 'Could not load members.', 'error');
     }
@@ -126,6 +136,14 @@ export function SharedClassesCard() {
                   <Users size={13} /> Members
                 </button>
               </div>
+              {cls.role === 'owner' ? (
+                <ClassAdminPanel
+                  cls={cls}
+                  members={members[cls.classId] ?? []}
+                  progress={progress[cls.classId] ?? null}
+                  onChanged={() => void showMembers(cls.classId)}
+                />
+              ) : null}
               {members[cls.classId]?.length ? (
                 <div className="stack" style={{ marginTop: 8 }}>
                   {members[cls.classId]!.map((member) => (
@@ -209,5 +227,139 @@ export function SharedClassesCard() {
         </div>
       ) : null}
     </Card>
+  );
+}
+
+function ClassAdminPanel({
+  cls,
+  members,
+  progress,
+  onChanged,
+}: {
+  cls: SharedClass;
+  members: ClassMember[];
+  progress: ClassProgress | null;
+  onChanged: () => void;
+}) {
+  const { collab } = useSync();
+  const toast = useToast();
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'teacher' | 'viewer'>('teacher');
+  const [subjectId, setSubjectId] = useState('');
+  const [memberId, setMemberId] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const invite = async () => {
+    setBusy(true);
+    try {
+      await collab.inviteTeacher(cls.classId, email.trim(), role, {
+        view: true,
+        enterMarks: role === 'teacher',
+        edit: false,
+        finalize: role === 'teacher',
+      });
+      setEmail('');
+      toast('Invitation created. The teacher must accept it.', 'success');
+      onChanged();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not invite.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const assign = async () => {
+    setBusy(true);
+    try {
+      await collab.assignTeacher(subjectId, memberId, true, false);
+      toast('Subject assigned.', 'success');
+      onChanged();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not assign.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeMembers = members.filter(
+    (member) => member.status === 'active' && member.role !== 'owner',
+  );
+  const subjects = progress?.subjects ?? [];
+
+  return (
+    <div
+      className="stack"
+      style={{ marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}
+    >
+      <strong className="small">Owner controls</strong>
+      <div className="row">
+        <input
+          className="input"
+          style={{ maxWidth: 240 }}
+          placeholder="Teacher email"
+          aria-label={`Teacher email for ${cls.name}`}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <select
+          className="select"
+          style={{ maxWidth: 130 }}
+          aria-label={`Role for ${cls.name}`}
+          value={role}
+          onChange={(event) => setRole(event.target.value as 'teacher' | 'viewer')}
+        >
+          <option value="teacher">Teacher</option>
+          <option value="viewer">Viewer</option>
+        </select>
+        <button
+          className="btn btn-sm"
+          disabled={busy || !email.includes('@')}
+          onClick={() => void invite()}
+          type="button"
+        >
+          Invite
+        </button>
+      </div>
+      {subjects.length && activeMembers.length ? (
+        <div className="row">
+          <select
+            className="select"
+            style={{ maxWidth: 220 }}
+            aria-label={`Subject to assign in ${cls.name}`}
+            value={subjectId}
+            onChange={(event) => setSubjectId(event.target.value)}
+          >
+            <option value="">Choose subject</option>
+            {subjects.map((subject) => (
+              <option key={subject.subjectId} value={subject.subjectId}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="select"
+            style={{ maxWidth: 200 }}
+            aria-label={`Teacher to assign in ${cls.name}`}
+            value={memberId}
+            onChange={(event) => setMemberId(event.target.value)}
+          >
+            <option value="">Choose teacher</option>
+            {activeMembers.map((member) => (
+              <option key={member.userId} value={member.userId}>
+                {member.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-sm"
+            disabled={busy || !subjectId || !memberId}
+            onClick={() => void assign()}
+            type="button"
+          >
+            Assign subject
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

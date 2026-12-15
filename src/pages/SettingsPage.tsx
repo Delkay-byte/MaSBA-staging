@@ -17,14 +17,13 @@ import { Badge, Card, CardHead, Field, Modal } from '../components/ui';
 import { updateScheme, updateSettings } from '../data/actions';
 import { LocalRepository } from '../data/localRepository';
 import { disconnectGoogle } from '../data/google/auth';
-import { clearGoogleIdToken } from '../cloud/googleIdentity';
 import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
 import { clearOfflineData, listConflicts } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
-import { getGoogleIdToken, promptGoogleIdentity } from '../cloud/googleIdentity';
+import { clearGoogleIdToken, getGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
 import { SharedClassesCard } from '../components/SharedClassesCard';
 import { downloadTextFile } from '../domain/csv';
 import { buildDiagnostics } from '../lib/diagnostics';
@@ -41,6 +40,22 @@ export function SettingsPage() {
   const sync = useSync();
   const [cloudConflicts, setCloudConflicts] = useState<SyncConflict[]>([]);
   const [cloudSignedIn, setCloudSignedIn] = useState(Boolean(getGoogleIdToken()));
+  const googleButtonRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || cloudSignedIn || !googleButtonRef.current) return;
+    void renderGoogleButton(googleButtonRef.current, clientId, async () => {
+      try {
+        await sync.collab.bootstrapAccount();
+        setCloudSignedIn(true);
+        await sync.engine.syncNow();
+        toast('Signed in for cloud sync.', 'success');
+      } catch (error) {
+        toast(error instanceof Error ? error.message : 'Google sign-in failed.', 'error');
+      }
+    }).catch(() => undefined);
+  }, [cloudSignedIn, sync, toast]);
+
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [disablePin, setDisablePin] = useState('');
@@ -503,25 +518,21 @@ export function SettingsPage() {
               Pull from cloud
             </button>
             {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-              <button
-                className="btn btn-sm"
-                onClick={async () => {
-                  try {
-                    await promptGoogleIdentity(import.meta.env.VITE_GOOGLE_CLIENT_ID!);
-                    setCloudSignedIn(true);
-                    await sync.engine.syncNow();
-                    toast('Signed in for cloud sync.', 'success');
-                  } catch (error) {
-                    toast(
-                      error instanceof Error ? error.message : 'Google sign-in failed.',
-                      'error',
-                    );
-                  }
-                }}
-                type="button"
-              >
-                {cloudSignedIn ? 'Refresh Google sign-in' : 'Sign in with Google'}
-              </button>
+              cloudSignedIn ? (
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    clearGoogleIdToken();
+                    setCloudSignedIn(false);
+                    toast('Google sign-in cleared for this session.', 'success');
+                  }}
+                  type="button"
+                >
+                  Sign out of Google
+                </button>
+              ) : (
+                <div ref={googleButtonRef} data-testid="google-signin" />
+              )
             ) : null}
           </div>
           {sync.state.status === 'local-only' ? (

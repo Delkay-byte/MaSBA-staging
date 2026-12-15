@@ -11,11 +11,13 @@ import {
   Settings,
   Table2,
   BookOpen,
+  MessageSquare,
   Undo2,
   Users,
 } from 'lucide-react';
 import { Brand } from '../components/Logo';
 import { SyncBadge } from '../components/SyncBadge';
+import { NotificationBell } from '../components/NotificationBell';
 import { OfflineBanner, UpdatePrompt } from './UpdatePrompt';
 import { Modal } from '../components/ui';
 import { contextLabel, useActiveContext } from './selectors';
@@ -31,6 +33,7 @@ const NAV = [
   { to: '/interventions', label: 'Interventions', icon: HeartHandshake },
   { to: '/archives', label: 'Archives', icon: Archive },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/messages', label: 'Messages', icon: MessageSquare },
   { to: '/help', label: 'Help', icon: BookOpen },
 ];
 const TITLES: Record<string, string> = {
@@ -45,6 +48,7 @@ const TITLES: Record<string, string> = {
   '/archives': 'Archives',
   '/settings': 'Settings',
   '/help': 'Help and tutorials',
+  '/messages': 'Messages',
   '/import': 'Import workbook',
 };
 export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
@@ -179,6 +183,7 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           >
             <Undo2 size={16} />
           </button>
+          <NotificationBell />
           <SyncBadge state={state} onReconnect={onReconnect} />
         </header>
         <main id="main-content" className="content" tabIndex={-1}>

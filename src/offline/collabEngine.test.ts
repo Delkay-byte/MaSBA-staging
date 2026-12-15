@@ -25,6 +25,7 @@ function gateway(
   apply: (operations: CollabOperation[]) => Promise<CollabApplyResult[]>,
 ): CollabGateway {
   return {
+    bootstrap: vi.fn(async () => undefined),
     apply: vi.fn(apply),
     classes: vi.fn(async () => []),
     progress: vi.fn(async () => ({
@@ -37,6 +38,11 @@ function gateway(
     invitations: vi.fn(async () => []),
     accept: vi.fn(async () => 'class_1'),
     members: vi.fn(async () => []),
+    invite: vi.fn(async () => 'invitation'),
+    assignTeacher: vi.fn(async () => undefined),
+    notifications: vi.fn(async () => []),
+    messages: vi.fn(async () => []),
+    sendMessage: vi.fn(async () => 'message'),
   };
 }
 

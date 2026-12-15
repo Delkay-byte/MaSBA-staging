@@ -344,6 +344,15 @@ export default defineSchema({
     .index('by_learnerId', ['learnerId'])
     .index('by_masterId', ['masterId']),
 
+  messages: defineTable({
+    classId: v.id('classes'),
+    senderUserId: v.id('users'),
+    body: v.string(),
+    createdAt: v.string(),
+  })
+    .index('by_classId', ['classId'])
+    .index('by_senderUserId', ['senderUserId']),
+
   auditRecords: defineTable({
     classId: v.optional(v.id('classes')),
     actorUserId: v.id('users'),

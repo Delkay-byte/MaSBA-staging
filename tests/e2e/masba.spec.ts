@@ -540,3 +540,12 @@ test('capture screenshots of the main pages for visual review', async ({ page },
     }
   }
 });
+
+test('notification bell and teacher messages page are reachable', async ({ page }) => {
+  await enterApp(page);
+  await expect(page.getByRole('button', { name: /Notifications/ })).toBeVisible();
+  await page.goto('/#/messages');
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await page.goto('/#/help');
+  await expect(page.getByRole('heading', { name: 'Help and tutorials' })).toBeVisible();
+});

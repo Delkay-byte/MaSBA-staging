@@ -229,6 +229,11 @@ export class CollabEngine {
     }
   }
 
+  /** Creates the user, profile and settings rows on first sign-in. */
+  async bootstrapAccount(): Promise<void> {
+    if (this.gateway) await this.gateway.bootstrap();
+  }
+
   /** Read helpers for the shared-class screens. Null when cloud is not configured. */
   async classes() {
     return this.gateway ? this.gateway.classes() : [];
@@ -236,6 +241,19 @@ export class CollabEngine {
 
   async progress(classId: string) {
     return this.gateway ? this.gateway.progress(classId) : null;
+  }
+
+  async notifications() {
+    return this.gateway ? this.gateway.notifications() : [];
+  }
+
+  async messages(classId: string) {
+    return this.gateway ? this.gateway.messages(classId) : [];
+  }
+
+  async sendMessage(classId: string, body: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    return this.gateway.sendMessage(classId, body);
   }
 
   async members(classId: string) {
@@ -249,6 +267,26 @@ export class CollabEngine {
   async acceptInvitation(invitationId: string) {
     if (!this.gateway) throw new Error('Cloud is not configured.');
     return this.gateway.accept(invitationId);
+  }
+
+  async inviteTeacher(
+    classId: string,
+    email: string,
+    role: 'teacher' | 'viewer',
+    permissions: { view: boolean; enterMarks: boolean; edit: boolean; finalize: boolean },
+  ) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    return this.gateway.invite(classId, email, role, permissions);
+  }
+
+  async assignTeacher(
+    subjectId: string,
+    teacherUserId: string,
+    canEnterMarks: boolean,
+    canFinalize: boolean,
+  ) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    await this.gateway.assignTeacher(subjectId, teacherUserId, canEnterMarks, canFinalize);
   }
 
   async revokeMember(classId: string, userId: string) {

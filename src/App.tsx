@@ -24,6 +24,7 @@ import { InterventionsPage } from './pages/InterventionsPage';
 import { ArchivesPage } from './pages/ArchivesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HelpPage } from './pages/HelpPage';
+import { MessagesPage } from './pages/MessagesPage';
 import { TutorialProvider } from './tutorials/TutorialProvider';
 import { WelcomeTour } from './tutorials/WelcomeTour';
 import { Brand } from './components/Logo';
@@ -124,6 +125,7 @@ function AppRoutes() {
           <Route path="archives" element={<ArchivesPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="help" element={<HelpPage />} />
+          <Route path="messages" element={<MessagesPage />} />
           <Route
             path="import"
             element={

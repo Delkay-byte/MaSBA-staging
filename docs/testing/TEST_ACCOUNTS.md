@@ -63,3 +63,12 @@ If any test-only credential is ever needed, it goes in `.env.test.local`, which 
 If the consent screen shows "Access blocked: MaSBA has not completed the Google verification process", the account is not yet a test user. Repeat steps 1-4.
 
 Do not enter a real password in MaSBA, a script or a report.
+
+## Live identities (Phase 8, no credentials recorded)
+
+| Role                            | Account label                   | Status                                                                                                       |
+| ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Workspace administrator / owner | `saviour.amegayie.ds@gmail.com` | **VERIFIED LIVE**: signed in, owns `MaSBA LIVE COLLAB QA`                                                    |
+| Class/subject teacher           | `amegayiesaviour@gmail.com`     | **VERIFIED LIVE**: signed in on an independent Chrome profile, accepted the invitation, assigned MATHEMATICS |
+
+Both are OAuth test users of the existing Google client. No password, OTP or token was recorded. The remaining mark-level acceptance scenarios are listed in `docs/release/PHASE_8_REPORT.md`.

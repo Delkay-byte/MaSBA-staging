@@ -21,6 +21,8 @@ import type * as lib_authz from '../lib/authz.js';
 import type * as lib_defaults from '../lib/defaults.js';
 import type * as lib_workspace from '../lib/workspace.js';
 import type * as marks from '../marks.js';
+import type * as messages from '../messages.js';
+import type * as notifications from '../notifications.js';
 import type * as results from '../results.js';
 import type * as subjects from '../subjects.js';
 import type * as sync from '../sync.js';
@@ -42,6 +44,8 @@ declare const fullApi: ApiFromModules<{
   'lib/defaults': typeof lib_defaults;
   'lib/workspace': typeof lib_workspace;
   marks: typeof marks;
+  messages: typeof messages;
+  notifications: typeof notifications;
   results: typeof results;
   subjects: typeof subjects;
   sync: typeof sync;

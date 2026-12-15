@@ -12,6 +12,12 @@ const revokeRef = makeFunctionReference<'mutation'>('collab:revokeMembership');
 const myInvitationsRef = makeFunctionReference<'query'>('invitations:listMine');
 const acceptRef = makeFunctionReference<'mutation'>('invitations:accept');
 const membersRef = makeFunctionReference<'query'>('invitations:listMembers');
+const bootstrapRef = makeFunctionReference<'mutation'>('users:bootstrap');
+const inviteRef = makeFunctionReference<'mutation'>('invitations:invite');
+const assignRef = makeFunctionReference<'mutation'>('subjects:assignTeacher');
+const noticesRef = makeFunctionReference<'query'>('notifications:listMine');
+const messagesRef = makeFunctionReference<'query'>('messages:list');
+const sendMessageRef = makeFunctionReference<'mutation'>('messages:send');
 
 export interface SharedClass {
   classId: string;
@@ -69,7 +75,29 @@ export interface ClassMember {
   status: 'active' | 'invited' | 'revoked';
 }
 
+export interface Notice {
+  id: string;
+  kind: 'invitation' | 'submission' | 'finalization';
+  title: string;
+  detail: string;
+  route: string;
+  at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  body: string;
+  createdAt: string;
+  senderUserId: string;
+  senderName: string;
+  mine: boolean;
+}
+
 export interface CollabGateway {
+  notifications(): Promise<Notice[]>;
+  messages(classId: string): Promise<ChatMessage[]>;
+  sendMessage(classId: string, body: string): Promise<string>;
+  bootstrap(): Promise<void>;
   apply(operations: CollabOperation[]): Promise<CollabApplyResult[]>;
   classes(): Promise<SharedClass[]>;
   progress(classId: string): Promise<ClassProgress>;
@@ -77,6 +105,18 @@ export interface CollabGateway {
   invitations(): Promise<PendingInvitation[]>;
   accept(invitationId: string): Promise<string>;
   members(classId: string): Promise<ClassMember[]>;
+  invite(
+    classId: string,
+    email: string,
+    role: 'teacher' | 'viewer',
+    permissions: { view: boolean; enterMarks: boolean; edit: boolean; finalize: boolean },
+  ): Promise<string>;
+  assignTeacher(
+    subjectId: string,
+    teacherUserId: string,
+    canEnterMarks: boolean,
+    canFinalize: boolean,
+  ): Promise<void>;
 }
 
 function classify(error: unknown): Error {
@@ -99,6 +139,14 @@ export function createCollabGateway(): CollabGateway | null {
     client.setAuth(token);
   };
   return {
+    async bootstrap() {
+      authenticate();
+      try {
+        await client.mutation(bootstrapRef, {});
+      } catch (error) {
+        throw classify(error);
+      }
+    },
     async apply(operations) {
       authenticate();
       try {
@@ -151,6 +199,61 @@ export function createCollabGateway(): CollabGateway | null {
       try {
         return (await client.mutation(acceptRef, {
           invitationId: invitationId as never,
+        })) as string;
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async invite(classId, email, role, permissions) {
+      authenticate();
+      try {
+        return (await client.mutation(inviteRef, {
+          classId: classId as never,
+          email,
+          role,
+          permissions,
+        })) as string;
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async assignTeacher(subjectId, teacherUserId, canEnterMarks, canFinalize) {
+      authenticate();
+      try {
+        await client.mutation(assignRef, {
+          subjectId: subjectId as never,
+          teacherUserId: teacherUserId as never,
+          canEnterMarks,
+          canFinalize,
+        });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async notifications() {
+      authenticate();
+      try {
+        return (await client.query(noticesRef, {})) as Notice[];
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async messages(classId) {
+      authenticate();
+      try {
+        return (await client.query(messagesRef, {
+          classId: classId as never,
+        })) as ChatMessage[];
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async sendMessage(classId, body) {
+      authenticate();
+      try {
+        return (await client.mutation(sendMessageRef, {
+          classId: classId as never,
+          body,
         })) as string;
       } catch (error) {
         throw classify(error);

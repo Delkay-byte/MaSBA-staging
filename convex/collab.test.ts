@@ -28,6 +28,9 @@ const refs = {
   classesForMe: makeFunctionReference<'query'>('collab:classesForMe'),
   classProgress: makeFunctionReference<'query'>('collab:classProgress'),
   revokeMembership: makeFunctionReference<'mutation'>('collab:revokeMembership'),
+  sendMessage: makeFunctionReference<'mutation'>('messages:send'),
+  listMessages: makeFunctionReference<'query'>('messages:list'),
+  notifications: makeFunctionReference<'query'>('notifications:listMine'),
   finalizeSubject: makeFunctionReference<'mutation'>('results:finalizeSubject'),
 };
 
@@ -340,6 +343,39 @@ describe('incremental collaboration', () => {
     );
     // The stored value is the base or one of the acknowledged writes, never a lost update.
     expect([base, 7, 9]).toContain(raced?.value ?? null);
+  });
+
+  it('shares class chat only with members', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester } = await setup(t);
+    await owner.mutation(refs.sendMessage, { classId, body: 'Synthetic class note' });
+    const seenBySecond = await secondTester.query(refs.listMessages, { classId });
+    expect(seenBySecond).toHaveLength(1);
+    expect(seenBySecond[0]!.body).toBe('Synthetic class note');
+    expect(seenBySecond[0]!.mine).toBe(false);
+    const seenByOwner = await owner.query(refs.listMessages, { classId });
+    expect(seenByOwner[0]!.mine).toBe(true);
+
+    const outsider = await teacher(t, 'outsider');
+    await expect(outsider.query(refs.listMessages, { classId })).rejects.toThrow(/not accessible/i);
+    await expect(
+      outsider.mutation(refs.sendMessage, { classId, body: 'Should not be written' }),
+    ).rejects.toThrow(/not accessible/i);
+    await expect(owner.mutation(refs.sendMessage, { classId, body: '   ' })).rejects.toThrow(
+      /message/i,
+    );
+  });
+
+  it('lists pending invitations as notifications for the invited teacher only', async () => {
+    const t = convexTest(schema, modules);
+    const { secondTester } = await setup(t);
+    const notices = await secondTester.query(refs.notifications, {});
+    expect(
+      notices.some((notice: { kind: string; route: string }) => notice.kind === 'invitation'),
+    ).toBe(false);
+    const outsider = await teacher(t, 'no-invite');
+    const outsiderNotices = await outsider.query(refs.notifications, {});
+    expect(outsiderNotices).toHaveLength(0);
   });
 
   it('records reviewed and submitted workflow states', async () => {

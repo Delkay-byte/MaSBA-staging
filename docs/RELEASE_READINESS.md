@@ -255,3 +255,10 @@ Phase 7 is a release-closure phase. The current decision, evidence and remaining
 - `docs/release/PHASE_7_REPORT.md`
 
 Decision: **NO-GO for production learner records.** Mandatory gates remain: staging publication approval, authenticated DAST, live two-account collaboration, Drive expiry/revocation retest, physical-phone acceptance, teacher acceptance and the deferred independent assessment.
+
+## 14. Phase 8 pointer - 15 December 2026
+
+Staging candidate: **READY FOR STAGING PUBLICATION APPROVAL**.
+Production with real learner records: **NO-GO**.
+
+Evidence: `docs/release/PHASE_8_REPORT.md`, `docs/release/RELEASE_REGISTER.md`, `docs/release/OWNER_ACTIONS.md`.

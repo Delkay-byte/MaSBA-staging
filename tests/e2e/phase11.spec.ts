@@ -216,6 +216,22 @@ test('a subject can be added after import without changing existing data', async
   await expect(page.getByText(/already exists in this class/i)).toBeVisible();
 });
 
+test('typing in a dialog keeps focus in the field', async ({ page }) => {
+  await enterApp(page);
+  await importWorkbook(page);
+  await page.goto('/#/learners');
+  await page.getByRole('button', { name: /Add learner/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add learner' });
+  const input = dialog.getByLabel('Full name');
+  await input.pressSequentially('Synthetic New Learner', { delay: 15 });
+  await expect(input).toHaveValue('Synthetic New Learner');
+  await expect(input).toBeFocused();
+  await dialog.getByRole('radio', { name: 'Girl' }).check();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Synthetic New Learner')).toBeVisible();
+  await expect(page.getByText('Girl', { exact: true }).first()).toBeVisible();
+});
+
 test('install prompt follows the browser outcome', async ({ page }) => {
   await enterApp(page);
   await page.evaluate(() => {

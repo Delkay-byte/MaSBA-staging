@@ -137,3 +137,4 @@ Repeat the install steps on a tablet if available. Check that the marks table sc
 | No learner sorting / gender filter          | **IMPLEMENTED LOCALLY**: A–Z, Z–A, roster order; All / Boys / Girls / Need gender                            | Review on the phone                                   |
 | Mobile sections hidden in Settings          | **IMPLEMENTED LOCALLY**: All Sections menu lists every route                                                 | Review on the phone                                   |
 | Cannot add a subject after import           | **IMPLEMENTED LOCALLY**: Add subject with scheme choice, duplicate check, blank marks                        | Review on the phone                                   |
+| Typing loses focus after one letter         | **FIXED LOCALLY**: shared dialog no longer re-focuses on each keystroke; regression tests added              | Retest on the phone                                   |

@@ -113,7 +113,7 @@ Produced by `npx vitest run src/domain/intelligenceValidation.test.ts`:
 
 - `src/domain/intelligenceValidation.test.ts`: 8 independent tests.
 - `src/domain/advancedAnalytics.test.ts`: updated for complete-result rules, plus a complete low result still classified as support.
-- Full suite: **195 unit/backend tests pass**.
+- Full suite: **198 unit/backend tests pass**.
 
 ## 9. Remaining limitations
 

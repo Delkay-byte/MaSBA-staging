@@ -172,6 +172,18 @@ Full report: `docs/release/INTELLIGENCE_VALIDATION.md`.
 
 Twelve defects were corrected, including partial totals being labelled as strengths or support needs, incomplete results entering group averages and trends, a future term being labelled "previous", duplicate subject names colliding, inconsistent threshold boundaries, null averages drawn as zero, and gender differences shown for groups smaller than three. Eight independent tests with a populated synthetic dataset compare application output against arithmetic computed by hand.
 
+## 10b. Additional owner-reported defect: typing loses focus
+
+**Reported:** after one letter, the cursor leaves the name field in Add learner. The owner calls it system-wide.
+
+**Cause:** the shared `Modal` component ran its focus effect whenever `onClose` changed identity. Every caller passes an inline callback, so every keystroke re-rendered the dialog, re-ran the effect and focused the first focusable element, which was the header Close button.
+
+**Fix:** `src/components/ui.tsx`. The latest `onClose` is kept in a ref, so Escape still works, and the focus effect runs only when the dialog opens. It now prefers the first field in the dialog body over the header button.
+
+**Tests:** `src/components/Modal.test.tsx` types a full name into a controlled field and asserts focus and value, checks initial focus, and checks Escape uses the latest callback. The first two tests fail against the previous component and pass after the fix. The browser test `typing in a dialog keeps focus in the field` adds a learner by typing, chooses Girl, and verifies the new row appears; it passes on desktop and mobile.
+
+This affects every dialog in the application, not only Add learner.
+
 ## 11. Repository state
 
 | Item                  | Value                                                       |
@@ -200,7 +212,7 @@ Documentation: this report, `INTELLIGENCE_VALIDATION.md`, `OWNER_DATA_PROTECTION
 
 | Command                                                       | Result                                                                          |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `npm test`                                                    | **195 passed**, 30 files                                                        |
+| `npm test`                                                    | **198 passed**, 31 files                                                        |
 | `npx playwright test --grep-invert "capture mobile evidence"` | **61 passed, 9 skipped, 0 failed** (desktop Chromium + Pixel 5 emulation)       |
 | `npm run typecheck`                                           | Passed                                                                          |
 | `npm run typecheck:convex`                                    | Passed                                                                          |

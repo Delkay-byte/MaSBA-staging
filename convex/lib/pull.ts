@@ -579,7 +579,7 @@ export async function readPage(
         code: subject.code,
         schemeId: scheme?.clientId ?? '',
         includeInOverall: subject.includeInOverall,
-        assignedToMe: Boolean(assignment),
+        assignedToMe: Boolean(assignment?.canEnterMarks),
         teacherLabel: subject.teacherLabel ?? '',
         weight: settings?.subjectWeights?.[subject.clientId] ?? null,
         createdAt: subject.createdAt,

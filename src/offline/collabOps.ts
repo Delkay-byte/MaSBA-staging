@@ -6,19 +6,38 @@
  * are reported separately because the collaboration API does not create them.
  */
 import type { Workspace } from '../domain/types';
+import { validateMarkValue } from '../../convex/lib/assessment';
 import type { CollabOperation } from './types';
 
 export interface CollabPlan {
   operations: CollabOperation[];
   structuralChange: boolean;
+  /** Mark keys whose values failed validation and were not queued. */
+  invalidMarks: string[];
 }
 
 function opId(): string {
   return crypto.randomUUID();
 }
 
-export function planCollabOperations(previous: Workspace, next: Workspace): CollabPlan {
+export interface CollabPlanOptions {
+  /**
+   * True for the Class Teacher (or a local-only workspace), where structural
+   * edits travel with the authorised workspace snapshot. False for a Subject
+   * Teacher or Viewer: every representable change must travel as single-record
+   * operations and must not be skipped because a structural edit happened.
+   */
+  snapshotFallback?: boolean;
+}
+
+export function planCollabOperations(
+  previous: Workspace,
+  next: Workspace,
+  options: CollabPlanOptions = {},
+): CollabPlan {
+  const snapshotFallback = options.snapshotFallback !== false;
   const operations: CollabOperation[] = [];
+  const invalidMarks: string[] = [];
   let structuralChange = false;
 
   const classesAdded = (next.classes ?? []).some(
@@ -44,10 +63,17 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
     // travel with the workspace snapshot, which the collaboration API cannot
     // use to create their learner/subject scaffolding. Queuing one operation
     // per imported mark only duplicates the snapshot on the server.
-    if (!old && structuralChange) continue;
+    if (!old && structuralChange && snapshotFallback) continue;
     const classId = findClassId(next, mark.subjectId);
     if (!classId) {
       structuralChange = true;
+      continue;
+    }
+    // Values from imported workspaces bypass the Marks Entry editor. Never
+    // queue a value the server would reject; keep the local copy intact.
+    const componentMax = componentMaxFor(next, mark.componentId);
+    if (componentMax === undefined || validateMarkValue(mark.value, componentMax)) {
+      invalidMarks.push(key);
       continue;
     }
     operations.push({
@@ -107,7 +133,15 @@ export function planCollabOperations(previous: Workspace, next: Workspace): Coll
     });
   }
 
-  return { operations, structuralChange };
+  return { operations, structuralChange, invalidMarks };
+}
+
+function componentMaxFor(workspace: Workspace, componentId: string): number | undefined {
+  for (const scheme of workspace.schemes ?? []) {
+    const component = scheme.components?.find((row) => row.id === componentId);
+    if (component) return component.max;
+  }
+  return undefined;
 }
 
 function findClassId(workspace: Workspace, subjectId: string): string {

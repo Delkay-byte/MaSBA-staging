@@ -174,7 +174,14 @@ export async function deleteOperation(operationId: string): Promise<void> {
 export async function countPending(): Promise<number> {
   const database = await db();
   const rows = await database.getAll('outbox');
-  return rows.filter((row) => row.status !== 'conflict').length;
+  return rows.filter((row) => row.status !== 'conflict' && row.status !== 'permission-required')
+    .length;
+}
+
+export async function countPermissionRequired(): Promise<number> {
+  const database = await db();
+  const rows = await database.getAll('outbox');
+  return rows.filter((row) => row.status === 'permission-required').length;
 }
 
 export async function saveConflict(conflict: SyncConflict): Promise<void> {
@@ -267,6 +274,31 @@ export async function enqueueCollabOperation(record: CollabOutboxRecord): Promis
   const { payload, ...rest } = record;
   const row: CollabOutboxRow = { ...rest, payloadJson: JSON.stringify(payload) };
   await (await db()).put('collabOutbox', await seal(row));
+}
+
+/**
+ * Writes a batch of queued collaboration operations in ONE IndexedDB
+ * transaction. Either every operation is durable or none is.
+ */
+export async function enqueueCollabOperations(records: CollabOutboxRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  const database = await db();
+  const rows: CollabOutboxRow[] = [];
+  for (const record of records) {
+    const { payload, ...rest } = record;
+    rows.push(await seal({ ...rest, payloadJson: JSON.stringify(payload) }));
+  }
+  const tx = database.transaction('collabOutbox', 'readwrite');
+  for (const row of rows) void tx.store.put(row);
+  await tx.done;
+}
+
+export async function deleteCollabOperations(operationIds: string[]): Promise<void> {
+  if (operationIds.length === 0) return;
+  const database = await db();
+  const tx = database.transaction('collabOutbox', 'readwrite');
+  for (const id of operationIds) void tx.store.delete(id);
+  await tx.done;
 }
 
 export async function listCollabOperations(status?: OutboxStatus): Promise<CollabOutboxRecord[]> {

@@ -21,7 +21,7 @@ import type { AssessmentComponent } from '../domain/types';
 import { newId } from '../domain/ids';
 import { schemeTotalMax } from '../domain/assessment';
 import { formatDateTime } from '../lib/format';
-import { clearOfflineData, listAllConflicts } from '../offline/offlineDb';
+import { clearOfflineData, listAllConflicts, listOperations } from '../offline/offlineDb';
 import type { SyncConflict } from '../offline/types';
 import { clearGoogleIdToken, renderGoogleButton } from '../cloud/googleIdentity';
 import { googleAuthLabel, useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
@@ -43,11 +43,80 @@ export function SettingsPage() {
   const { workspace } = state;
   const lock = useAppLock();
   const sync = useSync();
+  const googleAuthStatus = useGoogleAuthStatus();
   const [cloudConflicts, setCloudConflicts] = useState<SyncConflict[]>([]);
   const [resolvedConflicts, setResolvedConflicts] = useState(0);
   const [conflictReviews, setConflictReviews] = useState<Record<string, ConflictReview>>({});
   const [loadingReviews, setLoadingReviews] = useState<string[]>([]);
   const [resolvingReviews, setResolvingReviews] = useState<string[]>([]);
+  const [snapshotSummary, setSnapshotSummary] = useState<string[]>([]);
+  const [classRoles, setClassRoles] = useState<string[]>([]);
+  const [rolesKnown, setRolesKnown] = useState(false);
+  const [checkingPermission, setCheckingPermission] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void listOperations()
+      .then((rows) => {
+        if (!active) return;
+        const counts: Record<string, number> = {};
+        for (const row of rows) {
+          for (const change of row.changes) {
+            const label = `${change.action} ${change.entityType}`;
+            counts[label] = (counts[label] ?? 0) + 1;
+          }
+        }
+        setSnapshotSummary(Object.entries(counts).map(([label, count]) => `${count} ${label}`));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sync.state.pendingCount, sync.state.permissionRequiredCount, sync.state.conflictCount]);
+
+  useEffect(() => {
+    if (googleAuthStatus !== 'signed-in' || sync.collabState.status === 'local-only') {
+      setClassRoles([]);
+      setRolesKnown(false);
+      return;
+    }
+    let active = true;
+    void sync.collab
+      .classes()
+      .then((rows) => {
+        if (!active) return;
+        setClassRoles([...new Set(rows.map((row) => row.role))]);
+        setRolesKnown(true);
+      })
+      .catch(() => {
+        if (active) setRolesKnown(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [googleAuthStatus, sync.collab, sync.collabState.status, sync.collabState.lastSuccessAt]);
+
+  const snapshotStatusLabel = {
+    'local-only': 'On this device only',
+    idle: 'Saved on this device',
+    offline: 'Saved on this device · offline',
+    pending: 'Waiting to sync',
+    syncing: 'Syncing',
+    synced: 'Synced to school records',
+    conflict: 'Needs attention',
+    error: 'Needs attention',
+    'auth-required': 'Sign in required',
+    'permission-required': 'Permission required',
+  }[sync.state.status];
+  const roleExplanation = !rolesKnown
+    ? 'Your shared-class role is not confirmed yet. Sign in to check it from school records.'
+    : classRoles.length === 0
+      ? 'No shared class role is recorded for this account. Classes created on this device stay local until a Class Teacher uploads them.'
+      : classRoles.includes('class_teacher')
+        ? 'Your role on at least one shared class is Class Teacher, so authorised workspace uploads are allowed for those classes only.'
+        : classRoles.includes('subject_teacher')
+          ? 'Your role on shared classes is Subject Teacher. You can send single-record mark and learner changes, but you cannot replace a whole workspace.'
+          : 'Your role on shared classes is Viewer. You can read shared records, but you cannot send changes or replace a workspace.';
 
   const refreshConflicts = async () => {
     const rows = await listAllConflicts();
@@ -106,7 +175,6 @@ export function SettingsPage() {
       setResolvingReviews((current) => current.filter((id) => id !== operationId));
     }
   };
-  const googleAuthStatus = useGoogleAuthStatus();
   const cloudSignedIn = googleAuthStatus === 'signed-in';
   const googleButtonRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -519,14 +587,17 @@ export function SettingsPage() {
                   ? 'success'
                   : sync.state.status === 'conflict' ||
                       sync.state.status === 'error' ||
-                      sync.state.status === 'auth-required'
+                      sync.state.status === 'auth-required' ||
+                      sync.state.status === 'permission-required'
                     ? 'danger'
-                    : sync.state.status === 'pending' || sync.state.status === 'offline'
+                    : sync.state.status === 'pending' ||
+                        sync.state.status === 'offline' ||
+                        sync.state.status === 'syncing'
                       ? 'warning'
                       : 'default'
               }
             >
-              {sync.state.status}
+              {snapshotStatusLabel}
             </Badge>
           }
         />
@@ -550,16 +621,80 @@ export function SettingsPage() {
             <span className="muted">Upload (push)</span>
             <span>{sync.state.pushStatus}</span>
           </div>
-          <div className="row-between small">
-            <span className="muted">Pending snapshot changes</span>
-            <span>{sync.state.pendingCount}</span>
+          <div className="card flat" data-testid="collab-sync-summary">
+            <strong className="small">Single-record collaboration changes</strong>
+            <div className="row-between small">
+              <span className="muted">Queued on this device</span>
+              <span>{sync.collabState.pendingCount}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Conflicts / rejected needing attention</span>
+              <span>
+                {sync.collabState.conflictCount} / {sync.collabState.rejectedCount}
+              </span>
+            </div>
+            <p className="hint">
+              Mark and learner edits. Any role with permission may send these. They are sent one
+              record at a time and never replace the workspace. Local records are kept if the server
+              rejects or conflicts with a change.
+            </p>
           </div>
-          <p className="hint">
-            Snapshot changes are whole-workspace uploads. Shared classes counts its own
-            single-record queue separately below.
-          </p>
+          <div className="card flat" data-testid="snapshot-sync-summary">
+            <strong className="small">Whole-workspace snapshot changes</strong>
+            <div className="row-between small">
+              <span className="muted">Waiting to sync</span>
+              <span>{sync.state.pendingCount}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Permission required</span>
+              <span>{sync.state.permissionRequiredCount}</span>
+            </div>
+            {snapshotSummary.length > 0 ? (
+              <p className="hint">
+                Contains: {snapshotSummary.join(' · ')}. Only counts are shown here.
+              </p>
+            ) : null}
+            <p className="hint">{roleExplanation}</p>
+            {sync.state.permissionRequiredCount > 0 ? (
+              <div className="stack-sm">
+                <p className="error-text">
+                  {sync.state.permissionRequiredCount} whole-workspace change(s) on this device need
+                  the Class Teacher. They are kept safely on this device and are not sent. Subject
+                  Teachers and Viewers must not replace the workspace; permitted mark and learner
+                  changes still sync individually. Ask the Class Teacher to sign in on this device
+                  and upload the snapshot, or keep working — nothing is lost.
+                </p>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={checkingPermission || !sync.state.online}
+                  onClick={async () => {
+                    setCheckingPermission(true);
+                    try {
+                      const released = await sync.engine.recheckPermissionRequired();
+                      toast(
+                        released > 0
+                          ? 'Permission confirmed. Uploading the authorised workspace snapshot.'
+                          : 'This account is still not the Class Teacher for every class in the snapshot. It stays saved on this device.',
+                        released > 0 ? 'success' : 'warning',
+                      );
+                    } finally {
+                      setCheckingPermission(false);
+                    }
+                  }}
+                >
+                  Check permission again
+                </button>
+              </div>
+            ) : null}
+            <p className="hint">
+              Whole-workspace uploads are limited to the authorised Class Teacher workflow. They
+              never run automatically after refresh, sign-in or reconnect, and a stale snapshot
+              cannot overwrite newer collaboration changes.
+            </p>
+          </div>
           <div className="row-between small">
-            <span className="muted">Conflicts needing attention</span>
+            <span className="muted">Snapshot conflicts needing attention</span>
             <span>{sync.state.conflictCount}</span>
           </div>
           <div className="row-between small">
@@ -588,7 +723,14 @@ export function SettingsPage() {
               recent pull does not resolve them.
             </p>
           ) : null}
-          {sync.state.error ? <p className="error-text">{sync.state.error}</p> : null}
+          {sync.state.error ? (
+            <p className="error-text">
+              {sync.state.permissionRequiredCount > 0 &&
+              /FORBIDDEN|Class Teacher/i.test(sync.state.error)
+                ? 'Permission required: only the Class Teacher can replace this workspace. Your local records are unchanged.'
+                : sync.state.error}
+            </p>
+          ) : null}
           {!sync.state.retryable && sync.state.pullStatus === 'failed' ? (
             <p className="hint">
               This failure will not get better by retrying. Update MaSBA or ask for support with the
@@ -1001,7 +1143,10 @@ export function SettingsPage() {
                     status: state.status,
                     mode: state.mode,
                     online: sync.state.online,
-                    pendingCount: sync.state.pendingCount + sync.collabState.pendingCount,
+                    pendingCount:
+                      sync.state.pendingCount +
+                      sync.state.permissionRequiredCount +
+                      sync.collabState.pendingCount,
                     conflictCount: sync.state.conflictCount + sync.collabState.conflictCount,
                     rejectedCount: sync.collabState.rejectedCount,
                     error: sync.state.error ?? sync.collabState.error,

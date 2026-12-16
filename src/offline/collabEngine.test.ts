@@ -41,6 +41,7 @@ function gateway(
     invite: vi.fn(async () => 'invitation'),
     assignTeacher: vi.fn(async () => undefined),
     notifications: vi.fn(async () => []),
+    me: vi.fn(async () => null),
     messages: vi.fn(async () => []),
     sendMessage: vi.fn(async () => 'message'),
     handovers: vi.fn(async () => []),
@@ -127,6 +128,37 @@ describe('incremental collaboration engine', () => {
     await engine.resolve(conflict!.operationId, 'keep-local');
     expect(calls[1]).toEqual([14]);
     expect(await listCollabOperations()).toHaveLength(0);
+  });
+
+  it('discards exactly one rejected operation and never touches local records', async () => {
+    const onServerValue = vi.fn();
+    const apply = vi.fn(async (ops: CollabOperation[]) =>
+      ops.map((op) => ({
+        ...applied(op),
+        status: 'rejected' as const,
+        changed: false,
+        message: 'Value rejected by the server.',
+      })),
+    );
+    const engine = new CollabEngine({
+      gateway: gateway(apply),
+      onServerValue,
+      autoSchedule: false,
+    });
+    await engine.initialize();
+    await engine.enqueue([markOp('op-reject-1', 10, null), markOp('op-reject-2', 10, null)]);
+    await engine.syncNow();
+    expect((await listCollabOperations()).filter((row) => row.status === 'rejected')).toHaveLength(
+      2,
+    );
+
+    await engine.resolve('op-reject-1', 'use-server');
+    const remaining = await listCollabOperations();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.operationId).toBe('op-reject-2');
+    expect(remaining[0]!.status).toBe('rejected');
+    expect(onServerValue).not.toHaveBeenCalled();
+    expect(apply).toHaveBeenCalledTimes(1);
   });
 
   it('adopts the server value only for a conflict resolution', async () => {

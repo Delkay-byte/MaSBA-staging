@@ -10,11 +10,13 @@ import type { ClassMember, Handover, SharedClass } from '../cloud/collabGateway'
 export function HandoverPanel({
   cls,
   members,
+  loading = false,
   handovers,
   onChanged,
 }: {
   cls: SharedClass;
   members: ClassMember[];
+  loading?: boolean;
   handovers: Handover[];
   onChanged: () => void;
 }) {
@@ -27,9 +29,12 @@ export function HandoverPanel({
   );
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const current = members.find(
+  // Class Teacher identity comes from active membership records only. A
+  // missing or duplicated record is reported, never silently repaired here.
+  const classTeachers = members.filter(
     (member) => member.status === 'active' && member.role === 'class_teacher',
   );
+  const current = classTeachers.length === 1 ? classTeachers[0] : undefined;
   const pending = handovers.filter((row) => row.status === 'pending');
   const history = handovers.filter((row) => row.status !== 'pending');
 
@@ -84,7 +89,23 @@ export function HandoverPanel({
     <div className="stack" style={{ marginTop: 10 }}>
       <div className="row-between small">
         <span>
-          Class Teacher: <strong>{current?.name ?? 'Not recorded'}</strong>
+          Class Teacher:{' '}
+          {loading ? (
+            <span role="status" className="muted">
+              Loading…
+            </span>
+          ) : current ? (
+            <strong>{current.name}</strong>
+          ) : classTeachers.length > 1 ? (
+            <strong className="error-text">
+              {classTeachers.map((member) => member.name).join(', ')} (more than one active Class
+              Teacher — needs review)
+            </strong>
+          ) : (
+            <strong className="error-text">
+              Not recorded — no active Class Teacher membership
+            </strong>
+          )}
         </span>
         {cls.role === 'class_teacher' ? (
           <button className="btn btn-sm" onClick={() => setOpen((value) => !value)} type="button">

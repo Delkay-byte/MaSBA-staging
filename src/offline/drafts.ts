@@ -11,6 +11,41 @@ const STORE = 'cells';
 export interface CellDraft {
   value: string;
   error?: string;
+  /** Stable identity of the cell this draft belongs to. */
+  classId?: string;
+  termId?: string;
+  subjectId?: string;
+  learnerId?: string;
+  componentId?: string;
+  updatedAt?: string;
+  /** Operation ID reserved for the next commit attempt of this draft. */
+  pendingOperationId?: string;
+}
+
+export interface DraftCellIdentity {
+  classId: string;
+  termId: string;
+  subjectId: string;
+  learnerId: string;
+  componentId: string;
+}
+
+/**
+ * Stable draft key across class, term, subject, learner and component. The
+ * legacy key (`learnerId:componentId`) is still read for upgrades.
+ */
+export function draftKeyFor(identity: DraftCellIdentity): string {
+  return [
+    identity.classId,
+    identity.termId,
+    identity.subjectId,
+    identity.learnerId,
+    identity.componentId,
+  ].join('::');
+}
+
+export function legacyDraftKey(learnerId: string, componentId: string): string {
+  return `${learnerId}:${componentId}`;
 }
 
 interface DraftRecord {
@@ -79,6 +114,20 @@ export async function deleteDraft(key: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+/** Deletes several committed drafts in one IndexedDB transaction. */
+export async function deleteDrafts(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    for (const key of keys) store.delete(key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

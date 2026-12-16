@@ -15,12 +15,13 @@ import { useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { googleAuthLabel, useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 export function SharedClassesCard() {
-  const { collab, collabState } = useSync();
+  const { collab, collabState, engine } = useSync();
   const googleAuthStatus = useGoogleAuthStatus();
   const toast = useToast();
   const [classes, setClasses] = useState<SharedClass[]>([]);
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
   const [members, setMembers] = useState<Record<string, ClassMember[]>>({});
+  const [membersLoading, setMembersLoading] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState<Record<string, ClassProgress>>({});
   const [handovers, setHandovers] = useState<Record<string, Handover[]>>({});
   const [problems, setProblems] = useState<CollabOutboxRecord[]>([]);
@@ -44,6 +45,35 @@ export function SharedClassesCard() {
       ]);
       setClasses(sharedClasses);
       setInvitations(pending);
+      // Membership records are the single authoritative source for the Class
+      // Teacher name. Load them with the class list so the name is available
+      // before any Members panel is opened and never flashes "Not recorded".
+      setMembersLoading((current) => {
+        const next = { ...current };
+        for (const cls of sharedClasses) next[cls.classId] = true;
+        return next;
+      });
+      const loadedMembers = await Promise.all(
+        sharedClasses.map(async (cls) => {
+          try {
+            return [cls.classId, await collab.members(cls.classId)] as const;
+          } catch {
+            return [cls.classId, null] as const;
+          }
+        }),
+      );
+      setMembers((current) => {
+        const next = { ...current };
+        for (const [classId, rows] of loadedMembers) {
+          if (rows) next[classId] = rows;
+        }
+        return next;
+      });
+      setMembersLoading((current) => {
+        const next = { ...current };
+        for (const [classId] of loadedMembers) next[classId] = false;
+        return next;
+      });
       setProblems(queued.filter((row) => row.status === 'conflict' || row.status === 'rejected'));
       const seen = new Set<string>();
       let duplicates = 0;
@@ -66,10 +96,19 @@ export function SharedClassesCard() {
           (row) => row.status === 'conflict' || row.status === 'rejected',
         ).length,
       });
+      if (sharedClasses.length > 0) {
+        try {
+          // Refresh shared classes into the local workspace without removing
+          // device-only classes or pending local work.
+          await engine.pullNow({ force: true, preserveLocalOnly: true });
+        } catch {
+          // Offline or signed out: the already-downloaded records stay usable.
+        }
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load shared classes.');
     }
-  }, [collab, collabState.status]);
+  }, [collab, collabState.status, engine]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -88,7 +127,7 @@ export function SharedClassesCard() {
   };
   const showMembers = async (classId: string) => {
     try {
-      setMembers((current) => ({ ...current, [classId]: [] }));
+      setMembersLoading((current) => ({ ...current, [classId]: true }));
       const [rows, classProgress, transfers] = await Promise.all([
         collab.members(classId),
         collab.progress(classId),
@@ -99,6 +138,8 @@ export function SharedClassesCard() {
       if (classProgress) setProgress((current) => ({ ...current, [classId]: classProgress }));
     } catch (caught) {
       toast(caught instanceof Error ? caught.message : 'Could not load members.', 'error');
+    } finally {
+      setMembersLoading((current) => ({ ...current, [classId]: false }));
     }
   };
   const revoke = async (classId: string, userId: string, name: string) => {
@@ -125,7 +166,7 @@ export function SharedClassesCard() {
         actions={
           <span className="row">
             <Badge tone={collabState.conflictCount ? 'danger' : 'default'}>
-              {collabState.pendingCount} queued collaboration changes · {collabState.conflictCount}{' '}
+              {collabState.pendingCount} queued collaboration changes Â· {collabState.conflictCount}{' '}
               conflict
             </Badge>
             <Badge tone={googleAuthStatus === 'signed-in' ? 'success' : 'warning'}>
@@ -161,7 +202,7 @@ export function SharedClassesCard() {
       {collabState.backlogPaused && collabState.pendingCount > 0 ? (
         <p className="hint" role="status">
           A large queued backlog is paused on this device. Review the counts below, then choose
-          “Sync queued changes” when you are ready to send them in small groups. Nothing has been
+          â€œSync queued changesâ€ when you are ready to send them in small groups. Nothing has been
           sent yet.
         </p>
       ) : null}
@@ -175,7 +216,7 @@ export function SharedClassesCard() {
         collabState.status !== 'pending' ? (
         <p className="hint" role="status">
           Upload paused. Your remaining {collabState.pendingCount} queued change(s) are still saved
-          on this device. Sign in or reconnect, then choose “Sync queued changes”.
+          on this device. Sign in or reconnect, then choose â€œSync queued changesâ€.
         </p>
       ) : null}
       {queueSummary && queueSummary.total > 0 ? (
@@ -184,12 +225,12 @@ export function SharedClassesCard() {
             Queued on this device: {queueSummary.total} (
             {Object.entries(queueSummary.byType)
               .map(([type, count]) => `${count} ${type}`)
-              .join(' · ')}
+              .join(' Â· ')}
             )
           </span>
           <span>
-            Needs attention: {queueSummary.needsAttention} · Duplicate IDs:{' '}
-            {queueSummary.duplicates} · Incomplete: {queueSummary.invalid}. Nothing is deleted;
+            Needs attention: {queueSummary.needsAttention} Â· Duplicate IDs:{' '}
+            {queueSummary.duplicates} Â· Incomplete: {queueSummary.invalid}. Nothing is deleted;
             conflicts and problems stay listed below.
           </span>
         </div>
@@ -200,7 +241,7 @@ export function SharedClassesCard() {
           {invitations.map((invitation) => (
             <div className="card flat row-between" key={invitation._id}>
               <span className="small">
-                {invitation.className} · invited by {invitation.inviterName} · {invitation.role}
+                {invitation.className} Â· invited by {invitation.inviterName} Â· {invitation.role}
               </span>
               <button
                 className="btn btn-sm btn-primary"
@@ -221,7 +262,7 @@ export function SharedClassesCard() {
             <div className="card flat" key={cls.classId}>
               <div className="row-between">
                 <span className="small">
-                  {cls.name} · {cls.termName} · <Badge>{cls.role}</Badge>
+                  {cls.name} Â· {cls.termName} Â· <Badge>{cls.role}</Badge>
                 </span>
                 <button
                   className="btn btn-sm"
@@ -242,6 +283,7 @@ export function SharedClassesCard() {
               <HandoverPanel
                 cls={cls}
                 members={members[cls.classId] ?? []}
+                loading={membersLoading[cls.classId] === true}
                 handovers={handovers[cls.classId] ?? []}
                 onChanged={() => void showMembers(cls.classId)}
               />
@@ -252,7 +294,7 @@ export function SharedClassesCard() {
                       <span>
                         {member.name} <span className="muted">{member.email}</span>{' '}
                         <Badge tone={member.status === 'active' ? 'success' : 'warning'}>
-                          {member.role} · {member.status}
+                          {member.role} Â· {member.status}
                         </Badge>
                       </span>
                       {cls.role === 'class_teacher' &&
@@ -383,9 +425,21 @@ function ClassAdminPanel({
   };
 
   const activeMembers = members.filter(
-    (member) => member.status === 'active' && member.role !== 'class_teacher',
+    (member) => member.status === 'active' && member.role === 'subject_teacher',
   );
   const subjects = progress?.subjects ?? [];
+  const removeAssignment = async (subjectId: string, teacherUserId: string) => {
+    setBusy(true);
+    try {
+      await collab.assignTeacher(subjectId, teacherUserId, false, false);
+      toast('Subject assignment removed. The teacher can still view the class.', 'success');
+      onChanged();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not remove the assignment.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div
@@ -461,6 +515,37 @@ function ClassAdminPanel({
           </button>
         </div>
       ) : null}
+      <div className="stack-sm">
+        {subjects.map((subject) => {
+          const assigned = subject.teachers.filter((teacher) => teacher.canEnterMarks);
+          return (
+            <div className="row-between small" key={subject.subjectId}>
+              <span>
+                {subject.name}:{' '}
+                {assigned.length
+                  ? assigned.map((teacher) => teacher.name).join(', ')
+                  : 'no verified teacher assigned'}
+              </span>
+              {assigned.length ? (
+                <span className="row">
+                  {assigned.map((teacher) => (
+                    <button
+                      key={teacher.userId}
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => void removeAssignment(subject.subjectId, teacher.userId)}
+                      type="button"
+                      aria-label={`Remove ${teacher.name} from ${subject.name}`}
+                    >
+                      Remove
+                    </button>
+                  ))}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

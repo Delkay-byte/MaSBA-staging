@@ -16,6 +16,13 @@ const bootstrapRef = makeFunctionReference<'mutation'>('users:bootstrap');
 const inviteRef = makeFunctionReference<'mutation'>('invitations:invite');
 const assignRef = makeFunctionReference<'mutation'>('subjects:assignTeacher');
 const noticesRef = makeFunctionReference<'query'>('notifications:listMine');
+const meRef = makeFunctionReference<'query'>('users:me');
+
+/** Identity used to scope device-local state (never a display name). */
+export interface NotificationIdentity {
+  userId: string;
+  email: string | null;
+}
 const messagesRef = makeFunctionReference<'query'>('messages:list');
 const sendMessageRef = makeFunctionReference<'mutation'>('messages:send');
 const handoversRef = makeFunctionReference<'query'>('handovers:listForClass');
@@ -81,7 +88,8 @@ export interface ClassMember {
 
 export interface Notice {
   id: string;
-  kind: 'invitation' | 'submission' | 'finalization';
+  kind:
+    'invitation' | 'handover' | 'message' | 'submission' | 'finalization' | 'subject-finalization';
   title: string;
   detail: string;
   route: string;
@@ -128,6 +136,8 @@ export interface CollabGateway {
   }): Promise<string>;
   acceptHandover(handoverId: string): Promise<string>;
   cancelHandover(handoverId: string): Promise<void>;
+  /** Authoritative identity of the signed-in account; null when signed out. */
+  me(): Promise<NotificationIdentity | null>;
   notifications(): Promise<Notice[]>;
   messages(classId: string): Promise<ChatMessage[]>;
   sendMessage(classId: string, body: string): Promise<string>;
@@ -260,6 +270,21 @@ export function createCollabGateway(): CollabGateway | null {
           canEnterMarks,
           canFinalize,
         });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async me() {
+      // A null token means "signed out or unknown", never an identity.
+      const token = getGoogleIdToken();
+      if (!token) return null;
+      try {
+        client.setAuth(token);
+        const row = (await client.query(meRef, {})) as {
+          userId: string;
+          email: string | null;
+        } | null;
+        return row ? { userId: row.userId, email: row.email ?? null } : null;
       } catch (error) {
         throw classify(error);
       }

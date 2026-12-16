@@ -38,7 +38,11 @@ export const listByClass = query({
       .query('teachingAssignments')
       .withIndex('by_userId', (q) => q.eq('userId', user._id))
       .collect();
-    const mine = new Set(assignments.map((assignment) => assignment.subjectId));
+    const mine = new Set(
+      assignments
+        .filter((assignment) => assignment.canEnterMarks)
+        .map((assignment) => assignment.subjectId),
+    );
     return subjects
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((subject) => ({ ...subject, assignedToMe: mine.has(subject._id) }));

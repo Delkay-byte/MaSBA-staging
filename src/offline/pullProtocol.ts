@@ -266,6 +266,7 @@ function mergeCollection<T extends { id: string; updatedAt?: string }>(
   kind: string,
   keep: Set<string>,
   forceCloud: Set<string>,
+  preserveLocalOnly = false,
 ): T[] {
   const localById = new Map(local.map((item) => [item.id, item]));
   const remoteById = new Map(remote.map((item) => [item.id, item]));
@@ -287,7 +288,34 @@ function mergeCollection<T extends { id: string; updatedAt?: string }>(
     if (remoteById.has(id)) continue;
     // Keep a record the cloud no longer has only when pending work needs it,
     // unless the teacher explicitly chose the cloud copy for it.
-    if (keep.has(`${kind}:${id}`) && !forceCloud.has(`${kind}:${id}`)) merged.push(item);
+    if ((keep.has(`${kind}:${id}`) || preserveLocalOnly) && !forceCloud.has(`${kind}:${id}`)) {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function mergeRemoteSubjects(
+  local: Workspace['subjects'],
+  remote: Workspace['subjects'],
+  keep: Set<string>,
+  forceCloud: Set<string>,
+  preserveLocalOnly: boolean,
+): Workspace['subjects'] {
+  if (!preserveLocalOnly) {
+    return mergeCollection(local, remote, 'subject', keep, forceCloud);
+  }
+  const localById = new Map(local.map((item) => [item.id, item]));
+  const remoteIds = new Set(remote.map((item) => item.id));
+  const merged: Workspace['subjects'] = [];
+  for (const item of remote) {
+    const key = `subject:${item.id}`;
+    const mine = localById.get(item.id);
+    if (mine && keep.has(key) && !forceCloud.has(key)) merged.push(mine);
+    else merged.push(item);
+  }
+  for (const item of local) {
+    if (!remoteIds.has(item.id)) merged.push(item);
   }
   return merged;
 }
@@ -304,8 +332,10 @@ export function mergeRemoteWorkspace(
   remote: Workspace,
   operations: OutboxOperation[],
   forceCloud: Set<string> = new Set(),
+  options: { preserveLocalOnly?: boolean } = {},
 ): Workspace {
   const keep = protectedKeys(operations);
+  const preserveLocalOnly = options.preserveLocalOnly === true;
   const marks: Workspace['marks'] = {};
   for (const [key, mark] of Object.entries(remote.marks)) {
     const mine = local.marks[key];
@@ -317,7 +347,11 @@ export function mergeRemoteWorkspace(
         : mark;
   }
   for (const [key, mark] of Object.entries(local.marks)) {
-    if (!remote.marks[key] && keep.has(`mark:${key}`) && !forceCloud.has(`mark:${key}`)) {
+    if (
+      !remote.marks[key] &&
+      (keep.has(`mark:${key}`) || preserveLocalOnly) &&
+      !forceCloud.has(`mark:${key}`)
+    ) {
       marks[key] = mark;
     }
   }
@@ -331,7 +365,7 @@ export function mergeRemoteWorkspace(
   for (const [key, value] of Object.entries(local.finalizations)) {
     if (
       !remote.finalizations[key] &&
-      keep.has(`finalization:${key}`) &&
+      (keep.has(`finalization:${key}`) || preserveLocalOnly) &&
       !forceCloud.has(`finalization:${key}`)
     ) {
       finalizations[key] = value;
@@ -346,18 +380,50 @@ export function mergeRemoteWorkspace(
       'academicYear',
       keep,
       forceCloud,
+      preserveLocalOnly,
     ),
-    terms: mergeCollection(local.terms, remote.terms, 'term', keep, forceCloud),
-    classes: mergeCollection(local.classes, remote.classes, 'class', keep, forceCloud),
-    learners: mergeCollection(local.learners, remote.learners, 'learner', keep, forceCloud),
-    subjects: mergeCollection(local.subjects, remote.subjects, 'subject', keep, forceCloud),
-    schemes: mergeCollection(local.schemes, remote.schemes, 'scheme', keep, forceCloud),
+    terms: mergeCollection(local.terms, remote.terms, 'term', keep, forceCloud, preserveLocalOnly),
+    classes: mergeCollection(
+      local.classes,
+      remote.classes,
+      'class',
+      keep,
+      forceCloud,
+      preserveLocalOnly,
+    ),
+    learners: mergeCollection(
+      local.learners,
+      remote.learners,
+      'learner',
+      keep,
+      forceCloud,
+      preserveLocalOnly,
+    ),
+    // Server-assigned subject access (assignedToMe) is authoritative for a
+    // shared class, so the cloud copy wins unless a pending operation keeps
+    // the local record.
+    subjects: mergeRemoteSubjects(
+      local.subjects,
+      remote.subjects,
+      keep,
+      forceCloud,
+      preserveLocalOnly,
+    ),
+    schemes: mergeCollection(
+      local.schemes,
+      remote.schemes,
+      'scheme',
+      keep,
+      forceCloud,
+      preserveLocalOnly,
+    ),
     interventions: mergeCollection(
       local.interventions,
       remote.interventions,
       'intervention',
       keep,
       forceCloud,
+      preserveLocalOnly,
     ),
     observations: mergeCollection(
       local.observations,
@@ -365,6 +431,7 @@ export function mergeRemoteWorkspace(
       'observation',
       keep,
       forceCloud,
+      preserveLocalOnly,
     ),
     riskAcknowledgements: mergeCollection(
       local.riskAcknowledgements,
@@ -372,6 +439,7 @@ export function mergeRemoteWorkspace(
       'riskAcknowledgement',
       keep,
       forceCloud,
+      preserveLocalOnly,
     ),
     marks,
     finalizations,

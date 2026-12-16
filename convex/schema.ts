@@ -422,6 +422,27 @@ export default defineSchema({
     updatedAt: v.string(),
   }).index('by_userId_clientId', ['userId', 'clientId']),
 
+  /**
+   * Dormant table preserved only to keep the schema compatible with the
+   * development deployment, where it already exists with zero documents.
+   * The persistent-session feature is NOT part of this release: no functions,
+   * client code, configuration or environment variables reference this table.
+   */
+  sessions: defineTable({
+    handleHash: v.string(),
+    userId: v.id('users'),
+    refreshToken: v.string(),
+    iv: v.string(),
+    previousHash: v.optional(v.string()),
+    rotatedToHash: v.optional(v.string()),
+    revokedAt: v.optional(v.string()),
+    expiresAt: v.number(),
+    lastUsedAt: v.string(),
+    createdAt: v.string(),
+  })
+    .index('by_handleHash', ['handleHash'])
+    .index('by_userId', ['userId']),
+
   backupRecords: defineTable({
     userId: v.id('users'),
     fileName: v.string(),

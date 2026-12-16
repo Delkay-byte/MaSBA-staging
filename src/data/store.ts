@@ -53,7 +53,9 @@ export class WorkspaceStore {
   private inFlight: Promise<void> | null = null;
   private queued = false;
   private undoStack: Workspace[] = [];
-  private changeListener: ((previous: Workspace, next: Workspace) => void) | null = null;
+  private changeListener:
+    ((previous: Workspace, next: Workspace, meta?: { skipPlanning?: boolean }) => void) | null =
+    null;
 
   constructor(
     private repo: WorkspaceRepository,
@@ -73,7 +75,10 @@ export class WorkspaceStore {
 
   getState = (): StoreState => this.state;
 
-  setChangeListener(listener: ((previous: Workspace, next: Workspace) => void) | null): void {
+  setChangeListener(
+    listener:
+      ((previous: Workspace, next: Workspace, meta?: { skipPlanning?: boolean }) => void) | null,
+  ): void {
     this.changeListener = listener;
   }
 
@@ -166,7 +171,10 @@ export class WorkspaceStore {
     }
   }
 
-  update(updater: (workspace: Workspace) => Workspace, options: { undoable?: boolean } = {}): void {
+  update(
+    updater: (workspace: Workspace) => Workspace,
+    options: { undoable?: boolean; skipSyncPlanning?: boolean } = {},
+  ): void {
     const previous = this.state.workspace;
     const next = updater(previous);
     if (next === previous) return;
@@ -184,7 +192,7 @@ export class WorkspaceStore {
       canUndo: this.undoStack.length > 0,
       message: null,
     });
-    this.changeListener?.(previous, next);
+    this.changeListener?.(previous, next, { skipPlanning: options.skipSyncPlanning });
     this.schedule();
   }
 
@@ -364,8 +372,15 @@ export class WorkspaceStore {
     remote: Workspace,
     operations: OutboxOperation[] = [],
     forceCloud: Set<string> = new Set(),
+    options: { preserveLocalOnly?: boolean } = {},
   ): Promise<void> {
-    const merged = mergeRemoteWorkspace(this.state.workspace, remote, operations, forceCloud);
+    const merged = mergeRemoteWorkspace(
+      this.state.workspace,
+      remote,
+      operations,
+      forceCloud,
+      options,
+    );
     const activeClass =
       merged.classes.find((cls) => cls.id === this.state.workspace.settings.activeClassId) ??
       merged.classes[0] ??

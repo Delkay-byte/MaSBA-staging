@@ -174,10 +174,16 @@ test('cloud sync and shared classes show the same signed-out state', async ({ pa
   await enterApp(page);
   await importWorkbook(page);
   await page.goto('/#/settings');
+  // The Cloud sign-in row reports the shared signed-out state ("Not signed in").
   await expect(page.getByText('Not signed in').first()).toBeVisible();
   // The Shared classes card is hidden in this local-only test build (no Convex
-  // URL configured); its signed-out hint uses the same shared auth hook.
-  await expect(page.getByText('Pending snapshot changes')).toBeVisible();
+  // URL configured); the Settings snapshot summary shows the same signed-out
+  // state and separates whole-workspace changes from single-record changes.
+  const snapshotSummary = page.getByTestId('snapshot-sync-summary');
+  await expect(snapshotSummary).toBeVisible();
+  await expect(snapshotSummary).toContainText('Whole-workspace snapshot changes');
+  await expect(snapshotSummary).toContainText('Waiting to sync');
+  await expect(snapshotSummary).toContainText('Permission required');
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download sync diagnostic' }).click();

@@ -49,11 +49,16 @@ export function CardHead({
 export function Badge({
   children,
   tone = 'default',
+  ...rest
 }: {
   children: ReactNode;
   tone?: 'default' | 'blue' | 'success' | 'warning' | 'danger';
-}) {
-  return <span className={`badge ${tone === 'default' ? '' : `badge-${tone}`}`}>{children}</span>;
+} & { [key: `data-${string}`]: string | undefined }) {
+  return (
+    <span className={`badge ${tone === 'default' ? '' : `badge-${tone}`}`} {...rest}>
+      {children}
+    </span>
+  );
 }
 
 export function Field({

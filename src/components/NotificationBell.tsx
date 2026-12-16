@@ -1,20 +1,35 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { useSync } from '../app/hooks';
 import type { Notice } from '../cloud/collabGateway';
+import { subscribeNotifications } from '../cloud/noticeBus';
+import { useNotificationIdentity } from '../cloud/useNotificationIdentity';
+import {
+  isUnread,
+  mergeSeen,
+  seenStorage,
+  selectedState,
+  selectSeenSource,
+  type SeenSource,
+  type SeenState,
+} from './notificationSeen';
 import {
   positionNotificationMenu,
   safeAreaInsets,
   type MenuPosition,
 } from './notificationPosition';
 
-const SEEN_KEY = 'masba.notifications.seen';
-
-/** System-wide notices: invitations, subject submissions and finalizations. */
+/**
+ * System-wide notices: invitations, handovers, messages, submissions and
+ * finalizations. "Seen" state is stored per Google account in this browser
+ * profile (see `notificationSeen.ts`), so two accounts never share it.
+ */
 export function NotificationBell() {
   const { collab, collabState } = useSync();
+  const active = collabState.status !== 'local-only';
+  const identity = useNotificationIdentity(active);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -22,32 +37,84 @@ export function NotificationBell() {
   const bellRef = useRef<HTMLButtonElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [seenAt, setSeenAt] = useState(() => {
-    try {
-      return localStorage.getItem(SEEN_KEY) ?? '';
-    } catch {
-      return '';
-    }
+
+  const [seenSource, setSeenSource] = useState<SeenSource>(() =>
+    selectSeenSource(identity, null, seenStorage()),
+  );
+  const [seen, setSeen] = useState<SeenState>(() => {
+    const first = selectSeenSource(identity, null, seenStorage());
+    return selectedState(first, seenStorage());
   });
+  const sourceRef = useRef(seenSource);
+  sourceRef.current = seenSource;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+
+  // A verified account switch (including sign-out) recomputes the source from
+  // scratch; it never carries another account's selection forward.
+  useEffect(() => {
+    const next = selectSeenSource(identity, sourceRef.current, seenStorage());
+    const previous = sourceRef.current;
+    const same =
+      next.kind === previous.kind &&
+      (next.kind !== 'account' || previous.kind !== 'account' || next.key === previous.key);
+    if (same) return;
+    setSeenSource(next);
+    setSeen(selectedState(next, seenStorage()));
+  }, [identity]);
+
+  const markSeen = useCallback((rows: Notice[]) => {
+    if (rows.length === 0) return;
+    const current = sourceRef.current;
+    if (current.kind === 'pending' || current.kind === 'none') {
+      // No verified account yet: keep this session's view only, save nothing.
+      const merged = new Set(selectedState(current, seenStorage()) ?? []);
+      rows.forEach((notice) => merged.add(notice.id));
+      setSeen(Array.from(merged).slice(-400));
+      return;
+    }
+    const result = mergeSeen(
+      current,
+      identityRef.current,
+      rows.map((notice) => notice.id),
+      seenStorage(),
+    );
+    setSeen(result.state);
+  }, []);
+
+  const openRef = useRef(open);
+  openRef.current = open;
 
   useEffect(() => {
-    if (collabState.status === 'local-only') return;
-    let active = true;
+    if (!active) return;
+    let alive = true;
     const load = async () => {
       try {
         const rows = await collab.notifications();
-        if (active) setNotices(rows);
+        if (!alive) return;
+        setNotices(rows);
+        // While the panel is open, anything that arrives is already being looked at.
+        if (openRef.current && rows.length > 0) markSeen(rows);
       } catch {
         // Offline or signed out: keep the previous list, never invent alerts.
       }
     };
     void load();
-    const timer = setInterval(() => void load(), 20_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
+    const timer = setInterval(() => void load(), 15_000);
+    const unsubscribe = subscribeNotifications(() => void load());
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
     };
-  }, [collab, collabState.status]);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
+  }, [collab, active, markSeen]);
 
   const updatePosition = useCallback(() => {
     const anchor = wrapRef.current?.getBoundingClientRect();
@@ -97,18 +164,13 @@ export function NotificationBell() {
     if (open && position) menuRef.current?.querySelector<HTMLElement>('button')?.focus();
   }, [open, position]);
 
-  if (collabState.status === 'local-only') return null;
-  const unread = notices.filter((notice) => notice.at > seenAt).length;
+  const unreadIds = useMemo(
+    () => notices.filter((notice) => isUnread(notice, seen)).map((notice) => notice.id),
+    [notices, seen],
+  );
 
-  const markSeen = () => {
-    const now = new Date().toISOString();
-    setSeenAt(now);
-    try {
-      localStorage.setItem(SEEN_KEY, now);
-    } catch {
-      // Storage can be blocked; the session still works.
-    }
-  };
+  if (!active) return null;
+  const unread = open ? 0 : unreadIds.length;
 
   return (
     <div className="notification-wrap" ref={wrapRef}>
@@ -119,13 +181,18 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-controls="notification-panel"
         onClick={() => {
-          setOpen((current) => !current);
-          if (!open) markSeen();
+          const opening = !open;
+          setOpen(opening);
+          if (opening) markSeen(notices);
         }}
         type="button"
       >
         <Bell size={16} />
-        {unread ? <span className="notification-count">{unread > 9 ? '9+' : unread}</span> : null}
+        {unread ? (
+          <span className="notification-count" data-testid="notification-count">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        ) : null}
       </button>
       {open && position
         ? createPortal(
@@ -150,7 +217,8 @@ export function NotificationBell() {
               </div>
               {notices.length === 0 ? (
                 <p className="muted small" style={{ padding: 12 }}>
-                  Nothing new. Invitations, submissions and finalizations appear here.
+                  Nothing new. Invitations, handovers, class messages, submissions and finalizations
+                  appear here.
                 </p>
               ) : (
                 notices.map((notice) => (
@@ -164,7 +232,9 @@ export function NotificationBell() {
                     }}
                     type="button"
                   >
-                    <span className={`notification-dot ${notice.at > seenAt ? 'unread' : ''}`} />
+                    <span
+                      className={`notification-dot ${isUnread(notice, seen) ? 'unread' : ''}`}
+                    />
                     <span>
                       <strong>{notice.title}</strong>
                       <span className="muted small">{notice.detail}</span>

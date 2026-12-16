@@ -139,12 +139,18 @@ function parseNumber(raw: unknown): { value: number | null; issue?: string } {
   if (raw === null || raw === undefined || raw === '') return { value: null };
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) return { value: null, issue: 'Not a valid number.' };
+    if (Math.round(raw * 100) !== raw * 100) {
+      return { value: null, issue: 'Use at most 2 decimal places.' };
+    }
     return { value: raw };
   }
   const text = cleanCell(raw);
   if (text === '') return { value: null };
   const numeric = Number(text.replace(',', '.'));
   if (!Number.isFinite(numeric)) return { value: null, issue: `"${text}" is not a number.` };
+  if (Math.round(numeric * 100) !== numeric * 100) {
+    return { value: null, issue: 'Use at most 2 decimal places.' };
+  }
   return { value: numeric };
 }
 

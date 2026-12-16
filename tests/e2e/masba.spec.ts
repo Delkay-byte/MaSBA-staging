@@ -26,10 +26,16 @@ async function importWorkbook(page: Page) {
   await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Import reviewed data/i }).click();
   await expect(page).toHaveURL(/#\/marks/);
-  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+  await expect(page.locator('.marks-grid tbody tr, .student-list .student-row')).toHaveCount(
+    SYNTHETIC_LEARNERS.length,
+  );
 }
 
-test('teacher imports a workbook, edits marks and reviews results', async ({ page }) => {
+test('teacher imports a workbook, edits marks and reviews results', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile',
+    'Desktop spreadsheet grid journey; mobile student entry has its own journey.',
+  );
   await enterApp(page);
   await importWorkbook(page);
 
@@ -52,7 +58,8 @@ test('teacher imports a workbook, edits marks and reviews results', async ({ pag
   await expect(page.getByText('Download full backup')).toBeVisible();
 });
 
-test('invalid marks are rejected and keyboard navigation works', async ({ page }) => {
+test('invalid marks are rejected and keyboard navigation works', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet keyboard journey.');
   await enterApp(page);
   await importWorkbook(page);
 
@@ -68,7 +75,8 @@ test('invalid marks are rejected and keyboard navigation works', async ({ page }
   await expect(row.locator('input').nth(1)).toBeFocused();
 });
 
-test('pasting a block of marks fills multiple cells', async ({ page }) => {
+test('pasting a block of marks fills multiple cells', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet paste journey.');
   await enterApp(page);
   await importWorkbook(page);
 
@@ -232,7 +240,13 @@ test('tablet layout has no horizontal overflow', async ({ page }, testInfo) => {
   }
 });
 
-test('installs the PWA shell and keeps marks editable while offline', async ({ page }) => {
+test('installs the PWA shell and keeps marks editable while offline', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile',
+    'Desktop spreadsheet offline journey; mobile has a dedicated offline draft test.',
+  );
   await enterApp(page);
   await importWorkbook(page);
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
@@ -316,7 +330,8 @@ test('no page overflows horizontally on this viewport', async ({ page }) => {
   }
 });
 
-test('ten entered marks survive navigation away and back', async ({ page }) => {
+test('ten entered marks survive navigation away and back', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet journey.');
   await enterApp(page);
   await importWorkbook(page);
   const values = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
@@ -338,7 +353,10 @@ test('ten entered marks survive navigation away and back', async ({ page }) => {
   ).toBeVisible();
 });
 
-test('a partially edited mark restores its exact raw value after refresh', async ({ page }) => {
+test('a partially edited mark restores its exact raw value after refresh', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet journey.');
   await enterApp(page);
   await importWorkbook(page);
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
@@ -376,7 +394,8 @@ test('a partially edited mark restores its exact raw value after refresh', async
   await expect(page.getByText(/uncommitted cell/).first()).toBeVisible();
 });
 
-test('marks entered offline survive an application restart', async ({ page }) => {
+test('marks entered offline survive an application restart', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet journey.');
   await enterApp(page);
   await importWorkbook(page);
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
@@ -396,7 +415,8 @@ test('marks entered offline survive an application restart', async ({ page }) =>
   await page.context().setOffline(false);
 });
 
-test('switching subjects does not lose uncommitted raw marks', async ({ page }) => {
+test('switching subjects does not lose uncommitted raw marks', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet journey.');
   await enterApp(page);
   await importWorkbook(page);
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
@@ -414,7 +434,9 @@ test('advertised operations work while offline', async ({ page }) => {
   await importWorkbook(page);
   await expect(page.locator('.badge').filter({ hasText: /Saved/ }).first()).toBeVisible();
   await page.reload();
-  await expect(page.locator('.marks-grid tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length);
+  await expect(page.locator('.marks-grid tbody tr, .student-list .student-row')).toHaveCount(
+    SYNTHETIC_LEARNERS.length,
+  );
 
   await page.context().setOffline(true);
   await page.goto('/#/learners');

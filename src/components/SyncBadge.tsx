@@ -62,7 +62,8 @@ export function SyncBadge({ state, onReconnect }: { state: StoreState; onReconne
   if (status === 'saved' && lastSavedAt) {
     return (
       <Badge tone="success">
-        <Cloud size={12} /> Saved {timeLabel(lastSavedAt)} · {source}
+        <Cloud size={12} /> Saved {timeLabel(lastSavedAt)}
+        <span className="sync-source"> · {source}</span>
       </Badge>
     );
   }

@@ -24,15 +24,24 @@ import { formatDate } from '../lib/format';
 import { useWorkspaceState, useWorkspaceStore, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useActiveContext } from '../app/selectors';
+import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
+import type { ClassMember, ClassProgress, SharedClass } from '../cloud/collabGateway';
 type ModalKind = 'year' | 'term' | 'class' | 'reuse' | null;
 export function ClassesPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
-  const { collab, collabState } = useSync();
+  const { collab, collabState, engine } = useSync();
+  const googleAuthStatus = useGoogleAuthStatus();
   const context = useActiveContext();
   const [sharedRoles, setSharedRoles] = useState<Record<string, string>>({});
+  const [sharedClasses, setSharedClasses] = useState<SharedClass[]>([]);
   const [rolesLoaded, setRolesLoaded] = useState(false);
+  const [cloudMembers, setCloudMembers] = useState<ClassMember[]>([]);
+  const [cloudProgress, setCloudProgress] = useState<ClassProgress | null>(null);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [assignChoice, setAssignChoice] = useState<Record<string, string>>({});
   const [newSubjectSchemeId, setNewSubjectSchemeId] = useState('');
   const [modal, setModal] = useState<ModalKind>(null);
   const [name, setName] = useState('');
@@ -48,6 +57,7 @@ export function ClassesPage() {
   useEffect(() => {
     if (collabState.status === 'local-only') {
       setSharedRoles({});
+      setSharedClasses([]);
       setRolesLoaded(true);
       return;
     }
@@ -57,7 +67,8 @@ export function ClassesPage() {
       .classes()
       .then((rows) => {
         if (active) {
-          setSharedRoles(Object.fromEntries(rows.map((row) => [row.classId, row.role])));
+          setSharedClasses(rows);
+          setSharedRoles(Object.fromEntries(rows.map((row) => [row.clientId, row.role])));
           setRolesLoaded(true);
         }
       })
@@ -79,6 +90,73 @@ export function ClassesPage() {
     if (!rolesLoaded) return false;
     const role = sharedRoles[classId];
     return role === undefined || role === 'class_teacher';
+  };
+  const sharedClassFor = (classId: string | null | undefined) =>
+    classId ? (sharedClasses.find((row) => row.clientId === classId) ?? null) : null;
+  const subjectClassShared = sharedClassFor(subjectClassId);
+  const refreshCloudClass = async (shared: SharedClass | null) => {
+    if (!shared || googleAuthStatus !== 'signed-in') {
+      setCloudMembers([]);
+      setCloudProgress(null);
+      return;
+    }
+    setCloudLoading(true);
+    try {
+      const [members, classProgress] = await Promise.all([
+        collab.members(shared.classId),
+        collab.progress(shared.classId),
+      ]);
+      setCloudMembers(members);
+      setCloudProgress(classProgress);
+    } catch {
+      setCloudMembers([]);
+      setCloudProgress(null);
+    } finally {
+      setCloudLoading(false);
+    }
+  };
+  useEffect(() => {
+    void refreshCloudClass(subjectClassShared);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectClassId, sharedClasses, googleAuthStatus, collab]);
+  const refreshWorkspaceFromCloud = async () => {
+    try {
+      await engine.pullNow({ force: true, preserveLocalOnly: true });
+    } catch {
+      // Offline: the local copy remains the working copy.
+    }
+  };
+  const assignVerifiedTeacher = async (subjectClientId: string, memberId: string) => {
+    const shared = subjectClassShared;
+    const cloudSubject = cloudProgress?.subjects.find((row) => row.clientId === subjectClientId);
+    if (!shared || !cloudSubject || !memberId) return;
+    setCloudBusy(true);
+    try {
+      await collab.assignTeacher(cloudSubject.subjectId, memberId, true, false);
+      toast('Subject assigned to the verified class member.', 'success');
+      await refreshCloudClass(shared);
+      await refreshWorkspaceFromCloud();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not assign the teacher.', 'error');
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+  const removeVerifiedTeacher = async (subjectClientId: string, userId: string) => {
+    const shared = subjectClassShared;
+    const cloudSubject = cloudProgress?.subjects.find((row) => row.clientId === subjectClientId);
+    if (!shared || !cloudSubject) return;
+    setCloudBusy(true);
+    try {
+      await collab.assignTeacher(cloudSubject.subjectId, userId, false, false);
+      toast('Subject assignment removed. The teacher can still view the class.', 'success');
+      await refreshCloudClass(shared);
+      await refreshWorkspaceFromCloud();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not remove the assignment.', 'error');
+    } finally {
+      setCloudBusy(false);
+    }
   };
   const subjectClass = workspace.classes.find((cls) => cls.id === subjectClassId) ?? null;
   const subjectClassSubjects = subjectClass
@@ -129,11 +207,15 @@ export function ClassesPage() {
         for (const [subjectId, draft] of Object.entries(subjectDrafts)) {
           const subject = next.subjects.find((item) => item.id === subjectId);
           if (!subject) continue;
+          const isShared = Boolean(sharedClassFor(subjectClassId));
+          const assignedToMe = isShared ? subject.assignedToMe !== false : draft.assignedToMe;
           const changed =
-            (subject.assignedToMe !== false) !== draft.assignedToMe ||
+            (subject.assignedToMe !== false) !== assignedToMe ||
             subject.includeInOverall !== draft.includeInOverall ||
             (subject.teacherLabel ?? '') !== draft.teacherLabel.trim();
-          if (changed) next = updateSubject(next, subjectId, draft);
+          if (changed) {
+            next = updateSubject(next, subjectId, { ...draft, assignedToMe });
+          }
         }
         return next;
       });
@@ -509,6 +591,13 @@ export function ClassesPage() {
         }
       >
         <div className="stack" data-tour="classes-subjects">
+          {subjectClassShared ? (
+            <p className="hint" data-testid="verified-access-note">
+              {subjectClassShared.role === 'class_teacher'
+                ? 'Teacher access for this shared class is granted only by assigning an active, verified class member below. A name typed in the display field is a label only and never gives access.'
+                : 'Only the Class Teacher can assign teachers for this shared class. You can view the subject list but cannot change access.'}
+            </p>
+          ) : null}
           {subjectClassSubjects.length === 0 ? (
             <p className="muted small">
               No subjects yet. Add the subject you teach below. Overall class positions need at
@@ -522,20 +611,28 @@ export function ClassesPage() {
                   <div className="row-between">
                     <strong style={{ fontSize: 13.5 }}>{subject.name}</strong>
                     <span className="row">
-                      <label className="row small">
-                        <input
-                          className="checkbox"
-                          type="checkbox"
-                          checked={draft.assignedToMe}
-                          onChange={(event) =>
-                            setSubjectDrafts((current) => ({
-                              ...current,
-                              [subject.id]: { ...draft, assignedToMe: event.target.checked },
-                            }))
-                          }
-                        />
-                        I teach this
-                      </label>
+                      {subjectClassShared ? (
+                        <span className="small muted">
+                          {subject.assignedToMe !== false
+                            ? 'Assigned to you (verified)'
+                            : 'Not assigned to you'}
+                        </span>
+                      ) : (
+                        <label className="row small">
+                          <input
+                            className="checkbox"
+                            type="checkbox"
+                            checked={draft.assignedToMe}
+                            onChange={(event) =>
+                              setSubjectDrafts((current) => ({
+                                ...current,
+                                [subject.id]: { ...draft, assignedToMe: event.target.checked },
+                              }))
+                            }
+                          />
+                          I teach this
+                        </label>
+                      )}
                       <label className="row small">
                         <input
                           className="checkbox"
@@ -552,10 +649,32 @@ export function ClassesPage() {
                       </label>
                     </span>
                   </div>
+                  {subjectClassShared ? (
+                    <VerifiedAssignmentRow
+                      subjectName={subject.name}
+                      subjectClientId={subject.id}
+                      sharedRole={subjectClassShared.role}
+                      cloudSubject={cloudProgress?.subjects.find(
+                        (row) => row.clientId === subject.id,
+                      )}
+                      members={cloudMembers}
+                      loading={cloudLoading}
+                      busy={cloudBusy}
+                      choice={assignChoice[subject.id] ?? ''}
+                      onChoice={(value) =>
+                        setAssignChoice((current) => ({ ...current, [subject.id]: value }))
+                      }
+                      onAssign={(memberId) => void assignVerifiedTeacher(subject.id, memberId)}
+                      onRemove={(userId) => void removeVerifiedTeacher(subject.id, userId)}
+                    />
+                  ) : null}
+                  <label className="small muted" style={{ display: 'block', marginTop: 8 }}>
+                    Teacher name (display only — does not grant access)
+                  </label>
                   <input
-                    className="input mt-2"
-                    placeholder="Teacher or source (optional)"
-                    aria-label={`Teacher or source for ${subject.name}`}
+                    className="input mt-1"
+                    placeholder="Optional label, for example the teacher's written name"
+                    aria-label={`Teacher name label for ${subject.name} (display only)`}
                     value={draft.teacherLabel}
                     onChange={(event) =>
                       setSubjectDrafts((current) => ({
@@ -564,6 +683,17 @@ export function ClassesPage() {
                       }))
                     }
                   />
+                  {subjectClassShared &&
+                  draft.teacherLabel.trim() &&
+                  !cloudProgress?.subjects
+                    .find((row) => row.clientId === subject.id)
+                    ?.teachers.some((teacher) => teacher.canEnterMarks) ? (
+                    <p className="hint" data-testid="legacy-teacher-label-warning">
+                      “{draft.teacherLabel.trim()}” is only a written label. It is not matched to
+                      any MaSBA account and gives no access. Choose a verified class member above to
+                      grant access.
+                    </p>
+                  ) : null}
                 </div>
               );
             })
@@ -626,5 +756,108 @@ export function ClassesPage() {
         </div>
       </Modal>
     </>
+  );
+}
+
+function VerifiedAssignmentRow({
+  subjectName,
+  subjectClientId,
+  sharedRole,
+  cloudSubject,
+  members,
+  loading,
+  busy,
+  choice,
+  onChoice,
+  onAssign,
+  onRemove,
+}: {
+  subjectName: string;
+  subjectClientId: string;
+  sharedRole: 'class_teacher' | 'subject_teacher' | 'viewer';
+  cloudSubject: ClassProgress['subjects'][number] | undefined;
+  members: ClassMember[];
+  loading: boolean;
+  busy: boolean;
+  choice: string;
+  onChoice: (value: string) => void;
+  onAssign: (memberId: string) => void;
+  onRemove: (userId: string) => void;
+}) {
+  if (loading) {
+    return (
+      <p className="hint" role="status">
+        Loading verified teacher assignments for {subjectName}…
+      </p>
+    );
+  }
+  const assigned = (cloudSubject?.teachers ?? []).filter((teacher) => teacher.canEnterMarks);
+  if (sharedRole !== 'class_teacher') {
+    return (
+      <p className="hint" data-testid={`verified-assignment-${subjectClientId}`}>
+        Verified teachers:{' '}
+        {assigned.length ? assigned.map((row) => row.name).join(', ') : 'none yet'}.
+      </p>
+    );
+  }
+  const candidates = members.filter(
+    (member) => member.status === 'active' && member.role === 'subject_teacher',
+  );
+  return (
+    <div className="stack-sm" data-testid={`verified-assignment-${subjectClientId}`}>
+      <div className="row-between small">
+        <span>
+          Verified teachers:{' '}
+          {assigned.length ? (
+            assigned.map((teacher) => (
+              <span key={teacher.userId} className="row" style={{ display: 'inline-flex', gap: 4 }}>
+                <strong>{teacher.name}</strong>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onRemove(teacher.userId)}
+                  aria-label={`Remove ${teacher.name} from ${subjectName}`}
+                >
+                  Remove
+                </button>
+              </span>
+            ))
+          ) : (
+            <span className="muted">none yet</span>
+          )}
+        </span>
+      </div>
+      {candidates.length > 0 ? (
+        <div className="row">
+          <select
+            className="select"
+            style={{ maxWidth: 240 }}
+            aria-label={`Verified teacher for ${subjectName}`}
+            value={choice}
+            onChange={(event) => onChoice(event.target.value)}
+          >
+            <option value="">Choose verified member</option>
+            {candidates.map((member) => (
+              <option key={member.userId} value={member.userId}>
+                {member.name} ({member.email})
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-sm"
+            type="button"
+            disabled={busy || !choice}
+            onClick={() => onAssign(choice)}
+          >
+            Assign verified teacher
+          </button>
+        </div>
+      ) : (
+        <p className="hint">
+          Invite a teacher and wait until they accept. Only active, verified members appear here.
+        </p>
+      )}
+    </div>
   );
 }

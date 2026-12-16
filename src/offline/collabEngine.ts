@@ -49,6 +49,12 @@ export interface CollabEngineOptions {
   gatewayFactory?: () => Promise<CollabGateway | null>;
   /** Called when the teacher chooses the server value for a conflict. */
   onServerValue?: (operation: CollabOperation, currentValue: number | null) => void;
+  /**
+   * Called after the backend confirms a change to class access (invitation
+   * accepted, teacher assignment changed, member revoked) so the local
+   * workspace can refresh without signing out or clearing storage.
+   */
+  onAccessChanged?: () => Promise<void> | void;
   autoSchedule?: boolean;
 }
 
@@ -357,6 +363,28 @@ export class CollabEngine {
     }
   }
 
+  /** Authoritative class roles keyed by class client ID, or null when unavailable. */
+  async classRoles(): Promise<Record<
+    string,
+    'class_teacher' | 'subject_teacher' | 'viewer'
+  > | null> {
+    if (!this.gateway) return null;
+    try {
+      const rows = await this.gateway.classes();
+      return Object.fromEntries(rows.map((row) => [row.clientId, row.role]));
+    } catch {
+      return null;
+    }
+  }
+
+  private async notifyAccessChanged(): Promise<void> {
+    try {
+      await this.options.onAccessChanged?.();
+    } catch {
+      // Access refresh failure leaves the local workspace intact.
+    }
+  }
+
   /** Creates the user, profile and settings rows on first sign-in. */
   async bootstrapAccount(): Promise<void> {
     if (this.gateway) await this.gateway.bootstrap();
@@ -373,6 +401,11 @@ export class CollabEngine {
 
   async notifications() {
     return this.gateway ? this.gateway.notifications() : [];
+  }
+
+  /** Signed-in account identity for device-local state scoping; null when unknown. */
+  async me() {
+    return this.gateway ? this.gateway.me() : null;
   }
 
   async messages(classId: string) {
@@ -395,7 +428,9 @@ export class CollabEngine {
 
   async acceptHandover(handoverId: string) {
     if (!this.gateway) throw new Error('Cloud is not configured.');
-    return this.gateway.acceptHandover(handoverId);
+    const result = await this.gateway.acceptHandover(handoverId);
+    await this.notifyAccessChanged();
+    return result;
   }
 
   async cancelHandover(handoverId: string) {
@@ -413,7 +448,9 @@ export class CollabEngine {
 
   async acceptInvitation(invitationId: string) {
     if (!this.gateway) throw new Error('Cloud is not configured.');
-    return this.gateway.accept(invitationId);
+    const classId = await this.gateway.accept(invitationId);
+    await this.notifyAccessChanged();
+    return classId;
   }
 
   async inviteTeacher(
@@ -434,11 +471,13 @@ export class CollabEngine {
   ) {
     if (!this.gateway) throw new Error('Cloud is not configured.');
     await this.gateway.assignTeacher(subjectId, teacherUserId, canEnterMarks, canFinalize);
+    await this.notifyAccessChanged();
   }
 
   async revokeMember(classId: string, userId: string) {
     if (!this.gateway) throw new Error('Cloud is not configured.');
     await this.gateway.revoke(classId, userId);
+    await this.notifyAccessChanged();
   }
 
   /** Queues a review or submission of one subject. */

@@ -32,11 +32,14 @@ const refs = {
   listMessages: makeFunctionReference<'query'>('messages:list'),
   notifications: makeFunctionReference<'query'>('notifications:listMine'),
   listMembers: makeFunctionReference<'query'>('invitations:listMembers'),
+  listSubjects: makeFunctionReference<'query'>('subjects:listByClass'),
+  updateSubject: makeFunctionReference<'mutation'>('subjects:update'),
   initiateHandover: makeFunctionReference<'mutation'>('handovers:initiate'),
   acceptHandover: makeFunctionReference<'mutation'>('handovers:accept'),
   cancelHandover: makeFunctionReference<'mutation'>('handovers:cancel'),
   listHandovers: makeFunctionReference<'query'>('handovers:listForClass'),
   finalizeSubject: makeFunctionReference<'mutation'>('results:finalizeSubject'),
+  reopen: makeFunctionReference<'mutation'>('results:reopen'),
 };
 
 function identity(subject: string) {
@@ -338,6 +341,77 @@ describe('incremental collaboration', () => {
     expect(result.map((row: { status: string }) => row.status)).toEqual(['rejected', 'applied']);
   });
 
+  it('protects a finalized subject and reopens only with authority and an audit note', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first, secondTester } = await setup(t);
+    const scheme = first.scheme as { components: unknown[] };
+    const marks = [];
+    for (let index = 0; index < scheme.components.length; index += 1) {
+      marks.push(
+        await markOp(
+          owner,
+          classId,
+          first.subjectId,
+          learnerId,
+          index,
+          10,
+          null,
+          `op-fin2-${index}`,
+        ),
+      );
+    }
+    await owner.mutation(refs.applyOperations, { operations: marks });
+    await owner.mutation(refs.finalizeSubject, { subjectId: first.subjectId });
+    const finalizations = await t.run(async (ctx) =>
+      (await ctx.db.query('finalizations').collect()).filter(
+        (row) => String(row.subjectId) === first.subjectId && !row.reopenedAt,
+      ),
+    );
+    expect(finalizations).toHaveLength(1);
+    const changed = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      12,
+      10,
+      'op-fin2-change',
+    );
+    const blocked = await owner.mutation(refs.applyOperations, { operations: [changed] });
+    expect(blocked[0].status).toBe('rejected');
+    expect(String(blocked[0].message)).toMatch(/finalized/i);
+
+    const outsider = await teacher(t, 'unauthorised-reopen');
+    await expect(
+      outsider.mutation(refs.reopen, {
+        finalizationId: finalizations[0]._id,
+        note: 'Synthetic reopen attempt',
+      }),
+    ).rejects.toThrow();
+    await expect(
+      owner.mutation(refs.reopen, {
+        finalizationId: finalizations[0]._id,
+        note: '   ',
+      }),
+    ).rejects.toThrow(/reason/i);
+    await expect(
+      owner.mutation(refs.reopen, {
+        finalizationId: finalizations[0]._id,
+        note: 'Synthetic reopen with authority',
+      }),
+    ).resolves.toBeDefined();
+    const audit = await t.run(async (ctx) =>
+      (await ctx.db.query('auditRecords').collect()).filter(
+        (row) => row.action === 'results.reopen',
+      ),
+    );
+    expect(audit).toHaveLength(1);
+    // A Subject Teacher may reopen a subject finalization only when granted
+    // finalize authority; the Class Teacher always can.
+    void secondTester;
+  });
+
   it('rejects writes after assignment revocation, including old pending operations', async () => {
     const t = convexTest(schema, modules);
     const { owner, classId, learnerId, secondTester, secondSubject } = await setup(t);
@@ -509,14 +583,100 @@ describe('incremental collaboration', () => {
 
   it('lists pending invitations as notifications for the invited teacher only', async () => {
     const t = convexTest(schema, modules);
-    const { secondTester } = await setup(t);
-    const notices = await secondTester.query(refs.notifications, {});
-    expect(
-      notices.some((notice: { kind: string; route: string }) => notice.kind === 'invitation'),
-    ).toBe(false);
+    const { owner, classId } = await setup(t);
+    const invited = await teacher(t, 'invited-only');
+    await owner.mutation(refs.invite, {
+      classId,
+      email: 'invited-only@example.com',
+      role: 'viewer',
+      permissions: { view: true, enterMarks: false, edit: false, finalize: false },
+    });
+    const notices = await invited.query(refs.notifications, {});
+    const invitation = notices.find((notice: { kind: string }) => notice.kind === 'invitation');
+    expect(invitation).toBeTruthy();
+    expect(invitation.title).toContain('Synthetic Class');
+
     const outsider = await teacher(t, 'no-invite');
     const outsiderNotices = await outsider.query(refs.notifications, {});
     expect(outsiderNotices).toHaveLength(0);
+  });
+
+  it('notifies every other class member when a message is sent, but not the sender', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester } = await setup(t);
+    await owner.mutation(refs.sendMessage, { classId, body: 'Synthetic class note' });
+    await secondTester.mutation(refs.sendMessage, { classId, body: 'Second note' });
+
+    const ownerNotices = await owner.query(refs.notifications, {});
+    const ownerMessages = ownerNotices.filter(
+      (notice: { kind: string }) => notice.kind === 'message',
+    );
+    // The owner sees the teacher's message, not their own.
+    expect(ownerMessages).toHaveLength(1);
+    expect(ownerMessages[0].title).toBe('New message in Synthetic Class');
+    expect(ownerMessages[0].detail).toContain('subject-teacher');
+    expect(ownerMessages[0].detail).toContain('Second note');
+    expect(ownerMessages[0].route).toBe('/messages');
+
+    const secondNotices = await secondTester.query(refs.notifications, {});
+    const secondMessages = secondNotices.filter(
+      (notice: { kind: string }) => notice.kind === 'message',
+    );
+    expect(secondMessages).toHaveLength(1);
+    expect(secondMessages[0].detail).toContain('Synthetic class note');
+
+    // An outsider who is not a member gets no class notice.
+    const outsider = await teacher(t, 'outsider');
+    expect(await outsider.query(refs.notifications, {})).toHaveLength(0);
+  });
+
+  it('notifies the receiving teacher about a pending Class Teacher handover', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester } = await setup(t);
+    await owner.mutation(refs.initiateHandover, {
+      classId,
+      toEmail: 'subject-teacher@example.com',
+      previousTeacherDisposition: 'viewer',
+    });
+    const secondNotices = await secondTester.query(refs.notifications, {});
+    const handover = secondNotices.find((notice: { kind: string }) => notice.kind === 'handover');
+    expect(handover).toBeTruthy();
+    expect(handover.title).toContain('Synthetic Class');
+    expect(handover.route).toBe('/settings');
+    const ownerNotices = await owner.query(refs.notifications, {});
+    expect(ownerNotices.some((notice: { kind: string }) => notice.kind === 'handover')).toBe(false);
+  });
+
+  it('notifies other class members when a subject is finalized', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first, secondTester } = await setup(t);
+    const ops = [];
+    for (let index = 0; index < first.scheme.components.length; index += 1) {
+      ops.push(
+        await markOp(
+          owner,
+          classId,
+          first.subjectId,
+          learnerId,
+          index,
+          10,
+          null,
+          `op-fin-${index}`,
+        ),
+      );
+    }
+    await owner.mutation(refs.applyOperations, { operations: ops });
+    await owner.mutation(refs.finalizeSubject, { subjectId: first.subjectId });
+    const secondNotices = await secondTester.query(refs.notifications, {});
+    const finalized = secondNotices.find(
+      (notice: { kind: string }) => notice.kind === 'subject-finalization',
+    );
+    expect(finalized).toBeTruthy();
+    expect(finalized.title).toContain('Mathematics');
+    const ownerNotices = await owner.query(refs.notifications, {});
+    expect(
+      ownerNotices.some((notice: { kind: string }) => notice.kind === 'subject-finalization'),
+    ).toBe(true);
   });
 
   it('moves Class Teacher authority only after the receiving teacher accepts', async () => {
@@ -676,5 +836,50 @@ describe('incremental collaboration', () => {
     await expect(
       owner.mutation(refs.finalizeSubject, { subjectId: secondSubject.subjectId }),
     ).resolves.toBeDefined();
+  });
+});
+
+describe('verified subject assignment visibility', () => {
+  it('shows a subject as assigned only while the verified teacher may enter marks', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester, secondSubject } = await setup(t);
+    const before = await secondTester.query(refs.listSubjects, { classId });
+    expect(
+      before.find((subject: { name: string }) => subject.name === 'Science')?.assignedToMe,
+    ).toBe(true);
+    expect(
+      before.find((subject: { name: string }) => subject.name === 'Mathematics')?.assignedToMe,
+    ).toBe(false);
+    const secondUserId = (await secondTester.query(refs.me, {}))!.userId as string;
+    await owner.mutation(refs.assignTeacher, {
+      subjectId: secondSubject.subjectId,
+      teacherUserId: secondUserId,
+      canEnterMarks: false,
+      canFinalize: false,
+    });
+    const after = await secondTester.query(refs.listSubjects, { classId });
+    expect(
+      after.find((subject: { name: string }) => subject.name === 'Science')?.assignedToMe,
+    ).toBe(false);
+  });
+
+  it('never treats a typed teacher label as verified access', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, secondTester, secondSubject } = await setup(t);
+    await owner.mutation(refs.updateSubject, {
+      subjectId: secondSubject.subjectId,
+      teacherLabel: 'subject-teacher',
+    });
+    const secondUserId = (await secondTester.query(refs.me, {}))!.userId as string;
+    await owner.mutation(refs.assignTeacher, {
+      subjectId: secondSubject.subjectId,
+      teacherUserId: secondUserId,
+      canEnterMarks: false,
+      canFinalize: false,
+    });
+    const subjects = await secondTester.query(refs.listSubjects, { classId });
+    const science = subjects.find((subject: { name: string }) => subject.name === 'Science');
+    expect(science?.teacherLabel).toBe('subject-teacher');
+    expect(science?.assignedToMe).toBe(false);
   });
 });

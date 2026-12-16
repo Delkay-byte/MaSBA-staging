@@ -41,6 +41,7 @@ const refs = {
   pushWorkspace: makeFunctionReference<'mutation'>('sync:pushWorkspace'),
   pullWorkspace: makeFunctionReference<'query'>('sync:pullWorkspace'),
   classProgress: makeFunctionReference<'query'>('collab:classProgress'),
+  applyOperations: makeFunctionReference<'mutation'>('collab:applyOperations'),
 };
 
 function identity(subject: string, email: string) {
@@ -613,5 +614,66 @@ describe('subject creation authority', () => {
     await expect(
       helper.mutation(refs.addSubject, { classId, name: 'Illegal Subject' }),
     ).rejects.toThrow(/only the Class Teacher/i);
+  });
+});
+
+describe('stale whole-workspace snapshots', () => {
+  it('rejects a Class Teacher snapshot that started before a newer collaboration change', async () => {
+    const t = convexTest(schema, modules);
+    const owner = await newTeacher(t, 'owner');
+    await owner.mutation(refs.pushWorkspace, {
+      clientId: 'device-owner',
+      operationId: 'op-owner-1',
+      baseRevision: 0,
+      workspaceJson: workspaceJson(),
+      changes: change,
+    });
+    const other = await newTeacher(t, 'english-teacher');
+    const classId = (await owner.query(refs.listClasses, {}))[0]!.classId as string;
+    const invitationId = await owner.mutation(refs.invite, {
+      classId,
+      email: 'english-teacher@example.com',
+      role: 'subject_teacher',
+      permissions: { view: true, enterMarks: true, edit: false, finalize: false },
+    });
+    await other.mutation(refs.accept, { invitationId });
+    const progress = await owner.query(refs.classProgress, { classId });
+    const subjectId = progress.subjects[0]!.subjectId as string;
+    const otherUserId = (await other.query(refs.me, {}))!.userId as string;
+    await owner.mutation(refs.assignTeacher, {
+      subjectId,
+      teacherUserId: otherUserId,
+      canEnterMarks: true,
+      canFinalize: false,
+    });
+    const results = await other.mutation(refs.applyOperations, {
+      operations: [
+        {
+          entityType: 'mark',
+          operationId: 'mark-op-1',
+          classId,
+          entityId: 'subject_1::learner_1::c1',
+          action: 'upsert',
+          subjectClientId: 'subject_1',
+          learnerClientId: 'learner_1',
+          componentClientId: 'c1',
+          value: 15,
+          baseValue: 10,
+        },
+      ],
+    });
+    expect(results[0].status).toBe('applied');
+    await expect(
+      owner.mutation(refs.pushWorkspace, {
+        clientId: 'device-owner',
+        operationId: 'op-owner-stale',
+        baseRevision: 1,
+        workspaceJson: workspaceJson({ markValue: 12 }),
+        changes: change,
+      }),
+    ).rejects.toThrow(/cloud copy is at revision/i);
+    const pulled = await owner.query(refs.pullWorkspace, { clientId: 'device-owner' });
+    const c1 = pulled.marks['subject_1::learner_1::c1'];
+    expect(c1?.value).toBe(15);
   });
 });

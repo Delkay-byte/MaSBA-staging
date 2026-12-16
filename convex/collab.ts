@@ -452,6 +452,33 @@ export const applyOperations = mutation({
       results.push(opResult(op, outcome));
     }
     for (const classId of touchedClasses) await recomputeClassResults(ctx, classId);
+    // Any accepted single-record change makes earlier whole-workspace
+    // snapshots stale. Advancing each affected teacher's workspace revision
+    // makes a later push with an older baseRevision fail as CONFLICT instead
+    // of overwriting newer collaboration changes.
+    if (touchedClasses.size > 0) {
+      const affectedUsers = new Set<Id<'users'>>([user._id]);
+      for (const classId of touchedClasses) {
+        const memberships = (await ctx.db.query('classMemberships').collect()).filter(
+          (membership) => membership.classId === classId,
+        );
+        for (const membership of memberships) {
+          if (membership.status === 'active') affectedUsers.add(membership.userId);
+        }
+      }
+      for (const affected of affectedUsers) {
+        const metas = await ctx.db
+          .query('syncMetadata')
+          .withIndex('by_userId_clientId', (q) => q.eq('userId', affected))
+          .collect();
+        for (const meta of metas) {
+          await ctx.db.patch(meta._id, {
+            serverRevision: meta.serverRevision + 1,
+            updatedAt: nowIso(),
+          });
+        }
+      }
+    }
     return results;
   },
 });

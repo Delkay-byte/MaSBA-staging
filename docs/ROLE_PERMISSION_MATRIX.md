@@ -110,3 +110,10 @@ There is no automatic "other teacher" access. A subject may carry an optional so
 | Revoke membership and assignments        | Yes                     | No                             | No              |
 
 All rows are enforced in Convex functions. `convex/collab.ts` re-checks membership and teaching assignments when each deferred operation is applied, not only when it was created.
+
+## 6. 2026 enforcement notes
+
+- **Class Teacher identity** is read from active `classMemberships` rows (`role = class_teacher`) only. The Shared Classes card loads members with the class list so the name never falls back to “Not recorded” while loading. Zero active Class Teachers or more than one are reported as a legacy inconsistency; no role is changed automatically. Handover acceptance remains the only path that changes Class Teacher authority.
+- **Subject Teacher visibility** is refreshed by a preserve-local pull after invitation acceptance, verified assignment change, revocation, handover acceptance and Shared Classes refresh. Unassigned subjects remain visible read-only in All subjects scope but cannot be edited; a Subject Teacher with no assigned subjects sees an explicit “No subjects assigned to you yet” state in Marks Entry.
+- **Verified assignment** in Classes uses active, accepted `subject_teacher` members and `subjects:assignTeacher`. A written teacher name (`teacherLabel`) is labelled “display only — does not grant access” and triggers a legacy warning when no verified teacher is assigned. No automatic name-to-account mapping is performed.
+- **Client-side edit gating** (`useClassAccess`) caches only role and permission flags locally (no learner data) so offline entry for a previously downloaded shared class keeps working. The server remains authoritative for every operation.

@@ -5,7 +5,8 @@ export interface SyncChange {
   summary?: string;
 }
 
-export type OutboxStatus = 'pending' | 'sending' | 'failed' | 'conflict' | 'rejected';
+export type OutboxStatus =
+  'pending' | 'sending' | 'failed' | 'conflict' | 'rejected' | 'permission-required';
 
 export interface MarkCollabOperation {
   entityType: 'mark';
@@ -84,6 +85,8 @@ export interface OutboxOperation {
   retryCount: number;
   lastError?: string;
   nextAttemptAt?: number;
+  /** Set when the server or role check shows this account may not push this snapshot. */
+  blockedReason?: 'class-teacher-required';
   createdAt: string;
   updatedAt: string;
 }
@@ -152,12 +155,15 @@ export type SyncStatus =
   | 'synced'
   | 'conflict'
   | 'error'
-  | 'auth-required';
+  | 'auth-required'
+  | 'permission-required';
 
 export interface SyncState {
   online: boolean;
   status: SyncStatus;
   pendingCount: number;
+  /** Snapshot operations parked because this account is not the Class Teacher. */
+  permissionRequiredCount: number;
   conflictCount: number;
   resolvedConflictCount: number;
   lastSyncedAt: string | null;

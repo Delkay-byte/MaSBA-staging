@@ -5,6 +5,7 @@ import { EmptyState } from '../components/ui';
 import { useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import type { ChatMessage, SharedClass } from '../cloud/collabGateway';
+import { refreshNotifications } from '../cloud/noticeBus';
 import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 
 type Delivery = 'sending' | 'sent' | 'delivered' | 'failed';
@@ -79,6 +80,8 @@ export function MessagesPage() {
       setPending((current) =>
         current.map((row) => (row.localId === local.localId ? { ...row, delivery: 'sent' } : row)),
       );
+      // A sent message is a notice for the other class members; refresh the bell now.
+      refreshNotifications();
       await load();
     } catch (caught) {
       setPending((current) =>
@@ -136,7 +139,7 @@ export function MessagesPage() {
               >
                 <strong>{cls.name}</strong>
                 <span className="muted small">
-                  {cls.termName} · {cls.role}
+                  {cls.termName} Â· {cls.role}
                 </span>
               </button>
             ))}
@@ -149,7 +152,7 @@ export function MessagesPage() {
               {messages.map((message) => (
                 <div className={`chat-bubble ${message.mine ? 'mine' : ''}`} key={message.id}>
                   <span className="chat-meta">
-                    {message.mine ? 'You' : message.senderName} ·{' '}
+                    {message.mine ? 'You' : message.senderName} Â·{' '}
                     {new Date(message.createdAt).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -166,7 +169,7 @@ export function MessagesPage() {
               {pending.map((local) => (
                 <div className="chat-bubble mine" key={local.localId}>
                   <span className="chat-meta">
-                    You ·{' '}
+                    You Â·{' '}
                     {new Date(local.createdAt).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',

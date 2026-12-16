@@ -60,6 +60,12 @@ function workspace(): Workspace {
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     ],
+    schemes: [
+      {
+        ...base.schemes[0]!,
+        components: [{ id: 'c1', name: 'Test 1', kind: 'ca', max: 20, order: 1 }],
+      },
+    ],
     marks: {},
   };
 }
@@ -168,10 +174,66 @@ describe('collaboration operation planning', () => {
     expect(plan.operations).toHaveLength(1);
   });
 
+  it('does not queue a mark value with more than two decimal places', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.marks['subject_1::learner_1::c1'] = {
+      learnerId: 'learner_1',
+      subjectId: 'subject_1',
+      componentId: 'c1',
+      value: 12.345,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const plan = planCollabOperations(previous, next);
+    expect(plan.operations).toHaveLength(0);
+    expect(plan.invalidMarks).toEqual(['subject_1::learner_1::c1']);
+  });
+
   it('produces nothing when the workspace did not change', () => {
     const previous = workspace();
     const plan = planCollabOperations(previous, structuredClone(previous));
     expect(plan.operations).toHaveLength(0);
     expect(plan.structuralChange).toBe(false);
+  });
+
+  it('queues a Subject Teacher first mark as a single-record operation even with a structural edit', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.learners.push({
+      ...previous.learners[0]!,
+      id: 'learner_2',
+      fullName: 'Second Synthetic Learner',
+    });
+    next.marks['subject_1::learner_1::c1'] = {
+      learnerId: 'learner_1',
+      subjectId: 'subject_1',
+      componentId: 'c1',
+      value: 15,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const plan = planCollabOperations(previous, next, { snapshotFallback: false });
+    expect(plan.structuralChange).toBe(true);
+    expect(plan.operations).toHaveLength(1);
+    expect(plan.operations[0]!.entityType).toBe('mark');
+  });
+
+  it('keeps Class Teacher structural planning unchanged by default', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.learners.push({
+      ...previous.learners[0]!,
+      id: 'learner_2',
+      fullName: 'Second Synthetic Learner',
+    });
+    next.marks['subject_1::learner_1::c1'] = {
+      learnerId: 'learner_1',
+      subjectId: 'subject_1',
+      componentId: 'c1',
+      value: 15,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const plan = planCollabOperations(previous, next, { snapshotFallback: true });
+    expect(plan.structuralChange).toBe(true);
+    expect(plan.operations).toHaveLength(0);
   });
 });

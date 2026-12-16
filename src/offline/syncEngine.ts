@@ -1,6 +1,7 @@
 import type { Workspace } from '../domain/types';
 import {
   countPending,
+  countPermissionRequired,
   deleteOperation,
   enqueueOperation,
   getConflict,
@@ -101,13 +102,22 @@ export interface CloudGateway {
   pullPage(input: PullPageInput): Promise<PullPage>;
 }
 
+export type SharedRole = 'class_teacher' | 'subject_teacher' | 'viewer';
+
 export interface SyncEngineOptions {
   gateway?: CloudGateway | null;
   gatewayFactory?: () => Promise<CloudGateway | null>;
+  /**
+   * Authoritative class roles from the backend, keyed by class client ID.
+   * Used to park whole-workspace snapshots before calling the server when this
+   * account is not the Class Teacher of a class in the snapshot.
+   */
+  classRoles?: () => Promise<Record<string, SharedRole> | null>;
   onRemoteWorkspace?: (
     workspace: Workspace,
     operations: OutboxOperation[],
     forceCloud?: Set<string>,
+    options?: { preserveLocalOnly?: boolean },
   ) => Promise<void> | void;
   onWorkspaceEnqueued?: (operation: OutboxOperation) => void;
   autoSchedule?: boolean;
@@ -122,6 +132,7 @@ export class SyncEngine {
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
     status: 'idle',
     pendingCount: 0,
+    permissionRequiredCount: 0,
     conflictCount: 0,
     resolvedConflictCount: 0,
     lastSyncedAt: null,
@@ -144,6 +155,8 @@ export class SyncEngine {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readonly autoSchedule: boolean;
+  /** Snapshot operations created during this app session (eligible for automatic push). */
+  private readonly sessionOperations = new Set<string>();
 
   constructor(private readonly options: SyncEngineOptions = {}) {
     this.gateway = options.gateway ?? null;
@@ -173,8 +186,9 @@ export class SyncEngine {
   async initialize(): Promise<void> {
     this.disposed = false;
     const meta = await getSyncMetadata();
-    const [pending, allConflicts, staged] = await Promise.all([
+    const [pending, permissionRequired, allConflicts, staged] = await Promise.all([
       countPending(),
+      countPermissionRequired(),
       listAllConflicts(),
       getPullSession(meta.clientId),
     ]);
@@ -188,6 +202,7 @@ export class SyncEngine {
     }
     this.setState({
       pendingCount: pending,
+      permissionRequiredCount: permissionRequired,
       conflictCount: conflicts.length,
       resolvedConflictCount: allConflicts.length - conflicts.length,
       serverRevision: meta.serverRevision,
@@ -205,7 +220,9 @@ export class SyncEngine {
           ? 'conflict'
           : pending
             ? 'pending'
-            : 'idle',
+            : permissionRequired
+              ? 'permission-required'
+              : 'idle',
     });
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.onOnline);
@@ -214,9 +231,9 @@ export class SyncEngine {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', this.onServiceWorkerMessage);
     }
-    if (this.gateway && pending > 0 && this.state.online) {
-      void this.syncNow();
-    }
+    // A whole-workspace snapshot stored by an earlier session is never pushed
+    // automatically after refresh, sign-in or reconnect. The teacher reviews
+    // the pending snapshot and chooses "Sync now" explicitly.
   }
 
   dispose(): void {
@@ -232,12 +249,28 @@ export class SyncEngine {
   }
 
   private onOnline = () => {
-    this.setState({ online: true, status: this.state.pendingCount ? 'pending' : 'idle' });
-    void this.syncNow();
+    this.setState({
+      online: true,
+      status: this.state.conflictCount
+        ? 'conflict'
+        : this.state.pendingCount
+          ? 'pending'
+          : this.state.permissionRequiredCount
+            ? 'permission-required'
+            : 'idle',
+    });
+    // Only snapshots created in this live session continue automatically.
+    // Pre-existing snapshots wait for the teacher's explicit Sync now.
+    if (this.sessionOperations.size > 0) void this.syncNow();
   };
   private onOffline = () => this.setState({ online: false, status: 'offline' });
   private onServiceWorkerMessage = (event: MessageEvent) => {
-    if ((event.data as { type?: string })?.type === 'MASBA_SYNC') void this.syncNow();
+    if (
+      (event.data as { type?: string })?.type === 'MASBA_SYNC' &&
+      this.sessionOperations.size > 0
+    ) {
+      void this.syncNow();
+    }
   };
 
   /** Records a local change. The operation ID is stable and stored before any network call. */
@@ -259,6 +292,7 @@ export class SyncEngine {
       updatedAt: now,
     };
     await enqueueOperation(operation);
+    this.sessionOperations.add(operation.operationId);
     this.setState({
       pendingCount: await countPending(),
       status: this.state.conflictCount ? 'conflict' : 'pending',
@@ -301,21 +335,39 @@ export class SyncEngine {
     const operations = (await listOperations()).filter(
       (operation) =>
         operation.status !== 'conflict' &&
+        operation.status !== 'permission-required' &&
         (!operation.nextAttemptAt || operation.nextAttemptAt <= Date.now()),
     );
     if (operations.length === 0) {
       const counts = await this.conflictCounts();
       const pendingNow = await countPending();
+      const permissionNow = await countPermissionRequired();
       this.setState({
         pendingCount: pendingNow,
+        permissionRequiredCount: permissionNow,
         ...counts,
         pushStatus: 'idle',
-        status: counts.conflictCount ? 'conflict' : pendingNow ? 'pending' : 'synced',
+        status: counts.conflictCount
+          ? 'conflict'
+          : pendingNow
+            ? 'pending'
+            : permissionNow
+              ? 'permission-required'
+              : 'synced',
       });
       return;
     }
+    const roles = await this.resolveRoles();
 
     for (const operation of operations) {
+      // Derive the role from backend state before attempting a whole-workspace
+      // upload. A Subject Teacher or Viewer must never trigger a forbidden
+      // replacement, and the snapshot stays safely on this device.
+      const blockedClass = SyncEngine.blockedClassFor(operation, roles);
+      if (blockedClass) {
+        await this.parkForbidden(operation, blockedClass);
+        continue;
+      }
       await updateOperation(operation.operationId, { status: 'sending' });
       try {
         const result = await this.gateway!.push({
@@ -326,6 +378,7 @@ export class SyncEngine {
           changes: operation.changes,
         });
         await deleteOperation(operation.operationId);
+        this.sessionOperations.delete(operation.operationId);
         const meta = await getSyncMetadata();
         const syncedAt = new Date().toISOString();
         await setSyncMetadata({
@@ -356,6 +409,14 @@ export class SyncEngine {
           }
         }
       } catch (error) {
+        if (SyncEngine.isForbidden(error)) {
+          await this.parkForbidden(
+            operation,
+            null,
+            error instanceof Error ? error.message : undefined,
+          );
+          continue;
+        }
         if (error instanceof CloudConflictError) {
           await saveConflict({
             operationId: operation.operationId,
@@ -374,6 +435,7 @@ export class SyncEngine {
             status: 'conflict',
             ...(await this.conflictCounts()),
             pendingCount: await countPending(),
+            permissionRequiredCount: await countPermissionRequired(),
             pushStatus: 'failed',
             error: error.message,
             retryable: false,
@@ -389,6 +451,7 @@ export class SyncEngine {
             status: 'auth-required',
             error: error.message,
             pendingCount: await countPending(),
+            permissionRequiredCount: await countPermissionRequired(),
             pushStatus: 'failed',
             cloudSignedIn: false,
             retryable: true,
@@ -408,6 +471,7 @@ export class SyncEngine {
           status: 'error',
           error: message,
           pendingCount: await countPending(),
+          permissionRequiredCount: await countPermissionRequired(),
           pushStatus: 'failed',
           retryable: true,
         });
@@ -417,19 +481,123 @@ export class SyncEngine {
     }
 
     const pendingCount = await countPending();
+    const permissionRequiredCount = await countPermissionRequired();
     const counts = await this.conflictCounts();
     let lastFullySyncedAt = this.state.lastFullySyncedAt;
-    if (pendingCount === 0 && counts.conflictCount === 0) {
+    if (pendingCount === 0 && permissionRequiredCount === 0 && counts.conflictCount === 0) {
       lastFullySyncedAt = new Date().toISOString();
       const meta = await getSyncMetadata();
       await setSyncMetadata({ ...meta, lastFullySyncedAt });
     }
     this.setState({
       pendingCount,
+      permissionRequiredCount,
       ...counts,
       lastFullySyncedAt,
-      status: counts.conflictCount ? 'conflict' : pendingCount ? 'pending' : 'synced',
+      status: counts.conflictCount
+        ? 'conflict'
+        : pendingCount
+          ? 'pending'
+          : permissionRequiredCount
+            ? 'permission-required'
+            : 'synced',
+      error: permissionRequiredCount && !pendingCount ? this.state.error : this.state.error,
     });
+  }
+
+  /** True when an error means the server refused because of role/authority. */
+  private static isForbidden(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return /FORBIDDEN|only the Class Teacher can replace this workspace/i.test(message);
+  }
+
+  private static classIdsIn(operation: OutboxOperation): string[] {
+    try {
+      const parsed = JSON.parse(operation.workspaceJson) as { classes?: { id?: string }[] };
+      return (parsed.classes ?? [])
+        .map((cls) => cls.id)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  private static blockedClassFor(
+    operation: OutboxOperation,
+    roles: Record<string, SharedRole> | null,
+  ): string | null {
+    if (!roles) return null;
+    for (const classId of SyncEngine.classIdsIn(operation)) {
+      const role = roles[classId];
+      if (role && role !== 'class_teacher') return classId;
+    }
+    return null;
+  }
+
+  private async resolveRoles(): Promise<Record<string, SharedRole> | null> {
+    if (!this.options.classRoles) return null;
+    try {
+      return await this.options.classRoles();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Parks a snapshot that this account may not upload. Local records stay
+   * intact and single-record collaboration sync continues independently.
+   */
+  private async parkForbidden(
+    operation: OutboxOperation,
+    blockedClassId: string | null,
+    serverMessage?: string,
+  ): Promise<void> {
+    const message =
+      serverMessage ??
+      'Only the Class Teacher can upload whole-workspace changes. Your local records are kept on this device.';
+    await updateOperation(operation.operationId, {
+      status: 'permission-required',
+      blockedReason: 'class-teacher-required',
+      lastError: message,
+    });
+    this.sessionOperations.delete(operation.operationId);
+    this.setState({
+      status: 'permission-required',
+      error: message,
+      pendingCount: await countPending(),
+      permissionRequiredCount: await countPermissionRequired(),
+      pushStatus: 'failed',
+      retryable: false,
+    });
+    void blockedClassId;
+  }
+
+  /**
+   * Explicit teacher action: re-checks backend roles and releases parked
+   * snapshots only when this account is now the Class Teacher of every class
+   * in the snapshot. Never runs automatically.
+   */
+  async recheckPermissionRequired(): Promise<number> {
+    const roles = await this.resolveRoles();
+    if (!roles) return 0;
+    let released = 0;
+    for (const operation of await listOperations('permission-required')) {
+      if (SyncEngine.blockedClassFor(operation, roles)) continue;
+      await updateOperation(operation.operationId, {
+        status: 'pending',
+        blockedReason: undefined,
+        lastError: undefined,
+        nextAttemptAt: 0,
+      });
+      released += 1;
+    }
+    this.setState({
+      pendingCount: await countPending(),
+      permissionRequiredCount: await countPermissionRequired(),
+      status: released ? 'pending' : this.state.status,
+    });
+    if (released) await this.syncNow();
+    return released;
   }
 
   async retryNow(): Promise<void> {
@@ -477,7 +645,9 @@ export class SyncEngine {
    * Downloads the cloud workspace page by page into durable staging, then
    * promotes it. Pending outbox operations are never deleted here.
    */
-  async pullNow(options: { force?: boolean; resolution?: PullResolution } = {}): Promise<number> {
+  async pullNow(
+    options: { force?: boolean; resolution?: PullResolution; preserveLocalOnly?: boolean } = {},
+  ): Promise<number> {
     if (!this.gateway) {
       this.setState({ status: 'local-only' });
       return 0;
@@ -486,7 +656,7 @@ export class SyncEngine {
       throw new Error('Sync or discard local changes before pulling from the cloud.');
     }
     if (this.pullInFlight) return this.pullInFlight;
-    this.pullInFlight = this.runPull(options.resolution);
+    this.pullInFlight = this.runPull(options.resolution, options.preserveLocalOnly === true);
     try {
       return await this.pullInFlight;
     } finally {
@@ -494,7 +664,7 @@ export class SyncEngine {
     }
   }
 
-  private async runPull(resolution?: PullResolution): Promise<number> {
+  private async runPull(resolution?: PullResolution, preserveLocalOnly = false): Promise<number> {
     try {
       const downloaded = await this.downloadStagedPull();
       await this.promotePull(
@@ -502,6 +672,7 @@ export class SyncEngine {
         downloaded.revision,
         downloaded.session,
         resolution,
+        preserveLocalOnly,
       );
       return downloaded.revision;
     } catch (error) {
@@ -586,12 +757,14 @@ export class SyncEngine {
     revision: number,
     session: StagedSession,
     resolution?: PullResolution,
+    preserveLocalOnly = false,
   ): Promise<void> {
     const operations = await listOperations();
     await this.options.onRemoteWorkspace?.(
       workspace,
       operations.filter((operation) => operation.operationId !== resolution?.operationId),
       resolution?.cloudKeys,
+      { preserveLocalOnly },
     );
     const meta = await getSyncMetadata();
     const syncedAt = new Date().toISOString();

@@ -115,3 +115,16 @@ No owner action in this register has been performed.
 | Choose **Sync queued changes** only when ready; watch progress/conflicts                        | **OWNER ACTION REQUIRED** — never automatic |
 | Refresh classes does not upload; use Sync queued changes for upload                             | **NOTED**                                   |
 | Production                                                                                      | **NOT APPROVED, NO-GO**                     |
+
+## Cloud Sync, teacher access and mobile marks entry actions - 16 December 2026
+
+| Action                                                                                                                                                                                        | Status                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Review `docs/release/CLOUD_SYNC_ACCESS_MOBILE_MARKS_REPORT.md` and the local diff                                                                                                             | **OWNER ACTION REQUIRED**                                         |
+| Approve deploying the changed Convex functions (`convex/collab.ts`, `convex/subjects.ts`, `convex/lib/pull.ts`) to the development deployment                                                 | **OWNER ACTION REQUIRED** — nothing deployed in this phase        |
+| Approve staging publication of the frontend build                                                                                                                                             | **OWNER ACTION REQUIRED**                                         |
+| Reconcile the development deployment before the approved release is deployed: `sessions` table and `session:*` functions exist there from an unapproved upload (see the release-scope report) | **OWNER ACTION REQUIRED** — nothing reconciled or deployed        |
+| After publication: two-account check (Class Teacher creates/invites, second account accepts, is assigned a subject, enters marks, no FORBIDDEN error, both see the same Class Teacher name)   | **OWNER ACTION REQUIRED**                                         |
+| After publication: phone check of student entry, drafts after close/refresh/offline restart, installed PWA                                                                                    | **OWNER ACTION REQUIRED**                                         |
+| Decide on any legacy classes with duplicate or missing active Class Teacher memberships or name-only teacher labels                                                                           | **OWNER ACTION REQUIRED** — reported, not rewritten automatically |
+| Production                                                                                                                                                                                    | **NOT APPROVED, NO-GO**                                           |

@@ -199,4 +199,31 @@ describe('merging a cloud snapshot into local data', () => {
     expect(merged.settings.supportThreshold).toBe(35);
     expect(merged.settings.activeClassId).toBe(local.settings.activeClassId);
   });
+
+  it('preserves device-only classes and refreshes server subject access when requested', () => {
+    const local = populated();
+    local.classes.push({
+      ...local.classes[0]!,
+      id: 'class_local',
+      name: 'Device-only Class',
+    });
+    local.subjects.push({
+      ...local.subjects[0]!,
+      id: 'subject_local',
+      classId: 'class_local',
+      name: 'Device-only Subject',
+      assignedToMe: true,
+    });
+    const remote = populated();
+    remote.subjects[0] = { ...remote.subjects[0]!, assignedToMe: false };
+    remote.subjects[0]!.updatedAt = '2025-01-01T00:00:00.000Z';
+    const merged = mergeRemoteWorkspace(local, remote, [], new Set(), {
+      preserveLocalOnly: true,
+    });
+    expect(merged.classes.some((cls) => cls.id === 'class_local')).toBe(true);
+    expect(merged.subjects.some((subject) => subject.id === 'subject_local')).toBe(true);
+    expect(
+      merged.subjects.find((subject) => subject.id === remote.subjects[0]!.id)?.assignedToMe,
+    ).toBe(false);
+  });
 });

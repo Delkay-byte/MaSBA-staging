@@ -93,6 +93,47 @@ describe('Excel import analysis', () => {
     expect(beta.issues.join(' ')).toMatch(/outside 0/);
   });
 
+  it('flags more than two decimal places and allows correction before commit', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      subjectSheet('ENGLISH LANGUAGE', [
+        ['ALPHA ONE', 12.345, 5, 5, 5, null, 50, null, null, null],
+      ]),
+      'ENGLISH',
+    );
+    const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const analysis = parseWorkbook(buffer, 'decimal.xlsx');
+    const sheet = analysis.sheets.find((s) => s.sheetName === 'ENGLISH')!;
+    const learner = sheet.learners[0]!;
+    const column = sheet.components[0].columnIndex;
+    expect(learner.issues.join(' ')).toMatch(/2 decimal places/);
+    expect(learner.marks[column]?.value).toBeNull();
+
+    const corrected = correctParsedMark(
+      analysis,
+      sheet.sheetName,
+      learner.rowNumber,
+      column,
+      12.34,
+    );
+    const correctedSheet = corrected.sheets.find((s) => s.sheetName === 'ENGLISH')!;
+    expect(correctedSheet.learners[0]!.issues.join(' ')).not.toMatch(/2 decimal places/);
+    const base = makeWorkspace({ learnerNames: [] });
+    const resolutions: SheetResolution[] = [
+      {
+        sheetName: correctedSheet.sheetName,
+        include: true,
+        subjectName: correctedSheet.subjectName,
+        nameAssignments: Object.fromEntries(
+          correctedSheet.learners.map((row) => [row.name, row.name]),
+        ),
+      },
+    ];
+    const result = commitImport(base, corrected, resolutions);
+    expect(Object.values(result.workspace.marks).some((mark) => mark.value === 12.34)).toBe(true);
+  });
+
   it('lets the teacher correct an invalid mark before committing', () => {
     const analysis = parseWorkbook(workbookBuffer(), 'test.xlsx');
     const science = analysis.sheets.find((s) => s.sheetName === 'SCIENCE')!;

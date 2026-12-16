@@ -151,7 +151,10 @@ test('no horizontal overflow at all supported widths', async ({ page }) => {
   }
 });
 
-test('a subject can be added after import without changing existing data', async ({ page }) => {
+test('a subject can be added after import without changing existing data', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Desktop spreadsheet journey.');
   await enterApp(page);
   await importWorkbook(page);
 

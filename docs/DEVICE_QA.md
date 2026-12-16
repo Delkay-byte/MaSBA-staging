@@ -138,3 +138,17 @@ Repeat the install steps on a tablet if available. Check that the marks table sc
 | Mobile sections hidden in Settings          | **IMPLEMENTED LOCALLY**: All Sections menu lists every route                                                 | Review on the phone                                   |
 | Cannot add a subject after import           | **IMPLEMENTED LOCALLY**: Add subject with scheme choice, duplicate check, blank marks                        | Review on the phone                                   |
 | Typing loses focus after one letter         | **FIXED LOCALLY**: shared dialog no longer re-focuses on each keystroke; regression tests added              | Retest on the phone                                   |
+
+## Mobile student entry emulation update - 16 December 2026
+
+| Check (Pixel 5 emulation, Chromium, synthetic data)                                                                                              | Result                                                                       | Phone retest             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------ |
+| Student list replaces the marks grid on phones; no horizontal scrolling                                                                          | **VERIFIED in emulation** (`docs/release/evidence/mobile-marks-list.png`)    | Retest on the phone      |
+| Student entry full-screen sheet: name, class/subject, `Student N of M`, components, maxima, saved-mark hints, total, Previous/Next, Save actions | **VERIFIED in emulation** (`docs/release/evidence/mobile-student-entry.png`) | Retest on the phone      |
+| Decimal keyboard hint on score fields                                                                                                            | **VERIFIED in emulation** (`inputmode="decimal"`)                            | Retest on the phone      |
+| Drafts survive close, navigation, refresh and offline reload with active service worker                                                          | **VERIFIED in emulation**                                                    | Retest on the phone      |
+| Save All commits valid learners and keeps invalid entries for correction                                                                         | **VERIFIED in emulation**                                                    | Retest on the phone      |
+| Blank versus zero and discard confirmation                                                                                                       | **VERIFIED in emulation**                                                    | Retest on the phone      |
+| Installed PWA restart on a physical phone                                                                                                        | **OWNER ACTION REQUIRED** — not tested on a physical device                  | Required before sign-off |
+
+Emulation is not physical-device evidence. Physical device rows above remain **BLOCKED** until the owner tests on real devices.

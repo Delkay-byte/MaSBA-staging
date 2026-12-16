@@ -7,18 +7,12 @@ import { CollabEngine } from './collabEngine';
 import { planCollabOperations } from './collabOps';
 import { setMark } from '../data/actions';
 import { SyncContext } from './contexts';
+import { useToast } from '../app/hooks';
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const store = useWorkspaceStore();
+  const toast = useToast();
   const applyingServerValue = useRef(false);
-  const [engine] = useState(
-    () =>
-      new SyncEngine({
-        gatewayFactory: async () => createConvexGateway(),
-        onRemoteWorkspace: (workspace, operations, forceCloud) =>
-          store.applyRemoteWorkspace(workspace, operations, forceCloud),
-      }),
-  );
   const [collab] = useState(
     () =>
       new CollabEngine({
@@ -37,21 +31,66 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           );
           applyingServerValue.current = false;
         },
+        onAccessChanged: async () => {
+          await engine.pullNow({ force: true, preserveLocalOnly: true });
+        },
+      }),
+  );
+  const [engine] = useState(
+    () =>
+      new SyncEngine({
+        gatewayFactory: async () => createConvexGateway(),
+        classRoles: () => collab.classRoles(),
+        onRemoteWorkspace: (workspace, operations, forceCloud, options) =>
+          store.applyRemoteWorkspace(workspace, operations, forceCloud, options),
       }),
   );
   const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
   const collabState = useSyncExternalStore(collab.subscribe, collab.getState, collab.getState);
 
   useEffect(() => {
-    store.setChangeListener((previous, next) => {
-      if (applyingServerValue.current) return;
-      const plan = planCollabOperations(previous, next);
-      if (collab.getState().status !== 'local-only') {
-        void collab.enqueue(plan.operations);
-      }
-      // The snapshot path is kept only for structural changes that the
-      // collaboration API does not create (classes, subjects, schemes, terms).
-      if (plan.structuralChange) void engine.enqueueWorkspace(previous, next);
+    let planning: Promise<void> = Promise.resolve();
+    store.setChangeListener((previous, next, meta) => {
+      if (applyingServerValue.current || meta?.skipPlanning) return;
+      planning = planning
+        .then(async () => {
+          const status = collab.getState().status;
+          // Roles come from the authoritative backend, never from a name typed
+          // into a subject's teacher field.
+          const roles = status === 'local-only' ? null : await collab.classRoles();
+          const knownRoles = (next.classes ?? [])
+            .map((cls) => roles?.[cls.id])
+            .filter((role): role is NonNullable<typeof role> => Boolean(role));
+          const snapshotAllowed = knownRoles.every((role) => role === 'class_teacher');
+          const plan = planCollabOperations(previous, next, {
+            snapshotFallback: snapshotAllowed,
+          });
+          if (status !== 'local-only') {
+            await collab.enqueue(plan.operations);
+          }
+          if (plan.invalidMarks.length > 0) {
+            toast(
+              `${plan.invalidMarks.length} mark change(s) were kept on this device but not queued because the value is invalid (at most 2 decimal places, within the component maximum).`,
+              'error',
+            );
+          }
+          if (plan.structuralChange) {
+            // Whole-workspace replacement stays a Class Teacher workflow. For
+            // any other role the snapshot is stored but parked by the engine
+            // before any network call, and permitted single-record changes
+            // above continue to sync independently.
+            await engine.enqueueWorkspace(previous, next);
+            if (!snapshotAllowed) {
+              toast(
+                'This structural change is saved on this device. Only the Class Teacher can upload whole-workspace changes; permitted mark and learner changes still sync individually.',
+                'warning',
+              );
+            }
+          }
+        })
+        .catch(() => {
+          // Planning must never block local saving; the next edit retries.
+        });
     });
     void engine.initialize().then(async () => {
       if (engine.getState().status !== 'local-only') {
@@ -64,7 +103,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       engine.dispose();
       collab.dispose();
     };
-  }, [engine, collab, store]);
+  }, [engine, collab, store, toast]);
 
   return (
     <SyncContext.Provider value={{ engine, state, collab, collabState }}>

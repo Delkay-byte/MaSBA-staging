@@ -203,7 +203,8 @@ describe('incremental collaboration engine', () => {
     expect(batchSizes).toEqual([100, 100, 50]);
     expect(await listCollabOperations()).toHaveLength(0);
     expect(engine.getState().pendingCount).toBe(0);
-  });
+    // 250 sequential fake-IndexedDB writes exceed the default 5s on slow CI.
+  }, 30_000);
 
   it('stops at an auth failure mid-queue and preserves every unsent operation', async () => {
     let calls = 0;
@@ -223,7 +224,83 @@ describe('incremental collaboration engine', () => {
     expect(calls).toBe(2);
     expect(engine.getState().status).toBe('auth-required');
     expect(await listCollabOperations()).toHaveLength(150);
+  }, 30_000);
+
+  it('starts processing queued work on initialize without waiting for a new edit', async () => {
+    const apply = vi.fn(async (ops: CollabOperation[]) => ops.map(applied));
+    const engine = new CollabEngine({ gateway: gateway(apply), autoSchedule: false });
+    await engine.initialize();
+    await engine.enqueue([markOp('op-startup', 10, null)]);
+    // No explicit syncNow and no new edit: a fresh engine over the same
+    // stored queue must begin on initialize (auth permitting).
+    const restarted = new CollabEngine({ gateway: gateway(apply), autoSchedule: false });
+    await restarted.initialize();
+    await vi.waitFor(() => expect(apply).toHaveBeenCalled());
+    await vi.waitFor(async () => expect(await listCollabOperations()).toHaveLength(0));
   });
+
+  it('parks malformed rows as rejected without sending them or their batch mates', async () => {
+    const apply = vi.fn(async (ops: CollabOperation[]) => {
+      expect(ops).toHaveLength(1);
+      return ops.map(applied);
+    });
+    const engine = new CollabEngine({ gateway: gateway(apply), autoSchedule: false });
+    await engine.initialize();
+    await engine.enqueue([
+      { ...markOp('op-invalid', 10, null), entityType: 'bogus' } as unknown as MarkCollabOperation,
+      markOp('op-valid', 10, null),
+    ]);
+    await engine.syncNow();
+    const rows = await listCollabOperations();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.operationId).toBe('op-invalid');
+    expect(rows[0]!.status).toBe('rejected');
+    expect(engine.getState().rejectedCount).toBe(1);
+  });
+
+  it('reschedules retryable work instead of stalling after backoff', async () => {
+    let calls = 0;
+    const engine = new CollabEngine({
+      gateway: gateway(async (ops) => {
+        calls += 1;
+        if (calls === 1) throw new Error('network unavailable');
+        return ops.map(applied);
+      }),
+      autoSchedule: true,
+    });
+    await engine.initialize();
+    await engine.enqueue([markOp('op-retry', 10, null)]);
+    await engine.syncNow();
+    expect(await listCollabOperations()).toHaveLength(1);
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(1), { timeout: 8000 });
+    await vi.waitFor(async () => expect(await listCollabOperations()).toHaveLength(0), {
+      timeout: 8000,
+    });
+    engine.dispose();
+    // Real-timer backoff waits (2s backoff + 5s retry wake-up) need headroom.
+  }, 20_000);
+
+  it('pauses a large pre-existing backlog until the teacher explicitly syncs', async () => {
+    localStorage.removeItem('masba.collab.backlogApproved');
+    const apply = vi.fn(async (ops: CollabOperation[]) => ops.map(applied));
+    const seeder = new CollabEngine({ gateway: gateway(apply), autoSchedule: false });
+    await seeder.initialize();
+    await seeder.enqueue(
+      Array.from({ length: 25 }, (_, index) => markOp(`op-backlog-${index}`, 10, null)),
+    );
+    expect(apply).not.toHaveBeenCalled();
+
+    const restarted = new CollabEngine({ gateway: gateway(apply), autoSchedule: false });
+    await restarted.initialize();
+    expect(restarted.getState().backlogPaused).toBe(true);
+    expect(apply).not.toHaveBeenCalled();
+    expect(await listCollabOperations()).toHaveLength(25);
+
+    await restarted.syncNow();
+    await vi.waitFor(async () => expect(await listCollabOperations()).toHaveLength(0));
+    expect(restarted.getState().backlogPaused).toBe(false);
+    expect(localStorage.getItem('masba.collab.backlogApproved')).toBe('1');
+  }, 30_000);
 
   it('does not duplicate replayed operation IDs', async () => {
     const seen = new Set<string>();

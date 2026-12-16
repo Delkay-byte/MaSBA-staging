@@ -282,6 +282,62 @@ describe('incremental collaboration', () => {
     expect(changedResult[0].message).toMatch(/finalized/i);
   });
 
+  it('resolves the workspace client class ID the way real clients send it', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    // Real clients never know Convex document IDs: operations carry the
+    // workspace (client) class ID. The server must resolve and authorise it.
+    const shared = (await owner.query(refs.classesForMe, {})) as { clientId: string }[];
+    const clientClassId = shared.find((row) => row.clientId)?.clientId;
+    expect(clientClassId).toBeDefined();
+    expect(clientClassId).not.toBe(classId);
+    const op = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      12,
+      null,
+      'op-client-class',
+    );
+    const result = await owner.mutation(refs.applyOperations, {
+      operations: [{ ...op, classId: clientClassId! }],
+    });
+    expect(result[0].status).toBe('applied');
+    const marks = (await owner.query(refs.listMarks, { subjectId: first.subjectId })).marks;
+    expect(marks.some((mark: { value: number | null }) => mark.value === 12)).toBe(true);
+  });
+
+  it('rejects one inaccessible-class operation without failing its batch mates', async () => {
+    const t = convexTest(schema, modules);
+    const { owner, classId, learnerId, first } = await setup(t);
+    const good = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      0,
+      12,
+      null,
+      'op-batch-good',
+    );
+    const bad = await markOp(
+      owner,
+      classId,
+      first.subjectId,
+      learnerId,
+      1,
+      7,
+      null,
+      'op-batch-bad',
+    );
+    const result = await owner.mutation(refs.applyOperations, {
+      operations: [{ ...bad, classId: 'class_does_not_exist' }, good],
+    });
+    expect(result.map((row: { status: string }) => row.status)).toEqual(['rejected', 'applied']);
+  });
+
   it('rejects writes after assignment revocation, including old pending operations', async () => {
     const t = convexTest(schema, modules);
     const { owner, classId, learnerId, secondTester, secondSubject } = await setup(t);

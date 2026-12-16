@@ -24,6 +24,13 @@ export function SharedClassesCard() {
   const [progress, setProgress] = useState<Record<string, ClassProgress>>({});
   const [handovers, setHandovers] = useState<Record<string, Handover[]>>({});
   const [problems, setProblems] = useState<CollabOutboxRecord[]>([]);
+  const [queueSummary, setQueueSummary] = useState<{
+    total: number;
+    byType: Record<string, number>;
+    duplicates: number;
+    invalid: number;
+    needsAttention: number;
+  } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -38,6 +45,27 @@ export function SharedClassesCard() {
       setClasses(sharedClasses);
       setInvitations(pending);
       setProblems(queued.filter((row) => row.status === 'conflict' || row.status === 'rejected'));
+      const seen = new Set<string>();
+      let duplicates = 0;
+      let invalid = 0;
+      const byType: Record<string, number> = {};
+      for (const row of queued) {
+        const type = row.payload.entityType;
+        byType[type] = (byType[type] ?? 0) + 1;
+        if (!row.operationId || (type as string) === 'invalid' || !row.payload.classId)
+          invalid += 1;
+        else if (seen.has(row.operationId)) duplicates += 1;
+        else seen.add(row.operationId);
+      }
+      setQueueSummary({
+        total: queued.length,
+        byType,
+        duplicates,
+        invalid,
+        needsAttention: queued.filter(
+          (row) => row.status === 'conflict' || row.status === 'rejected',
+        ).length,
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load shared classes.');
     }
@@ -104,7 +132,19 @@ export function SharedClassesCard() {
               {googleAuthLabel(googleAuthStatus)}
             </Badge>
             <button className="btn btn-sm" onClick={() => void load()} type="button">
-              <RefreshCw size={13} /> Refresh
+              <RefreshCw size={13} /> Refresh classes
+            </button>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={
+                collabState.status === 'syncing' ||
+                googleAuthStatus !== 'signed-in' ||
+                collabState.pendingCount === 0
+              }
+              onClick={() => void collab.syncNow()}
+              type="button"
+            >
+              Sync queued changes
             </button>
           </span>
         }
@@ -117,6 +157,42 @@ export function SharedClassesCard() {
         </p>
       ) : error ? (
         <p className="error-text">{error}</p>
+      ) : null}
+      {collabState.backlogPaused && collabState.pendingCount > 0 ? (
+        <p className="hint" role="status">
+          A large queued backlog is paused on this device. Review the counts below, then choose
+          “Sync queued changes” when you are ready to send them in small groups. Nothing has been
+          sent yet.
+        </p>
+      ) : null}
+      {collabState.status === 'syncing' ? (
+        <p className="hint" role="status">
+          Uploading class changes: {collabState.syncCompleted} of {collabState.syncTotal} completed.
+          MaSBA sends them in small groups and keeps anything that needs attention.
+        </p>
+      ) : collabState.pendingCount > 0 &&
+        collabState.status !== 'idle' &&
+        collabState.status !== 'pending' ? (
+        <p className="hint" role="status">
+          Upload paused. Your remaining {collabState.pendingCount} queued change(s) are still saved
+          on this device. Sign in or reconnect, then choose “Sync queued changes”.
+        </p>
+      ) : null}
+      {queueSummary && queueSummary.total > 0 ? (
+        <div className="small muted stack-sm" style={{ marginBottom: 12 }}>
+          <span>
+            Queued on this device: {queueSummary.total} (
+            {Object.entries(queueSummary.byType)
+              .map(([type, count]) => `${count} ${type}`)
+              .join(' · ')}
+            )
+          </span>
+          <span>
+            Needs attention: {queueSummary.needsAttention} · Duplicate IDs:{' '}
+            {queueSummary.duplicates} · Incomplete: {queueSummary.invalid}. Nothing is deleted;
+            conflicts and problems stay listed below.
+          </span>
+        </div>
       ) : null}
       {invitations.length ? (
         <div className="stack" style={{ marginBottom: 12 }}>

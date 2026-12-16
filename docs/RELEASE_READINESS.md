@@ -348,3 +348,7 @@ Report: `docs/release/FINAL_SYNC_CLOSURE_REPORT.md`. Shared auth state, bounded 
 ## 22. Final sync closure staging publication - 15 December 2026
 
 Report: `docs/release/FINAL_SYNC_CLOSURE_PUBLICATION_REPORT.md`. Source `1d2c4e5`; dev Convex deployed to `dev/saviour-amegayie` and synthetic-verified live; staging deployment `b173ea8`, Actions `49663932029` success. Owner reauthentication, queue inspection and finalization decision remain **OWNER ACTION REQUIRED**. Production **NO-GO**.
+
+## 23. Collaboration queue investigation - 15 December 2026
+
+Report: `docs/release/COLLAB_QUEUE_INVESTIGATION_REPORT.md`. Root causes: server required Convex document class IDs while clients send workspace client IDs (whole-batch validation failure); no startup processing; retry stall after backoff; Refresh only reloaded classes. Fixes: client-ID class resolution with per-operation rejection, startup/reconnect/retry-scheduled processing, malformed-row parking, distinct Refresh classes vs Sync queued changes actions with preview/progress. Owner queue untouched; processing requires owner sign-in + explicit action after separate publication approval. Production **NO-GO**.

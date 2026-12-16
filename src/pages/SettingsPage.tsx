@@ -125,7 +125,8 @@ export function SettingsPage() {
       }
       try {
         await sync.engine.syncNow();
-        await sync.collab.syncNow();
+        // Signing in alone must not submit a large paused collaboration
+        // backlog; the teacher starts that explicitly from Shared classes.
         toast('Signed in for cloud sync.', 'success');
       } catch {
         toast(

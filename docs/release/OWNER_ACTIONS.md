@@ -105,3 +105,13 @@ No owner action in this register has been performed.
 | Download sync diagnostic if counts still look wrong (keep private; counts only)           | **OWNER ACTION REQUIRED**                                             |
 | Open the finalization conflict → Check again → read cloud version → choose                | **OWNER ACTION REQUIRED** — do not choose while cloud copy not loaded |
 | Production                                                                                | **NOT APPROVED, NO-GO**                                               |
+
+## Collaboration queue actions - 15 December 2026
+
+| Action                                                                                          | Status                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Approve corrected staging candidate **including** dev Convex deploy of the class-resolution fix | **OWNER ACTION REQUIRED**                   |
+| After publication: sign in, open Shared classes, read the queued preview counts                 | **OWNER ACTION REQUIRED** (read-only)       |
+| Choose **Sync queued changes** only when ready; watch progress/conflicts                        | **OWNER ACTION REQUIRED** — never automatic |
+| Refresh classes does not upload; use Sync queued changes for upload                             | **NOTED**                                   |
+| Production                                                                                      | **NOT APPROVED, NO-GO**                     |

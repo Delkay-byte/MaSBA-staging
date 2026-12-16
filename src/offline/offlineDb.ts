@@ -248,7 +248,19 @@ export async function deleteVault(): Promise<void> {
 
 function toCollabRecord(row: CollabOutboxRow): CollabOutboxRecord {
   const { payloadJson, ...rest } = row;
-  return { ...rest, payload: JSON.parse(payloadJson) as CollabOperation };
+  try {
+    return { ...rest, payload: JSON.parse(payloadJson) as CollabOperation };
+  } catch {
+    // A malformed stored payload must not make the whole queue unreadable.
+    // The engine parks it as rejected for review without sending it.
+    return {
+      ...rest,
+      payload: {
+        entityType: 'invalid',
+        operationId: row.operationId,
+      } as unknown as CollabOperation,
+    };
+  }
 }
 
 export async function enqueueCollabOperation(record: CollabOutboxRecord): Promise<void> {

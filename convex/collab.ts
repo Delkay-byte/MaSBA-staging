@@ -24,7 +24,10 @@ import type { Doc, Id } from './_generated/dataModel';
 
 const opBase = {
   operationId: v.string(),
-  classId: v.id('classes'),
+  // Clients only know the workspace client ID for a class, never the Convex
+  // document ID. The server resolves it (and authorises against the resolved
+  // class) at apply time.
+  classId: v.string(),
 };
 const submissionState = v.union(
   v.literal('draft'),
@@ -96,6 +99,49 @@ function requireText(value: string, label: string, max = 200): string {
   return trimmed;
 }
 
+/**
+ * Resolves a client class ID to its Convex document for this user: classes
+ * they own first, then classes they are a member of. Returns null when the
+ * class is unknown or inaccessible, so the operation is rejected per-record
+ * instead of failing the whole batch.
+ */
+async function resolveClass(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  classClientId: string,
+): Promise<Doc<'classes'> | null> {
+  // Direct document ID (older/internal callers that already hold it).
+  try {
+    const direct = await ctx.db.get(classClientId as Id<'classes'>);
+    if (direct) {
+      if (direct.ownerUserId === userId) return direct;
+      const memberships = await ctx.db
+        .query('classMemberships')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .collect();
+      if (memberships.some((row) => row.classId === direct._id)) return direct;
+    }
+  } catch {
+    // Not a document ID; fall through to client-ID resolution.
+  }
+  const owned = await ctx.db
+    .query('classes')
+    .withIndex('by_ownerUserId_clientId', (q) =>
+      q.eq('ownerUserId', userId).eq('clientId', classClientId),
+    )
+    .unique();
+  if (owned) return owned;
+  const memberships = await ctx.db
+    .query('classMemberships')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .collect();
+  for (const membership of memberships) {
+    const cls = await ctx.db.get(membership.classId);
+    if (cls && cls.clientId === classClientId) return cls;
+  }
+  return null;
+}
+
 async function findSubject(
   ctx: MutationCtx,
   classId: Id<'classes'>,
@@ -130,10 +176,11 @@ async function applyMark(
   ctx: MutationCtx,
   userId: Id<'users'>,
   op: Infer<typeof markOp>,
+  classDocId: Id<'classes'>,
 ): Promise<{ outcome: Outcome; subject: Doc<'subjects'> }> {
-  const subject = await findSubject(ctx, op.classId, op.subjectClientId);
+  const subject = await findSubject(ctx, classDocId, op.subjectClientId);
   await assertSubjectPermission(ctx, userId, subject._id, 'enterMarks');
-  const learner = await findLearner(ctx, op.classId, op.learnerClientId);
+  const learner = await findLearner(ctx, classDocId, op.learnerClientId);
   const scheme = await ctx.db.get(subject.schemeId);
   if (!scheme) throw new Error('Assessment scheme not found.');
   const component = await ctx.db
@@ -218,9 +265,10 @@ async function applyLearner(
   ctx: MutationCtx,
   userId: Id<'users'>,
   op: Infer<typeof learnerOp>,
+  classDocId: Id<'classes'>,
 ): Promise<Outcome> {
-  const { membership } = await assertClassPermission(ctx, userId, op.classId, 'edit');
-  const learner = await findLearner(ctx, op.classId, op.learnerClientId);
+  const { membership } = await assertClassPermission(ctx, userId, classDocId, 'edit');
+  const learner = await findLearner(ctx, classDocId, op.learnerClientId);
   if (learner.fullName !== op.baseName) {
     return {
       status: 'conflict',
@@ -259,8 +307,9 @@ async function applySubmission(
   ctx: MutationCtx,
   userId: Id<'users'>,
   op: Infer<typeof submissionOp>,
+  classDocId: Id<'classes'>,
 ): Promise<Outcome> {
-  const subject = await findSubject(ctx, op.classId, op.subjectClientId);
+  const subject = await findSubject(ctx, classDocId, op.subjectClientId);
   await assertSubjectPermission(
     ctx,
     userId,
@@ -359,21 +408,34 @@ export const applyOperations = mutation({
       }
       let outcome: Outcome;
       let error: string | undefined;
+      const resolvedClass = await resolveClass(ctx, user._id, op.classId);
+      if (!resolvedClass) {
+        outcome = {
+          status: 'rejected',
+          serverRevision: 0,
+          changed: false,
+          message:
+            'This class is not accessible to your account. The change is kept on this device for review.',
+        };
+        await recordOperation(ctx, user._id, op, outcome, outcome.message);
+        results.push(opResult(op, outcome));
+        continue;
+      }
       try {
         if (op.entityType === 'mark') {
-          const applied = await applyMark(ctx, user._id, op);
+          const applied = await applyMark(ctx, user._id, op, resolvedClass._id);
           outcome = applied.outcome;
           if (applied.outcome.changed) touchedClasses.add(applied.subject.classId);
         } else if (op.entityType === 'learner') {
-          outcome = await applyLearner(ctx, user._id, op);
-          if (outcome.changed) touchedClasses.add(op.classId);
+          outcome = await applyLearner(ctx, user._id, op, resolvedClass._id);
+          if (outcome.changed) touchedClasses.add(resolvedClass._id);
         } else {
-          outcome = await applySubmission(ctx, user._id, op);
-          if (outcome.changed) touchedClasses.add(op.classId);
+          outcome = await applySubmission(ctx, user._id, op, resolvedClass._id);
+          if (outcome.changed) touchedClasses.add(resolvedClass._id);
         }
         if (outcome.status === 'applied' && outcome.changed) {
           await writeAudit(ctx, {
-            classId: op.classId,
+            classId: resolvedClass._id,
             actorUserId: user._id,
             action: `collab.${op.entityType}.${op.action}`,
             entityType: op.entityType,

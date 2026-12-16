@@ -18,6 +18,7 @@ export interface QueueSummary {
   total: number;
   byStatus: Record<string, number>;
   byEntityType: Record<string, number>;
+  byClassId: Record<string, number>;
   duplicateOperationIds: number;
   invalidOperations: number;
   oldestAt: string | null;
@@ -26,10 +27,17 @@ export interface QueueSummary {
 
 function summarise(
   store: string,
-  rows: { operationId: string; status: string; createdAt: string; entityType?: string }[],
+  rows: {
+    operationId: string;
+    status: string;
+    createdAt: string;
+    entityType?: string;
+    classId?: string;
+  }[],
 ): QueueSummary {
   const byStatus: Record<string, number> = {};
   const byEntityType: Record<string, number> = {};
+  const byClassId: Record<string, number> = {};
   const seen = new Set<string>();
   let duplicates = 0;
   let invalid = 0;
@@ -38,6 +46,7 @@ function summarise(
   for (const row of rows) {
     byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
     if (row.entityType) byEntityType[row.entityType] = (byEntityType[row.entityType] ?? 0) + 1;
+    if (row.classId) byClassId[row.classId] = (byClassId[row.classId] ?? 0) + 1;
     if (!row.operationId) invalid += 1;
     else if (seen.has(row.operationId)) duplicates += 1;
     else seen.add(row.operationId);
@@ -51,6 +60,7 @@ function summarise(
     total: rows.length,
     byStatus,
     byEntityType,
+    byClassId,
     duplicateOperationIds: duplicates,
     invalidOperations: invalid,
     oldestAt,
@@ -95,6 +105,7 @@ export function buildSyncDiagnostic(input: {
     status: string;
     createdAt: string;
     entityType: string;
+    classId?: string;
   }[];
   conflicts: SyncConflict[];
   serverRevision: number;
@@ -159,6 +170,7 @@ export async function collectSyncDiagnostic(): Promise<SyncDiagnosticReport> {
       status: row.status,
       createdAt: row.createdAt,
       entityType: row.payload.entityType,
+      classId: row.payload.classId,
     })),
     conflicts,
     serverRevision: meta.serverRevision,

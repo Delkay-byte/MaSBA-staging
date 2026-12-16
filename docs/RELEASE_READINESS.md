@@ -352,3 +352,7 @@ Report: `docs/release/FINAL_SYNC_CLOSURE_PUBLICATION_REPORT.md`. Source `1d2c4e5
 ## 23. Collaboration queue investigation - 15 December 2026
 
 Report: `docs/release/COLLAB_QUEUE_INVESTIGATION_REPORT.md`. Root causes: server required Convex document class IDs while clients send workspace client IDs (whole-batch validation failure); no startup processing; retry stall after backoff; Refresh only reloaded classes. Fixes: client-ID class resolution with per-operation rejection, startup/reconnect/retry-scheduled processing, malformed-row parking, distinct Refresh classes vs Sync queued changes actions with preview/progress. Owner queue untouched; processing requires owner sign-in + explicit action after separate publication approval. Production **NO-GO**.
+
+## 24. Collaboration queue staging publication - 16 December 2026
+
+Report: `docs/release/COLLAB_QUEUE_PUBLICATION_REPORT.md`. Source `7196462`; dev Convex deployed to `dev/saviour-amegayie` and synthetic-verified with client-UUID class IDs; staging deployment `ad8bf05`, Actions `49684030826` success. Large backlogs stay paused until explicit owner sync. Message auth/ticks/layout fixes included. Production **NO-GO** (clean workspace, separate deployment when approved).

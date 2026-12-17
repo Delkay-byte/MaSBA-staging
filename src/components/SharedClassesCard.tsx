@@ -9,20 +9,23 @@ import type {
   SharedClass,
 } from '../cloud/collabGateway';
 import type { CollabOutboxRecord } from '../offline/types';
-import { Badge, Card, CardHead } from './ui';
+import { Badge, Card, CardHead, Skeleton } from './ui';
 import { HandoverPanel } from './HandoverPanel';
-import { useSync } from '../app/hooks';
+import { SchoolRecordsNotice } from './SchoolRecordsNotice';
+import { useSharedClasses, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { googleAuthLabel, useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 export function SharedClassesCard() {
-  const { collab, collabState, engine } = useSync();
+  const { collab, collabState } = useSync();
+  const sharedClasses = useSharedClasses();
+  const refreshSharedClasses = sharedClasses.refresh;
   const googleAuthStatus = useGoogleAuthStatus();
   const toast = useToast();
-  const [classes, setClasses] = useState<SharedClass[]>([]);
-  const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
+  const classes: SharedClass[] = sharedClasses.classes;
+  const invitations: PendingInvitation[] = sharedClasses.invitations;
+  const progress: Record<string, ClassProgress> = sharedClasses.progressByClassId;
   const [members, setMembers] = useState<Record<string, ClassMember[]>>({});
   const [membersLoading, setMembersLoading] = useState<Record<string, boolean>>({});
-  const [progress, setProgress] = useState<Record<string, ClassProgress>>({});
   const [handovers, setHandovers] = useState<Record<string, Handover[]>>({});
   const [problems, setProblems] = useState<CollabOutboxRecord[]>([]);
   const [queueSummary, setQueueSummary] = useState<{
@@ -38,42 +41,8 @@ export function SharedClassesCard() {
     if (collabState.status === 'local-only') return;
     setError('');
     try {
-      const [sharedClasses, pending, queued] = await Promise.all([
-        collab.classes(),
-        collab.invitations(),
-        listCollabOperations(),
-      ]);
-      setClasses(sharedClasses);
-      setInvitations(pending);
-      // Membership records are the single authoritative source for the Class
-      // Teacher name. Load them with the class list so the name is available
-      // before any Members panel is opened and never flashes "Not recorded".
-      setMembersLoading((current) => {
-        const next = { ...current };
-        for (const cls of sharedClasses) next[cls.classId] = true;
-        return next;
-      });
-      const loadedMembers = await Promise.all(
-        sharedClasses.map(async (cls) => {
-          try {
-            return [cls.classId, await collab.members(cls.classId)] as const;
-          } catch {
-            return [cls.classId, null] as const;
-          }
-        }),
-      );
-      setMembers((current) => {
-        const next = { ...current };
-        for (const [classId, rows] of loadedMembers) {
-          if (rows) next[classId] = rows;
-        }
-        return next;
-      });
-      setMembersLoading((current) => {
-        const next = { ...current };
-        for (const [classId] of loadedMembers) next[classId] = false;
-        return next;
-      });
+      await refreshSharedClasses({ force: true });
+      const queued = await listCollabOperations();
       setProblems(queued.filter((row) => row.status === 'conflict' || row.status === 'rejected'));
       const seen = new Set<string>();
       let duplicates = 0;
@@ -96,22 +65,49 @@ export function SharedClassesCard() {
           (row) => row.status === 'conflict' || row.status === 'rejected',
         ).length,
       });
-      if (sharedClasses.length > 0) {
-        try {
-          // Refresh shared classes into the local workspace without removing
-          // device-only classes or pending local work.
-          await engine.pullNow({ force: true, preserveLocalOnly: true });
-        } catch {
-          // Offline or signed out: the already-downloaded records stay usable.
-        }
-      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load shared classes.');
     }
-  }, [collab, collabState.status, engine]);
+  }, [collabState.status, refreshSharedClasses]);
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    const rows = sharedClasses.classes;
+    if (!rows.length) return;
+    let cancelled = false;
+    setMembersLoading((current) => {
+      const next = { ...current };
+      for (const cls of rows) next[cls.classId] = true;
+      return next;
+    });
+    void Promise.all(
+      rows.map(async (cls) => {
+        try {
+          return [cls.classId, await collab.members(cls.classId)] as const;
+        } catch {
+          return [cls.classId, null] as const;
+        }
+      }),
+    ).then((loadedMembers) => {
+      if (cancelled) return;
+      setMembers((current) => {
+        const next = { ...current };
+        for (const [classId, memberRows] of loadedMembers) {
+          if (memberRows) next[classId] = memberRows;
+        }
+        return next;
+      });
+      setMembersLoading((current) => {
+        const next = { ...current };
+        for (const [classId] of loadedMembers) next[classId] = false;
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [collab, sharedClasses.classes]);
   if (collabState.status === 'local-only') return null;
   const accept = async (invitationId: string) => {
     setBusy(true);
@@ -128,14 +124,13 @@ export function SharedClassesCard() {
   const showMembers = async (classId: string) => {
     try {
       setMembersLoading((current) => ({ ...current, [classId]: true }));
-      const [rows, classProgress, transfers] = await Promise.all([
+      const [rows, transfers] = await Promise.all([
         collab.members(classId),
-        collab.progress(classId),
         collab.handovers(classId),
       ]);
       setMembers((current) => ({ ...current, [classId]: rows }));
       setHandovers((current) => ({ ...current, [classId]: transfers }));
-      if (classProgress) setProgress((current) => ({ ...current, [classId]: classProgress }));
+      await sharedClasses.refresh({ force: true });
     } catch (caught) {
       toast(caught instanceof Error ? caught.message : 'Could not load members.', 'error');
     } finally {
@@ -199,6 +194,11 @@ export function SharedClassesCard() {
       ) : error ? (
         <p className="error-text">{error}</p>
       ) : null}
+      {googleAuthStatus === 'signed-in' && sharedClasses.status !== 'ready' ? (
+        <div style={{ marginBottom: 12 }}>
+          <SchoolRecordsNotice />
+        </div>
+      ) : null}
       {collabState.backlogPaused && collabState.pendingCount > 0 ? (
         <p className="hint" role="status">
           A large queued backlog is paused on this device. Review the counts below, then choose
@@ -255,7 +255,9 @@ export function SharedClassesCard() {
           ))}
         </div>
       ) : null}
-      {classes.length ? (
+      {sharedClasses.status === 'loading' && classes.length === 0 ? (
+        <Skeleton lines={3} />
+      ) : classes.length ? (
         <div className="stack">
           <strong className="small">Classes you can access</strong>
           {classes.map((cls) => (
@@ -315,8 +317,14 @@ export function SharedClassesCard() {
             </div>
           ))}
         </div>
-      ) : (
-        <p className="hint">No shared classes yet. Accept an invitation to join one.</p>
+      ) : sharedClasses.status === 'loading' ? null : (
+        <p className="hint">
+          {sharedClasses.status === 'session-expired' || sharedClasses.status === 'sign-in-required'
+            ? 'Reconnect your Google sign-in to load shared classes.'
+            : sharedClasses.status === 'offline'
+              ? 'You are offline. Shared classes will load automatically when you reconnect.'
+              : 'No shared classes yet. Accept an invitation to join one.'}
+        </p>
       )}
       {problems.length ? (
         <div className="stack" style={{ marginTop: 12 }}>

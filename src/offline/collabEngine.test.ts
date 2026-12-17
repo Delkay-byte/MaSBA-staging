@@ -48,6 +48,9 @@ function gateway(
     initiateHandover: vi.fn(async () => 'handover'),
     acceptHandover: vi.fn(async () => 'class_1'),
     cancelHandover: vi.fn(async () => undefined),
+    finalizeSubject: vi.fn(async () => undefined),
+    finalizeOverall: vi.fn(async () => undefined),
+    reopenFinalization: vi.fn(async () => undefined),
   };
 }
 

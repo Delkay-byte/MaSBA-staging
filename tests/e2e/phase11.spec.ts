@@ -96,19 +96,23 @@ test('mobile All Sections menu exposes and opens every authorised route', async 
   await expect(sheet).toBeVisible();
 
   const expected = [
-    'Overview',
-    'Classes',
+    'Dashboard',
+    'My class',
     'Learners',
+    'My subjects',
+    'Subject Teachers',
     'Marks Entry',
+    'Import workbook',
     'Results',
+    'Overall performance',
     'Analytics',
     'Intelligence',
+    'Reports',
     'Interventions',
     'Archives',
-    'Settings',
     'Messages',
+    'Settings',
     'Help',
-    'Import workbook',
   ];
   for (const label of expected) {
     await expect(sheet.getByRole('link', { name: label, exact: true })).toBeVisible();

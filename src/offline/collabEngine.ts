@@ -480,6 +480,24 @@ export class CollabEngine {
     await this.notifyAccessChanged();
   }
 
+  async finalizeSubject(subjectId: string, note?: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    await this.gateway.finalizeSubject(subjectId, note);
+    await this.notifyAccessChanged();
+  }
+
+  async finalizeOverall(classId: string, note?: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    await this.gateway.finalizeOverall(classId, note);
+    await this.notifyAccessChanged();
+  }
+
+  async reopenFinalization(finalizationId: string, note: string) {
+    if (!this.gateway) throw new Error('Cloud is not configured.');
+    await this.gateway.reopenFinalization(finalizationId, note);
+    await this.notifyAccessChanged();
+  }
+
   /** Queues a review or submission of one subject. */
   async submitSubject(options: {
     classId: string;

@@ -25,6 +25,9 @@ export interface NotificationIdentity {
 }
 const messagesRef = makeFunctionReference<'query'>('messages:list');
 const sendMessageRef = makeFunctionReference<'mutation'>('messages:send');
+const finalizeSubjectRef = makeFunctionReference<'mutation'>('results:finalizeSubject');
+const finalizeOverallRef = makeFunctionReference<'mutation'>('results:finalizeOverall');
+const reopenFinalizationRef = makeFunctionReference<'mutation'>('results:reopen');
 const handoversRef = makeFunctionReference<'query'>('handovers:listForClass');
 const initiateHandoverRef = makeFunctionReference<'mutation'>('handovers:initiate');
 const acceptHandoverRef = makeFunctionReference<'mutation'>('handovers:accept');
@@ -161,6 +164,9 @@ export interface CollabGateway {
     canEnterMarks: boolean,
     canFinalize: boolean,
   ): Promise<void>;
+  finalizeSubject(subjectId: string, note?: string): Promise<void>;
+  finalizeOverall(classId: string, note?: string): Promise<void>;
+  reopenFinalization(finalizationId: string, note: string): Promise<void>;
 }
 
 function classify(error: unknown): Error {
@@ -269,6 +275,39 @@ export function createCollabGateway(): CollabGateway | null {
           teacherUserId: teacherUserId as never,
           canEnterMarks,
           canFinalize,
+        });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async finalizeSubject(subjectId, note) {
+      authenticate();
+      try {
+        await client.mutation(finalizeSubjectRef, {
+          subjectId: subjectId as never,
+          ...(note ? { note } : {}),
+        });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async finalizeOverall(classId, note) {
+      authenticate();
+      try {
+        await client.mutation(finalizeOverallRef, {
+          classId: classId as never,
+          ...(note ? { note } : {}),
+        });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async reopenFinalization(finalizationId, note) {
+      authenticate();
+      try {
+        await client.mutation(reopenFinalizationRef, {
+          finalizationId: finalizationId as never,
+          note,
         });
       } catch (error) {
         throw classify(error);

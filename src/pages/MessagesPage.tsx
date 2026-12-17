@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CheckCheck, Clock, MessageSquare, Send, TriangleAlert } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
-import { EmptyState } from '../components/ui';
-import { useSync } from '../app/hooks';
+import { EmptyState, Skeleton } from '../components/ui';
+import { SchoolRecordsNotice } from '../components/SchoolRecordsNotice';
+import { useSharedClasses, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import type { ChatMessage, SharedClass } from '../cloud/collabGateway';
 import { refreshNotifications } from '../cloud/noticeBus';
 import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
+import { useGoogleReconnect } from '../cloud/useGoogleReconnect';
 
 type Delivery = 'sending' | 'sent' | 'delivered' | 'failed';
 
@@ -22,8 +24,11 @@ export function MessagesPage() {
   const { collab, collabState } = useSync();
   const toast = useToast();
   const googleAuthStatus = useGoogleAuthStatus();
+  const reconnect = useGoogleReconnect();
+  const sharedClasses = useSharedClasses();
   const signedIn = googleAuthStatus === 'signed-in';
-  const [classes, setClasses] = useState<SharedClass[]>([]);
+  const [fallbackClasses, setFallbackClasses] = useState<SharedClass[]>([]);
+  const classes = sharedClasses.status === 'local-only' ? fallbackClasses : sharedClasses.classes;
   const [classId, setClassId] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<LocalMessage[]>([]);
@@ -32,17 +37,28 @@ export function MessagesPage() {
   const sendingRef = useRef(false);
 
   useEffect(() => {
-    if (collabState.status === 'local-only') return;
+    // When this page is rendered outside SharedClassesProvider (for example in
+    // an isolated component test), keep working with the collaboration gateway.
+    if (sharedClasses.status !== 'local-only' || collabState.status === 'local-only') return;
+    let active = true;
     void collab
       .classes()
       .then((rows) => {
-        setClasses(rows);
-        setClassId((current) => current || rows[0]?.classId || '');
+        if (active) setFallbackClasses(rows);
       })
-      .catch((caught) =>
-        setError(caught instanceof Error ? caught.message : 'Could not load classes.'),
-      );
-  }, [collab, collabState.status]);
+      .catch((caught) => {
+        if (active) setError(caught instanceof Error ? caught.message : 'Could not load classes.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [collab, collabState.status, sharedClasses.status]);
+  useEffect(() => {
+    if (!classes.length) return;
+    setClassId((current) =>
+      current && classes.some((row) => row.classId === current) ? current : classes[0]!.classId,
+    );
+  }, [classes]);
 
   const load = useCallback(async () => {
     if (!classId) return;
@@ -115,13 +131,24 @@ export function MessagesPage() {
         subtitle="A private conversation for the teachers who share a class. Messages are stored with that class."
       />
       {!signedIn ? (
-        <p className="hint chat-auth-notice" role="status">
-          {googleAuthStatus === 'expired'
-            ? 'Your Google session has expired, so messages cannot be sent yet. Your draft below is kept — sign in again in Settings → Cloud Sync, then come back to send.'
-            : 'You are not signed in, so messages cannot be sent yet. Sign in with Google in Settings → Cloud Sync, then come back to this conversation.'}
-        </p>
+        <div className="sync-banner warning chat-auth-notice" role="status">
+          <div>
+            {googleAuthStatus === 'expired'
+              ? 'MaSBA needs you to reconnect Google sign-in before messages can be sent. Your Gmail may still be signed in, and your draft is safe on this device. Reconnect here and continue.'
+              : 'You are not signed in, so messages cannot be sent yet. Sign in with Google to message the teachers who share this class.'}
+          </div>
+          <button className="btn btn-sm btn-primary" onClick={() => void reconnect()} type="button">
+            Reconnect
+          </button>
+        </div>
       ) : null}
-      {classes.length === 0 ? (
+      {sharedClasses.status !== 'ready' && classes.length === 0 ? (
+        sharedClasses.status === 'loading' || sharedClasses.loading ? (
+          <Skeleton lines={4} />
+        ) : (
+          <SchoolRecordsNotice />
+        )
+      ) : classes.length === 0 ? (
         <EmptyState
           icon={<MessageSquare size={22} />}
           title="No shared class yet"

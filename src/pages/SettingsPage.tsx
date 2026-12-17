@@ -36,11 +36,14 @@ import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useAppLock } from '../app/hooks';
 import { useSync } from '../app/hooks';
+import { useClassAccess } from '../app/access';
 export function SettingsPage() {
   const state = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
   const { workspace } = state;
+  const access = useClassAccess(workspace.settings.activeClassId ?? null);
+  const classTeacher = !access.shared || access.role === 'class_teacher';
   const lock = useAppLock();
   const sync = useSync();
   const googleAuthStatus = useGoogleAuthStatus();
@@ -346,144 +349,169 @@ export function SettingsPage() {
           </button>
         }
       />
-      <div className="grid grid-2 mt-4">
-        <Card>
-          <CardHead title="Teacher and school" subtitle="Used on exports and printed summaries." />
-          <div className="stack">
-            <Field label="Teacher name">
-              <input
-                className="input"
-                value={teacherName}
-                onChange={(e) => setTeacherName(e.target.value)}
-              />
-            </Field>
-            <Field label="School name">
-              <input
-                className="input"
-                value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-              />
-            </Field>
-            <Field
-              label="Pass threshold"
-              hint="Leave blank unless the school has an official pass mark. MaSBA never invents one."
-            >
-              <input
-                className="input"
-                type="number"
-                min={0}
-                max={100}
-                step="0.1"
-                placeholder="Not configured"
-                value={passThreshold}
-                onChange={(e) => setPassThreshold(e.target.value)}
-              />
-            </Field>
-          </div>
-        </Card>
-        <Card>
+      {!classTeacher ? (
+        <Card className="mt-4">
           <CardHead
-            title="Overall weighting"
-            subtitle="Equal weighting is the default. Only change it with an explicit school rule."
+            title="Your account"
+            subtitle="School and assessment configuration is managed by the Class Teacher."
           />
-          <div className="segmented" role="tablist" aria-label="Weighting mode">
-            <button
-              className={weighting === 'equal' ? 'active' : ''}
-              onClick={() => setWeighting('equal')}
-              role="tab"
-              aria-selected={weighting === 'equal'}
-              type="button"
-            >
-              Equal
-            </button>
-            <button
-              className={weighting === 'custom' ? 'active' : ''}
-              onClick={() => setWeighting('custom')}
-              role="tab"
-              aria-selected={weighting === 'custom'}
-              type="button"
-            >
-              Custom
-            </button>
-          </div>
-          {weighting === 'custom' ? (
-            <div className="stack-sm mt-3">
-              {activeSubjects.length === 0 ? (
-                <p className="muted small">No subjects in the active class.</p>
-              ) : (
-                activeSubjects.map((subject) => (
-                  <div className="row-between" key={subject.id}>
-                    <span className="small">{subject.name}</span>
-                    <input
-                      className="input"
-                      style={{ width: 90 }}
-                      type="number"
-                      min={0}
-                      step="0.5"
-                      value={weights[subject.id] ?? '1'}
-                      onChange={(event) =>
-                        setWeights((current) => ({ ...current, [subject.id]: event.target.value }))
-                      }
-                      aria-label={`Weight for ${subject.name}`}
-                    />
-                  </div>
-                ))
-              )}
-              <p className="hint">
-                Weights apply only to subjects included in the overall result. A weight of zero
-                excludes that subject from the average.
-              </p>
-            </div>
-          ) : (
-            <p className="hint mt-3">
-              Every required subject contributes equally after being normalized to 100.
-            </p>
-          )}
+          <p className="hint">
+            You can still use My subjects, Messages, Help and sign out from this page. Ask the Class
+            Teacher to change school, scheme or reporting settings.
+          </p>
         </Card>
-      </div>
-      <Card className="mt-4">
-        <CardHead
-          title="Assessment schemes"
-          subtitle="Components and maxima are configurable per subject. The workbook scheme is the default."
-          actions={
-            <button className="btn btn-sm" onClick={() => setSchemeModal(true)} type="button">
-              <Settings size={13} /> Edit scheme
-            </button>
-          }
-        />
-        <div className="stack-sm">
-          <select
-            className="select"
-            value={scheme?.id ?? ''}
-            onChange={(event) => setSchemeId(event.target.value)}
-            aria-label="Choose assessment scheme"
-          >
-            {workspace.schemes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          {scheme ? (
-            <>
-              <div className="row">
-                {[...scheme.components]
-                  .sort((a, b) => a.order - b.order)
-                  .map((component) => (
-                    <Badge key={component.id} tone={component.kind === 'exam' ? 'blue' : 'default'}>
-                      {component.name} /{component.max}
-                    </Badge>
-                  ))}
-                <Badge tone="success">Total /{schemeTotalMax(scheme)}</Badge>
+      ) : null}
+      {classTeacher ? (
+        <div className="grid grid-2 mt-4">
+          <Card>
+            <CardHead
+              title="Teacher and school"
+              subtitle="Used on exports and printed summaries."
+            />
+            <div className="stack">
+              <Field label="Teacher name">
+                <input
+                  className="input"
+                  value={teacherName}
+                  onChange={(e) => setTeacherName(e.target.value)}
+                />
+              </Field>
+              <Field label="School name">
+                <input
+                  className="input"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Pass threshold"
+                hint="Leave blank unless the school has an official pass mark. MaSBA never invents one."
+              >
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.1"
+                  placeholder="Not configured"
+                  value={passThreshold}
+                  onChange={(e) => setPassThreshold(e.target.value)}
+                />
+              </Field>
+            </div>
+          </Card>
+          <Card>
+            <CardHead
+              title="Overall weighting"
+              subtitle="Equal weighting is the default. Only change it with an explicit school rule."
+            />
+            <div className="segmented" role="tablist" aria-label="Weighting mode">
+              <button
+                className={weighting === 'equal' ? 'active' : ''}
+                onClick={() => setWeighting('equal')}
+                role="tab"
+                aria-selected={weighting === 'equal'}
+                type="button"
+              >
+                Equal
+              </button>
+              <button
+                className={weighting === 'custom' ? 'active' : ''}
+                onClick={() => setWeighting('custom')}
+                role="tab"
+                aria-selected={weighting === 'custom'}
+                type="button"
+              >
+                Custom
+              </button>
+            </div>
+            {weighting === 'custom' ? (
+              <div className="stack-sm mt-3">
+                {activeSubjects.length === 0 ? (
+                  <p className="muted small">No subjects in the active class.</p>
+                ) : (
+                  activeSubjects.map((subject) => (
+                    <div className="row-between" key={subject.id}>
+                      <span className="small">{subject.name}</span>
+                      <input
+                        className="input"
+                        style={{ width: 90 }}
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        value={weights[subject.id] ?? '1'}
+                        onChange={(event) =>
+                          setWeights((current) => ({
+                            ...current,
+                            [subject.id]: event.target.value,
+                          }))
+                        }
+                        aria-label={`Weight for ${subject.name}`}
+                      />
+                    </div>
+                  ))
+                )}
+                <p className="hint">
+                  Weights apply only to subjects included in the overall result. A weight of zero
+                  excludes that subject from the average.
+                </p>
               </div>
-              <p className="hint">
-                Used by {workspace.subjects.filter((s) => s.schemeId === scheme.id).length}{' '}
-                subject(s).
+            ) : (
+              <p className="hint mt-3">
+                Every required subject contributes equally after being normalized to 100.
               </p>
-            </>
-          ) : null}
+            )}
+          </Card>
         </div>
-      </Card>
+      ) : null}
+      {classTeacher ? (
+        <Card className="mt-4">
+          <CardHead
+            title="Assessment schemes"
+            subtitle="Components and maxima are configurable per subject. The workbook scheme is the default."
+            actions={
+              <button className="btn btn-sm" onClick={() => setSchemeModal(true)} type="button">
+                <Settings size={13} /> Edit scheme
+              </button>
+            }
+          />
+          <div className="stack-sm">
+            <select
+              className="select"
+              value={scheme?.id ?? ''}
+              onChange={(event) => setSchemeId(event.target.value)}
+              aria-label="Choose assessment scheme"
+            >
+              {workspace.schemes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            {scheme ? (
+              <>
+                <div className="row">
+                  {[...scheme.components]
+                    .sort((a, b) => a.order - b.order)
+                    .map((component) => (
+                      <Badge
+                        key={component.id}
+                        tone={component.kind === 'exam' ? 'blue' : 'default'}
+                      >
+                        {component.name} /{component.max}
+                      </Badge>
+                    ))}
+                  <Badge tone="success">Total /{schemeTotalMax(scheme)}</Badge>
+                </div>
+                <p className="hint">
+                  Used by {workspace.subjects.filter((s) => s.schemeId === scheme.id).length}{' '}
+                  subject(s).
+                </p>
+              </>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
       <Card className="mt-4">
         <CardHead
           title="Data controls"
@@ -529,390 +557,482 @@ export function SettingsPage() {
           </p>
         </div>
       </Card>
-      <Card className="mt-4">
-        <CardHead
-          title="Performance thresholds"
-          subtitle="Used by strengths, support lists, at-risk indicators and assessment quality. They are configurable, not fixed labels."
-        />
-        <div className="grid grid-4">
-          <Field label="Strength at or above" hint="Default 70%">
-            <input
-              className="input"
-              type="number"
-              min={0}
-              max={100}
-              value={strengthThreshold}
-              onChange={(event) => setStrengthThreshold(event.target.value)}
-            />
-          </Field>
-          <Field label="Support at or below" hint="Default 40%">
-            <input
-              className="input"
-              type="number"
-              min={0}
-              max={100}
-              value={supportThreshold}
-              onChange={(event) => setSupportThreshold(event.target.value)}
-            />
-          </Field>
-          <Field label="Target" hint="Default 60%">
-            <input
-              className="input"
-              type="number"
-              min={0}
-              max={100}
-              value={targetThreshold}
-              onChange={(event) => setTargetThreshold(event.target.value)}
-            />
-          </Field>
-          <Field label="Decline alert" hint="Points, default 5">
-            <input
-              className="input"
-              type="number"
-              min={0}
-              value={declineThreshold}
-              onChange={(event) => setDeclineThreshold(event.target.value)}
-            />
-          </Field>
-        </div>
-      </Card>
-      <Card className="mt-4">
-        <CardHead
-          title="Cloud sync"
-          subtitle="Convex is the authoritative cloud copy. This device keeps working offline and syncs queued changes."
-          actions={
-            <Badge
-              tone={
-                sync.state.status === 'synced'
-                  ? 'success'
-                  : sync.state.status === 'conflict' ||
-                      sync.state.status === 'error' ||
-                      sync.state.status === 'auth-required' ||
-                      sync.state.status === 'permission-required'
-                    ? 'danger'
-                    : sync.state.status === 'pending' ||
-                        sync.state.status === 'offline' ||
-                        sync.state.status === 'syncing'
-                      ? 'warning'
-                      : 'default'
-              }
-            >
-              {snapshotStatusLabel}
-            </Badge>
-          }
-        />
-        <div className="stack-sm">
-          <div className="row-between small">
-            <span className="muted">Connection</span>
-            <span>{sync.state.online ? 'Online' : 'Offline'}</span>
+      {classTeacher ? (
+        <Card className="mt-4">
+          <CardHead
+            title="Performance thresholds"
+            subtitle="Used by strengths, support lists, at-risk indicators and assessment quality. They are configurable, not fixed labels."
+          />
+          <div className="grid grid-4">
+            <Field label="Strength at or above" hint="Default 70%">
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={100}
+                value={strengthThreshold}
+                onChange={(event) => setStrengthThreshold(event.target.value)}
+              />
+            </Field>
+            <Field label="Support at or below" hint="Default 40%">
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={100}
+                value={supportThreshold}
+                onChange={(event) => setSupportThreshold(event.target.value)}
+              />
+            </Field>
+            <Field label="Target" hint="Default 60%">
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={100}
+                value={targetThreshold}
+                onChange={(event) => setTargetThreshold(event.target.value)}
+              />
+            </Field>
+            <Field label="Decline alert" hint="Points, default 5">
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={declineThreshold}
+                onChange={(event) => setDeclineThreshold(event.target.value)}
+              />
+            </Field>
           </div>
-          <div className="row-between small">
-            <span className="muted">Cloud sign-in</span>
-            <span>{googleAuthLabel(googleAuthStatus)}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Download (pull)</span>
-            <span>
-              {sync.state.pullStatus}
-              {sync.state.pullSessionId ? ` · ref ${sync.state.pullSessionId.slice(0, 8)}` : ''}
-            </span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Upload (push)</span>
-            <span>{sync.state.pushStatus}</span>
-          </div>
-          <div className="card flat" data-testid="collab-sync-summary">
-            <strong className="small">Single-record collaboration changes</strong>
+        </Card>
+      ) : null}
+      {classTeacher ? (
+        <Card className="mt-4">
+          <CardHead
+            title="Cloud sync"
+            subtitle="Convex is the authoritative cloud copy. This device keeps working offline and syncs queued changes."
+            actions={
+              <Badge
+                tone={
+                  sync.state.status === 'synced'
+                    ? 'success'
+                    : sync.state.status === 'conflict' ||
+                        sync.state.status === 'error' ||
+                        sync.state.status === 'auth-required' ||
+                        sync.state.status === 'permission-required'
+                      ? 'danger'
+                      : sync.state.status === 'pending' ||
+                          sync.state.status === 'offline' ||
+                          sync.state.status === 'syncing'
+                        ? 'warning'
+                        : 'default'
+                }
+              >
+                {snapshotStatusLabel}
+              </Badge>
+            }
+          />
+          <div className="stack-sm">
             <div className="row-between small">
-              <span className="muted">Queued on this device</span>
-              <span>{sync.collabState.pendingCount}</span>
+              <span className="muted">Connection</span>
+              <span>{sync.state.online ? 'Online' : 'Offline'}</span>
             </div>
             <div className="row-between small">
-              <span className="muted">Conflicts / rejected needing attention</span>
+              <span className="muted">Cloud sign-in</span>
+              <span>{googleAuthLabel(googleAuthStatus)}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Download (pull)</span>
               <span>
-                {sync.collabState.conflictCount} / {sync.collabState.rejectedCount}
+                {sync.state.pullStatus}
+                {sync.state.pullSessionId ? ` · ref ${sync.state.pullSessionId.slice(0, 8)}` : ''}
               </span>
             </div>
-            <p className="hint">
-              Mark and learner edits. Any role with permission may send these. They are sent one
-              record at a time and never replace the workspace. Local records are kept if the server
-              rejects or conflicts with a change.
-            </p>
-          </div>
-          <div className="card flat" data-testid="snapshot-sync-summary">
-            <strong className="small">Whole-workspace snapshot changes</strong>
             <div className="row-between small">
-              <span className="muted">Waiting to sync</span>
-              <span>{sync.state.pendingCount}</span>
+              <span className="muted">Upload (push)</span>
+              <span>{sync.state.pushStatus}</span>
             </div>
-            <div className="row-between small">
-              <span className="muted">Permission required</span>
-              <span>{sync.state.permissionRequiredCount}</span>
-            </div>
-            {snapshotSummary.length > 0 ? (
+            <div className="card flat" data-testid="collab-sync-summary">
+              <strong className="small">Single-record collaboration changes</strong>
+              <div className="row-between small">
+                <span className="muted">Queued on this device</span>
+                <span>{sync.collabState.pendingCount}</span>
+              </div>
+              <div className="row-between small">
+                <span className="muted">Conflicts / rejected needing attention</span>
+                <span>
+                  {sync.collabState.conflictCount} / {sync.collabState.rejectedCount}
+                </span>
+              </div>
               <p className="hint">
-                Contains: {snapshotSummary.join(' · ')}. Only counts are shown here.
+                Mark and learner edits. Any role with permission may send these. They are sent one
+                record at a time and never replace the workspace. Local records are kept if the
+                server rejects or conflicts with a change.
+              </p>
+            </div>
+            <div className="card flat" data-testid="snapshot-sync-summary">
+              <strong className="small">Whole-workspace snapshot changes</strong>
+              <div className="row-between small">
+                <span className="muted">Waiting to sync</span>
+                <span>{sync.state.pendingCount}</span>
+              </div>
+              <div className="row-between small">
+                <span className="muted">Permission required</span>
+                <span>{sync.state.permissionRequiredCount}</span>
+              </div>
+              {snapshotSummary.length > 0 ? (
+                <p className="hint">
+                  Contains: {snapshotSummary.join(' · ')}. Only counts are shown here.
+                </p>
+              ) : null}
+              <p className="hint">{roleExplanation}</p>
+              {sync.state.permissionRequiredCount > 0 ? (
+                <div className="stack-sm">
+                  <p className="error-text">
+                    {sync.state.permissionRequiredCount} whole-workspace change(s) on this device
+                    need the Class Teacher. They are kept safely on this device and are not sent.
+                    Subject Teachers and Viewers must not replace the workspace; permitted mark and
+                    learner changes still sync individually. Ask the Class Teacher to sign in on
+                    this device and upload the snapshot, or keep working — nothing is lost.
+                  </p>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    disabled={checkingPermission || !sync.state.online}
+                    onClick={async () => {
+                      setCheckingPermission(true);
+                      try {
+                        const released = await sync.engine.recheckPermissionRequired();
+                        toast(
+                          released > 0
+                            ? 'Permission confirmed. Uploading the authorised workspace snapshot.'
+                            : 'This account is still not the Class Teacher for every class in the snapshot. It stays saved on this device.',
+                          released > 0 ? 'success' : 'warning',
+                        );
+                      } finally {
+                        setCheckingPermission(false);
+                      }
+                    }}
+                  >
+                    Check permission again
+                  </button>
+                </div>
+              ) : null}
+              <p className="hint">
+                Whole-workspace uploads are limited to the authorised Class Teacher workflow. They
+                never run automatically after refresh, sign-in or reconnect, and a stale snapshot
+                cannot overwrite newer collaboration changes.
+              </p>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Snapshot conflicts needing attention</span>
+              <span>{sync.state.conflictCount}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Resolved conflict records kept</span>
+              <span>{resolvedConflicts}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Last successful pull</span>
+              <span>{formatDateTime(sync.state.lastPulledAt)}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Last successful push</span>
+              <span>{formatDateTime(sync.state.lastPushedAt)}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Last fully successful sync</span>
+              <span>{formatDateTime(sync.state.lastFullySyncedAt)}</span>
+            </div>
+            <div className="row-between small">
+              <span className="muted">Cloud revision</span>
+              <span>{sync.state.serverRevision}</span>
+            </div>
+            {sync.state.conflictCount > 0 ? (
+              <p className="hint">
+                Not fully synced: {sync.state.conflictCount} conflict(s) need attention below. A
+                recent pull does not resolve them.
               </p>
             ) : null}
-            <p className="hint">{roleExplanation}</p>
-            {sync.state.permissionRequiredCount > 0 ? (
-              <div className="stack-sm">
-                <p className="error-text">
-                  {sync.state.permissionRequiredCount} whole-workspace change(s) on this device need
-                  the Class Teacher. They are kept safely on this device and are not sent. Subject
-                  Teachers and Viewers must not replace the workspace; permitted mark and learner
-                  changes still sync individually. Ask the Class Teacher to sign in on this device
-                  and upload the snapshot, or keep working — nothing is lost.
-                </p>
+            {sync.state.error ? (
+              <p className="error-text">
+                {sync.state.permissionRequiredCount > 0 &&
+                /FORBIDDEN|Class Teacher/i.test(sync.state.error)
+                  ? 'Permission required: only the Class Teacher can replace this workspace. Your local records are unchanged.'
+                  : sync.state.error}
+              </p>
+            ) : null}
+            {!sync.state.retryable && sync.state.pullStatus === 'failed' ? (
+              <p className="hint">
+                This failure will not get better by retrying. Update MaSBA or ask for support with
+                the reference above.
+              </p>
+            ) : null}
+            <div className="row">
+              <button
+                className="btn btn-sm"
+                onClick={() => void sync.engine.syncNow()}
+                disabled={sync.state.pushStatus === 'running'}
+                type="button"
+              >
+                <Cloud size={13} /> Sync now
+              </button>
+              <button
+                className="btn btn-sm"
+                onClick={() => void sync.engine.retryNow()}
+                disabled={sync.state.pushStatus === 'running' || !sync.state.retryable}
+                type="button"
+              >
+                Retry failed
+              </button>
+              {sync.state.pullSessionId ? (
                 <button
                   className="btn btn-sm"
-                  type="button"
-                  disabled={checkingPermission || !sync.state.online}
                   onClick={async () => {
-                    setCheckingPermission(true);
                     try {
-                      const released = await sync.engine.recheckPermissionRequired();
+                      await sync.engine.pullNow({ force: true });
+                      toast('Finished downloading the school records.', 'success');
+                    } catch (error) {
                       toast(
-                        released > 0
-                          ? 'Permission confirmed. Uploading the authorised workspace snapshot.'
-                          : 'This account is still not the Class Teacher for every class in the snapshot. It stays saved on this device.',
-                        released > 0 ? 'success' : 'warning',
+                        error instanceof Error ? error.message : 'Could not finish the download.',
+                        'error',
                       );
-                    } finally {
-                      setCheckingPermission(false);
                     }
                   }}
+                  disabled={sync.state.pullStatus === 'running'}
+                  type="button"
                 >
-                  Check permission again
+                  Resume download
                 </button>
-              </div>
-            ) : null}
-            <p className="hint">
-              Whole-workspace uploads are limited to the authorised Class Teacher workflow. They
-              never run automatically after refresh, sign-in or reconnect, and a stale snapshot
-              cannot overwrite newer collaboration changes.
-            </p>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Snapshot conflicts needing attention</span>
-            <span>{sync.state.conflictCount}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Resolved conflict records kept</span>
-            <span>{resolvedConflicts}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Last successful pull</span>
-            <span>{formatDateTime(sync.state.lastPulledAt)}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Last successful push</span>
-            <span>{formatDateTime(sync.state.lastPushedAt)}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Last fully successful sync</span>
-            <span>{formatDateTime(sync.state.lastFullySyncedAt)}</span>
-          </div>
-          <div className="row-between small">
-            <span className="muted">Cloud revision</span>
-            <span>{sync.state.serverRevision}</span>
-          </div>
-          {sync.state.conflictCount > 0 ? (
-            <p className="hint">
-              Not fully synced: {sync.state.conflictCount} conflict(s) need attention below. A
-              recent pull does not resolve them.
-            </p>
-          ) : null}
-          {sync.state.error ? (
-            <p className="error-text">
-              {sync.state.permissionRequiredCount > 0 &&
-              /FORBIDDEN|Class Teacher/i.test(sync.state.error)
-                ? 'Permission required: only the Class Teacher can replace this workspace. Your local records are unchanged.'
-                : sync.state.error}
-            </p>
-          ) : null}
-          {!sync.state.retryable && sync.state.pullStatus === 'failed' ? (
-            <p className="hint">
-              This failure will not get better by retrying. Update MaSBA or ask for support with the
-              reference above.
-            </p>
-          ) : null}
-          <div className="row">
-            <button
-              className="btn btn-sm"
-              onClick={() => void sync.engine.syncNow()}
-              disabled={sync.state.pushStatus === 'running'}
-              type="button"
-            >
-              <Cloud size={13} /> Sync now
-            </button>
-            <button
-              className="btn btn-sm"
-              onClick={() => void sync.engine.retryNow()}
-              disabled={sync.state.pushStatus === 'running' || !sync.state.retryable}
-              type="button"
-            >
-              Retry failed
-            </button>
-            {sync.state.pullSessionId ? (
+              ) : null}
               <button
                 className="btn btn-sm"
                 onClick={async () => {
                   try {
-                    await sync.engine.pullNow({ force: true });
-                    toast('Finished downloading the school records.', 'success');
+                    await sync.engine.pullNow();
+                    toast('Loaded the latest cloud copy.', 'success');
                   } catch (error) {
                     toast(
-                      error instanceof Error ? error.message : 'Could not finish the download.',
+                      error instanceof Error ? error.message : 'Could not pull from the cloud.',
                       'error',
                     );
                   }
                 }}
-                disabled={sync.state.pullStatus === 'running'}
+                disabled={
+                  sync.state.pullStatus === 'running' ||
+                  (sync.state.pullStatus === 'failed' && !sync.state.retryable)
+                }
                 type="button"
               >
-                Resume download
+                Pull from cloud
               </button>
+              <button
+                className="btn btn-sm"
+                onClick={async () => {
+                  try {
+                    const report = await collectSyncDiagnostic();
+                    downloadTextFile(
+                      syncDiagnosticFileName(),
+                      JSON.stringify(report, null, 2),
+                      'application/json',
+                    );
+                    toast(
+                      'Sync diagnostic downloaded. It contains counts only, no marks.',
+                      'success',
+                    );
+                  } catch (error) {
+                    toast(
+                      error instanceof Error ? error.message : 'Could not create the diagnostic.',
+                      'error',
+                    );
+                  }
+                }}
+                type="button"
+              >
+                Download sync diagnostic
+              </button>
+              <span className="hint">
+                Pull downloads the school records. It is not the same as Keep my copy or Use cloud
+                copy, which decide one conflicting record. The diagnostic contains counts and record
+                IDs only — no learner names, marks, or tokens.
+              </span>
+              {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+                cloudSignedIn ? (
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      clearGoogleIdToken();
+                      toast('Google sign-in cleared for this session.', 'success');
+                    }}
+                    type="button"
+                  >
+                    Sign out of Google
+                  </button>
+                ) : (
+                  <div ref={googleButtonRef} data-testid="google-signin" />
+                )
+              ) : null}
+            </div>
+            {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? null : (
+              <p className="hint">
+                Signing in uses your Google account. MaSBA has no password or registration form.
+                Without signing in, MaSBA keeps working on this device only and nothing is sent to
+                school records.
+              </p>
+            )}
+            {sync.state.status === 'local-only' ? (
+              <p className="hint">
+                Cloud sync is not configured in this build. MaSBA still works offline on this
+                device.
+              </p>
             ) : null}
-            <button
-              className="btn btn-sm"
-              onClick={async () => {
-                try {
-                  await sync.engine.pullNow();
-                  toast('Loaded the latest cloud copy.', 'success');
-                } catch (error) {
-                  toast(
-                    error instanceof Error ? error.message : 'Could not pull from the cloud.',
-                    'error',
+            {cloudConflicts.length ? (
+              <div className="stack-sm">
+                <strong className="small">Conflicting records</strong>
+                <p className="hint">
+                  Nothing has been overwritten. Open the comparison to see exactly which record and
+                  values differ before choosing a copy.
+                </p>
+                {cloudConflicts.map((conflict) => {
+                  const review = conflictReviews[conflict.operationId];
+                  const loading = loadingReviews.includes(conflict.operationId);
+                  if (review) {
+                    return (
+                      <ConflictReviewCard
+                        key={conflict.operationId}
+                        review={review}
+                        busy={resolvingReviews.includes(conflict.operationId)}
+                        onKeepLocal={(row) => void applyResolution(row, 'keep-local')}
+                        onUseCloud={(row) => void applyResolution(row, 'use-server')}
+                        onReload={(id) => void loadReview(id)}
+                      />
+                    );
+                  }
+                  return (
+                    <div className="card flat" key={conflict.operationId}>
+                      <div className="small">
+                        A local change conflicts with cloud revision {conflict.serverRevision}.
+                        Detected {formatDateTime(conflict.detectedAt)}.
+                      </div>
+                      <div className="row">
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          disabled={loading}
+                          aria-busy={loading}
+                          onClick={() => void loadReview(conflict.operationId)}
+                        >
+                          {loading ? 'Loading comparison…' : 'Review this conflict'}
+                        </button>
+                      </div>
+                    </div>
                   );
-                }
-              }}
-              disabled={
-                sync.state.pullStatus === 'running' ||
-                (sync.state.pullStatus === 'failed' && !sync.state.retryable)
-              }
-              type="button"
-            >
-              Pull from cloud
-            </button>
-            <button
-              className="btn btn-sm"
-              onClick={async () => {
-                try {
-                  const report = await collectSyncDiagnostic();
-                  downloadTextFile(
-                    syncDiagnosticFileName(),
-                    JSON.stringify(report, null, 2),
-                    'application/json',
-                  );
-                  toast(
-                    'Sync diagnostic downloaded. It contains counts only, no marks.',
-                    'success',
-                  );
-                } catch (error) {
-                  toast(
-                    error instanceof Error ? error.message : 'Could not create the diagnostic.',
-                    'error',
-                  );
-                }
-              }}
-              type="button"
-            >
-              Download sync diagnostic
-            </button>
-            <span className="hint">
-              Pull downloads the school records. It is not the same as Keep my copy or Use cloud
-              copy, which decide one conflicting record. The diagnostic contains counts and record
-              IDs only — no learner names, marks, or tokens.
-            </span>
-            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-              cloudSignedIn ? (
+                })}
+              </div>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+      {classTeacher ? (
+        <Card className="mt-4" data-tour="settings-lock">
+          <CardHead
+            title="Device lock"
+            subtitle="A local PIN protects the app after inactivity. It is verified on this device and is never sent to a server."
+            actions={
+              <Badge tone={lock.enabled ? 'success' : 'default'}>
+                {lock.enabled ? 'On' : 'Off'}
+              </Badge>
+            }
+          />
+          {lock.enabled ? (
+            <div className="stack">
+              <div className="row-between small">
+                <span className="muted">Lock after inactivity</span>
+                <span className="row">
+                  <input
+                    className="input"
+                    style={{ width: 90 }}
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={lockTimeoutDraft}
+                    onChange={(event) => setLockTimeoutDraft(event.target.value)}
+                    aria-label="Lock timeout in minutes"
+                  />
+                  <span>minutes</span>
+                  <button
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      try {
+                        await lock.updateTimeout(Number(lockTimeoutDraft));
+                        toast('Lock timeout saved.', 'success');
+                      } catch (error) {
+                        toast(error instanceof Error ? error.message : 'Could not save.', 'error');
+                      }
+                    }}
+                    type="button"
+                  >
+                    Save
+                  </button>
+                </span>
+              </div>
+              <div className="row">
+                <button className="btn" onClick={lock.lockNow} type="button">
+                  <LockKeyhole size={14} /> Lock now
+                </button>
+              </div>
+              <div className="row">
+                <input
+                  className="input"
+                  style={{ maxWidth: 180 }}
+                  type="password"
+                  inputMode="numeric"
+                  placeholder="PIN to turn off"
+                  aria-label="PIN to turn off the device lock"
+                  value={disablePin}
+                  onChange={(event) => setDisablePin(event.target.value.replace(/\D/g, ''))}
+                />
                 <button
-                  className="btn btn-sm"
-                  onClick={() => {
-                    clearGoogleIdToken();
-                    toast('Google sign-in cleared for this session.', 'success');
+                  className="btn btn-danger"
+                  onClick={async () => {
+                    const ok = await lock.disable(disablePin);
+                    setDisablePin('');
+                    toast(
+                      ok ? 'Device lock turned off.' : 'That PIN is not correct.',
+                      ok ? 'success' : 'error',
+                    );
                   }}
                   type="button"
                 >
-                  Sign out of Google
+                  Turn off
                 </button>
-              ) : (
-                <div ref={googleButtonRef} data-testid="google-signin" />
-              )
-            ) : null}
-          </div>
-          {!import.meta.env.VITE_GOOGLE_CLIENT_ID ? null : (
-            <p className="hint">
-              Signing in uses your Google account. MaSBA has no password or registration form.
-              Without signing in, MaSBA keeps working on this device only and nothing is sent to
-              school records.
-            </p>
-          )}
-          {sync.state.status === 'local-only' ? (
-            <p className="hint">
-              Cloud sync is not configured in this build. MaSBA still works offline on this device.
-            </p>
-          ) : null}
-          {cloudConflicts.length ? (
-            <div className="stack-sm">
-              <strong className="small">Conflicting records</strong>
-              <p className="hint">
-                Nothing has been overwritten. Open the comparison to see exactly which record and
-                values differ before choosing a copy.
-              </p>
-              {cloudConflicts.map((conflict) => {
-                const review = conflictReviews[conflict.operationId];
-                const loading = loadingReviews.includes(conflict.operationId);
-                if (review) {
-                  return (
-                    <ConflictReviewCard
-                      key={conflict.operationId}
-                      review={review}
-                      busy={resolvingReviews.includes(conflict.operationId)}
-                      onKeepLocal={(row) => void applyResolution(row, 'keep-local')}
-                      onUseCloud={(row) => void applyResolution(row, 'use-server')}
-                      onReload={(id) => void loadReview(id)}
-                    />
-                  );
-                }
-                return (
-                  <div className="card flat" key={conflict.operationId}>
-                    <div className="small">
-                      A local change conflicts with cloud revision {conflict.serverRevision}.
-                      Detected {formatDateTime(conflict.detectedAt)}.
-                    </div>
-                    <div className="row">
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={loading}
-                        aria-busy={loading}
-                        onClick={() => void loadReview(conflict.operationId)}
-                      >
-                        {loading ? 'Loading comparison…' : 'Review this conflict'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+              </div>
             </div>
-          ) : null}
-        </div>
-      </Card>
-      <Card className="mt-4" data-tour="settings-lock">
-        <CardHead
-          title="Device lock"
-          subtitle="A local PIN protects the app after inactivity. It is verified on this device and is never sent to a server."
-          actions={
-            <Badge tone={lock.enabled ? 'success' : 'default'}>{lock.enabled ? 'On' : 'Off'}</Badge>
-          }
-        />
-        {lock.enabled ? (
-          <div className="stack">
-            <div className="row-between small">
-              <span className="muted">Lock after inactivity</span>
-              <span className="row">
+          ) : (
+            <div className="stack">
+              <div className="row">
+                <input
+                  className="input"
+                  style={{ maxWidth: 180 }}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="New PIN (4–8 digits)"
+                  aria-label="New device PIN"
+                  value={pin}
+                  onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+                />
+                <input
+                  className="input"
+                  style={{ maxWidth: 180 }}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Confirm PIN"
+                  aria-label="Confirm device PIN"
+                  value={confirmPin}
+                  onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
+                />
                 <input
                   className="input"
                   style={{ width: 90 }}
@@ -923,196 +1043,115 @@ export function SettingsPage() {
                   onChange={(event) => setLockTimeoutDraft(event.target.value)}
                   aria-label="Lock timeout in minutes"
                 />
-                <span>minutes</span>
                 <button
-                  className="btn btn-sm"
+                  className="btn btn-primary"
                   onClick={async () => {
+                    if (pin !== confirmPin) {
+                      toast('The PIN entries do not match.', 'warning');
+                      return;
+                    }
                     try {
-                      await lock.updateTimeout(Number(lockTimeoutDraft));
-                      toast('Lock timeout saved.', 'success');
+                      await lock.configure(pin, Number(lockTimeoutDraft));
+                      setPin('');
+                      setConfirmPin('');
+                      toast('Device lock enabled.', 'success');
                     } catch (error) {
-                      toast(error instanceof Error ? error.message : 'Could not save.', 'error');
+                      toast(
+                        error instanceof Error ? error.message : 'Could not enable the lock.',
+                        'error',
+                      );
                     }
                   }}
                   type="button"
                 >
-                  Save
+                  <LockKeyhole size={14} /> Enable lock
                 </button>
-              </span>
+              </div>
+              <p className="hint">
+                Use a PIN you can remember. Only a one-way verifier is stored on this device. It
+                protects against casual access, not against malware or a determined attacker.
+              </p>
             </div>
-            <div className="row">
-              <button className="btn" onClick={lock.lockNow} type="button">
-                <LockKeyhole size={14} /> Lock now
-              </button>
-            </div>
-            <div className="row">
-              <input
-                className="input"
-                style={{ maxWidth: 180 }}
-                type="password"
-                inputMode="numeric"
-                placeholder="PIN to turn off"
-                aria-label="PIN to turn off the device lock"
-                value={disablePin}
-                onChange={(event) => setDisablePin(event.target.value.replace(/\D/g, ''))}
-              />
-              <button
-                className="btn btn-danger"
-                onClick={async () => {
-                  const ok = await lock.disable(disablePin);
-                  setDisablePin('');
-                  toast(
-                    ok ? 'Device lock turned off.' : 'That PIN is not correct.',
-                    ok ? 'success' : 'error',
-                  );
-                }}
-                type="button"
-              >
-                Turn off
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="stack">
-            <div className="row">
-              <input
-                className="input"
-                style={{ maxWidth: 180 }}
-                type="password"
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="New PIN (4–8 digits)"
-                aria-label="New device PIN"
-                value={pin}
-                onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-              />
-              <input
-                className="input"
-                style={{ maxWidth: 180 }}
-                type="password"
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="Confirm PIN"
-                aria-label="Confirm device PIN"
-                value={confirmPin}
-                onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
-              />
-              <input
-                className="input"
-                style={{ width: 90 }}
-                type="number"
-                min={1}
-                max={240}
-                value={lockTimeoutDraft}
-                onChange={(event) => setLockTimeoutDraft(event.target.value)}
-                aria-label="Lock timeout in minutes"
-              />
-              <button
-                className="btn btn-primary"
-                onClick={async () => {
-                  if (pin !== confirmPin) {
-                    toast('The PIN entries do not match.', 'warning');
-                    return;
-                  }
-                  try {
-                    await lock.configure(pin, Number(lockTimeoutDraft));
-                    setPin('');
-                    setConfirmPin('');
-                    toast('Device lock enabled.', 'success');
-                  } catch (error) {
-                    toast(
-                      error instanceof Error ? error.message : 'Could not enable the lock.',
-                      'error',
-                    );
-                  }
-                }}
-                type="button"
-              >
-                <LockKeyhole size={14} /> Enable lock
-              </button>
-            </div>
-            <p className="hint">
-              Use a PIN you can remember. Only a one-way verifier is stored on this device. It
-              protects against casual access, not against malware or a determined attacker.
-            </p>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
+      ) : null}
       <SharedClassesCard />
-      <Card className="mt-4">
-        <CardHead
-          title="Local data encryption"
-          subtitle="Learner records saved on this device are encrypted with AES-GCM when a recovery vault exists."
-          actions={
-            <Badge tone={lock.vaultPresent ? 'success' : 'default'}>
-              {lock.vaultPresent ? 'Encrypted' : 'Not enabled'}
-            </Badge>
-          }
-        />
-        {lock.vaultPresent ? (
-          <div className="row">
-            <button className="btn" onClick={lock.lockData} type="button">
-              <LockKeyhole size={14} /> Lock encrypted records
-            </button>
-            <p className="hint">
-              Forgetting the passphrase loses local records. Recover them from an authorised cloud
-              backup or Drive backup.
-            </p>
-          </div>
-        ) : (
-          <div className="stack">
+      {classTeacher ? (
+        <Card className="mt-4">
+          <CardHead
+            title="Local data encryption"
+            subtitle="Learner records saved on this device are encrypted with AES-GCM when a recovery vault exists."
+            actions={
+              <Badge tone={lock.vaultPresent ? 'success' : 'default'}>
+                {lock.vaultPresent ? 'Encrypted' : 'Not enabled'}
+              </Badge>
+            }
+          />
+          {lock.vaultPresent ? (
             <div className="row">
-              <input
-                className="input"
-                style={{ maxWidth: 220 }}
-                type="password"
-                autoComplete="off"
-                placeholder="Recovery passphrase"
-                aria-label="New recovery passphrase"
-                value={vaultPassphrase}
-                onChange={(event) => setVaultPassphrase(event.target.value)}
-              />
-              <input
-                className="input"
-                style={{ maxWidth: 220 }}
-                type="password"
-                autoComplete="off"
-                placeholder="Confirm passphrase"
-                aria-label="Confirm recovery passphrase"
-                value={vaultConfirm}
-                onChange={(event) => setVaultConfirm(event.target.value)}
-              />
-              <button
-                className="btn btn-primary"
-                type="button"
-                onClick={async () => {
-                  if (vaultPassphrase !== vaultConfirm) {
-                    toast('The passphrase entries do not match.', 'warning');
-                    return;
-                  }
-                  try {
-                    await lock.createDataVault(vaultPassphrase);
-                    setVaultPassphrase('');
-                    setVaultConfirm('');
-                    toast('Local data encryption enabled.', 'success');
-                  } catch (error) {
-                    toast(
-                      error instanceof Error ? error.message : 'Could not enable encryption.',
-                      'error',
-                    );
-                  }
-                }}
-              >
-                <ShieldCheck size={14} /> Enable encryption
+              <button className="btn" onClick={lock.lockData} type="button">
+                <LockKeyhole size={14} /> Lock encrypted records
               </button>
+              <p className="hint">
+                Forgetting the passphrase loses local records. Recover them from an authorised cloud
+                backup or Drive backup.
+              </p>
             </div>
-            <p className="hint">
-              Use at least 12 characters with non-digit characters. The passphrase is never stored
-              and cannot be recovered by BloomCore.
-            </p>
-          </div>
-        )}
-      </Card>
+          ) : (
+            <div className="stack">
+              <div className="row">
+                <input
+                  className="input"
+                  style={{ maxWidth: 220 }}
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Recovery passphrase"
+                  aria-label="New recovery passphrase"
+                  value={vaultPassphrase}
+                  onChange={(event) => setVaultPassphrase(event.target.value)}
+                />
+                <input
+                  className="input"
+                  style={{ maxWidth: 220 }}
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Confirm passphrase"
+                  aria-label="Confirm recovery passphrase"
+                  value={vaultConfirm}
+                  onChange={(event) => setVaultConfirm(event.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={async () => {
+                    if (vaultPassphrase !== vaultConfirm) {
+                      toast('The passphrase entries do not match.', 'warning');
+                      return;
+                    }
+                    try {
+                      await lock.createDataVault(vaultPassphrase);
+                      setVaultPassphrase('');
+                      setVaultConfirm('');
+                      toast('Local data encryption enabled.', 'success');
+                    } catch (error) {
+                      toast(
+                        error instanceof Error ? error.message : 'Could not enable encryption.',
+                        'error',
+                      );
+                    }
+                  }}
+                >
+                  <ShieldCheck size={14} /> Enable encryption
+                </button>
+              </div>
+              <p className="hint">
+                Use at least 12 characters with non-digit characters. The passphrase is never stored
+                and cannot be recovered by BloomCore.
+              </p>
+            </div>
+          )}
+        </Card>
+      ) : null}
       <Card className="mt-4">
         <CardHead title="About MaSBA" subtitle="BloomCore Technologies" />
         <div className="row small muted">

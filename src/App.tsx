@@ -12,8 +12,13 @@ import { AppShell } from './app/AppShell';
 import { WelcomeScreen } from './app/WelcomeScreen';
 import { WorkspaceStore } from './data/store';
 import { LocalRepository } from './data/localRepository';
-import { promptGoogleIdentity } from './cloud/googleIdentity';
+import { promptGoogleIdentity, restoreGoogleSession } from './cloud/googleIdentity';
 import { OverviewPage } from './pages/OverviewPage';
+import { MySubjectsPage } from './pages/MySubjectsPage';
+import { OtherSubjectsPage } from './pages/OtherSubjectsPage';
+import { OverallPerformancePage } from './pages/OverallPerformancePage';
+import { SubjectTeachersPage } from './pages/SubjectTeachersPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { LearnersPage } from './pages/LearnersPage';
 import { MarksEntryPage } from './pages/MarksEntryPage';
@@ -116,6 +121,11 @@ function AppRoutes() {
       <Routes>
         <Route element={<AppShell onReconnect={reconnect} />}>
           <Route index element={<OverviewPage />} />
+          <Route path="subjects" element={<MySubjectsPage />} />
+          <Route path="other-subjects" element={<OtherSubjectsPage />} />
+          <Route path="overall-performance" element={<OverallPerformancePage />} />
+          <Route path="subject-teachers" element={<SubjectTeachersPage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="classes" element={<ClassesPage />} />
           <Route path="learners" element={<LearnersPage />} />
           <Route path="marks" element={<MarksEntryPage />} />
@@ -153,6 +163,9 @@ export default function App() {
   const [store] = useState(() => new WorkspaceStore(new LocalRepository(), new LocalRepository()));
   useEffect(() => {
     void store.init();
+    // Reload continuity: ask Google for a fresh in-memory ID token using the
+    // browser's existing Google session. No token is stored by MaSBA.
+    void restoreGoogleSession();
   }, [store]);
   return (
     <WorkspaceProvider store={store}>

@@ -13,6 +13,7 @@ import {
   StoreContext,
 } from './contexts';
 import { SyncContext, type SyncValue } from '../offline/contexts';
+import { SharedClassesContext, type SharedClassesValue } from '../cloud/sharedClassesContext';
 import type { StoreState, WorkspaceStore } from '../data/store';
 
 export function useAppLock(): AppLockValue {
@@ -40,4 +41,20 @@ export function useSync(): SyncValue {
   const value = useContext(SyncContext);
   if (!value) throw new Error('SyncProvider is missing.');
   return value;
+}
+
+const FALLBACK_SHARED_CLASSES: SharedClassesValue = {
+  status: 'local-only',
+  loading: false,
+  classes: [],
+  invitations: [],
+  progressByClassId: {},
+  progressLoading: {},
+  me: null,
+  error: null,
+  refresh: async () => undefined,
+};
+
+export function useSharedClasses(): SharedClassesValue {
+  return useContext(SharedClassesContext) ?? FALLBACK_SHARED_CLASSES;
 }

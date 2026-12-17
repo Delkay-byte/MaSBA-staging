@@ -21,7 +21,7 @@ import {
   updateSubject,
 } from '../data/actions';
 import { formatDate } from '../lib/format';
-import { useWorkspaceState, useWorkspaceStore, useSync } from '../app/hooks';
+import { useSharedClasses, useWorkspaceState, useWorkspaceStore, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useActiveContext } from '../app/selectors';
 import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
@@ -34,9 +34,14 @@ export function ClassesPage() {
   const { collab, collabState, engine } = useSync();
   const googleAuthStatus = useGoogleAuthStatus();
   const context = useActiveContext();
-  const [sharedRoles, setSharedRoles] = useState<Record<string, string>>({});
-  const [sharedClasses, setSharedClasses] = useState<SharedClass[]>([]);
-  const [rolesLoaded, setRolesLoaded] = useState(false);
+  const sharedClassesCtx = useSharedClasses();
+  const sharedClasses: SharedClass[] = sharedClassesCtx.classes;
+  const sharedRoles: Record<string, string> = Object.fromEntries(
+    sharedClasses.map((row) => [row.clientId, row.role]),
+  );
+  const rolesLoaded =
+    collabState.status === 'local-only' ||
+    (!sharedClassesCtx.loading && sharedClassesCtx.status !== 'loading');
   const [cloudMembers, setCloudMembers] = useState<ClassMember[]>([]);
   const [cloudProgress, setCloudProgress] = useState<ClassProgress | null>(null);
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -54,32 +59,6 @@ export function ClassesPage() {
     Record<string, { assignedToMe: boolean; includeInOverall: boolean; teacherLabel: string }>
   >({});
   const [newSubjectName, setNewSubjectName] = useState('');
-  useEffect(() => {
-    if (collabState.status === 'local-only') {
-      setSharedRoles({});
-      setSharedClasses([]);
-      setRolesLoaded(true);
-      return;
-    }
-    let active = true;
-    setRolesLoaded(false);
-    void collab
-      .classes()
-      .then((rows) => {
-        if (active) {
-          setSharedClasses(rows);
-          setSharedRoles(Object.fromEntries(rows.map((row) => [row.clientId, row.role])));
-          setRolesLoaded(true);
-        }
-      })
-      .catch(() => {
-        // Offline or signed out: no role is known, so no admin control is shown.
-        if (active) setRolesLoaded(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [collab, collabState.status]);
   // Device-only records belong to this teacher. In cloud mode a class that is
   // shared with someone else is administered only by its Class Teacher. A class
   // with no membership row is local-only and stays with this teacher. The

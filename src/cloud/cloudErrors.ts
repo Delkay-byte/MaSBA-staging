@@ -43,7 +43,8 @@ const MESSAGES: Record<SignInFailure, string> = {
     'Sign-in reached Google but the app could not connect to the MaSBA backend: the build’s security policy blocks the backend address. This is a configuration fault, not your account. Report it with the release version from Settings.',
   'backend-unreachable':
     'The MaSBA backend could not be reached. Check your internet connection and try again. Nothing was saved or changed.',
-  'session-expired': 'Your Google session expired. Sign in again to continue.',
+  'session-expired':
+    'MaSBA’s Google sign-in needs renewal. Your Gmail may still be signed in. Your work on this device is safe. Reconnect to continue.',
   cancelled: 'Sign-in was cancelled. Nothing was changed.',
   config:
     'Google sign-in is not configured for this build, or this address is not allowed for the Google client. No account change was made.',

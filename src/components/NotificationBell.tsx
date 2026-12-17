@@ -169,8 +169,7 @@ export function NotificationBell() {
     [notices, seen],
   );
 
-  if (!active) return null;
-  const unread = open ? 0 : unreadIds.length;
+  const unread = open || !active ? 0 : unreadIds.length;
 
   return (
     <div className="notification-wrap" ref={wrapRef}>

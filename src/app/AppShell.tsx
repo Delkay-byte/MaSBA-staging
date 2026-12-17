@@ -15,8 +15,11 @@ import {
   Table2,
   Upload,
   BookOpen,
+  Eye,
+  FileText,
   MessageSquare,
   Undo2,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { Brand } from '../components/Logo';
@@ -26,26 +29,101 @@ import { OfflineBanner, UpdatePrompt } from './UpdatePrompt';
 import { Modal } from '../components/ui';
 import { contextLabel, useActiveContext } from './selectors';
 import { useWorkspaceState, useWorkspaceStore } from './hooks';
-const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/classes', label: 'Classes', icon: GraduationCap },
-  { to: '/learners', label: 'Learners', icon: Users },
-  { to: '/marks', label: 'Marks Entry', icon: Table2 },
-  { to: '/results', label: 'Results', icon: ClipboardList },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/intelligence', label: 'Intelligence', icon: Brain },
-  { to: '/interventions', label: 'Interventions', icon: HeartHandshake },
-  { to: '/archives', label: 'Archives', icon: Archive },
-  { to: '/settings', label: 'Settings', icon: Settings },
-  { to: '/messages', label: 'Messages', icon: MessageSquare },
-  { to: '/help', label: 'Help', icon: BookOpen },
+import { useClassAccess } from './access';
+
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; end?: boolean };
+type NavGroup = { label: string; items: NavItem[] };
+
+const CLASS_TEACHER_NAV: NavGroup[] = [
+  {
+    label: 'Class',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/classes', label: 'My class', icon: GraduationCap },
+      { to: '/learners', label: 'Learners', icon: Users },
+      { to: '/subjects', label: 'My subjects', icon: BookOpen },
+      { to: '/subject-teachers', label: 'Subject Teachers', icon: UserCheck },
+    ],
+  },
+  {
+    label: 'Results',
+    items: [
+      { to: '/marks', label: 'Marks Entry', icon: Table2 },
+      { to: '/import', label: 'Import workbook', icon: Upload },
+      { to: '/results', label: 'Results', icon: ClipboardList },
+      { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
+      { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+      { to: '/intelligence', label: 'Intelligence', icon: Brain },
+      { to: '/reports', label: 'Reports', icon: FileText },
+    ],
+  },
+  {
+    label: 'More',
+    items: [
+      { to: '/interventions', label: 'Interventions', icon: HeartHandshake },
+      { to: '/archives', label: 'Archives', icon: Archive },
+      { to: '/messages', label: 'Messages', icon: MessageSquare },
+      { to: '/settings', label: 'Settings', icon: Settings },
+      { to: '/help', label: 'Help', icon: BookOpen },
+    ],
+  },
 ];
-// Every user-accessible route, including Import which has no desktop sidebar item.
-const ALL_SECTIONS = [...NAV, { to: '/import', label: 'Import workbook', icon: Upload }];
+
+const SUBJECT_TEACHER_NAV: NavGroup[] = [
+  {
+    label: 'My teaching',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/subjects', label: 'My subjects', icon: BookOpen },
+      { to: '/marks', label: 'Marks Entry', icon: Table2 },
+      { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
+      { to: '/other-subjects', label: 'View other subjects', icon: Eye },
+    ],
+  },
+  {
+    label: 'More',
+    items: [
+      { to: '/messages', label: 'Messages', icon: MessageSquare },
+      { to: '/help', label: 'Help', icon: BookOpen },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const VIEWER_NAV: NavGroup[] = [
+  {
+    label: 'Class',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/other-subjects', label: 'View other subjects', icon: Eye },
+      { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'More',
+    items: [
+      { to: '/messages', label: 'Messages', icon: MessageSquare },
+      { to: '/help', label: 'Help', icon: BookOpen },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const LOADING_NAV: NavGroup[] = [
+  {
+    label: 'Workspace',
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }],
+  },
+];
 
 const TITLES: Record<string, string> = {
-  '/': 'Overview',
-  '/classes': 'Classes',
+  '/': 'Dashboard',
+  '/subjects': 'My subjects',
+  '/other-subjects': 'View other subjects',
+  '/overall-performance': 'Overall performance',
+  '/subject-teachers': 'Subject Teachers',
+  '/reports': 'Reports',
+  '/classes': 'My class',
   '/learners': 'Learners',
   '/marks': 'Marks Entry',
   '/results': 'Results',
@@ -78,6 +156,38 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
   }, [collapsed]);
   const store = useWorkspaceStore();
   const context = useActiveContext();
+  const access = useClassAccess(context.cls?.id ?? null);
+  const classTeacher = !access.shared || access.role === 'class_teacher';
+  const subjectTeacher = access.shared && access.role === 'subject_teacher';
+  const viewer = access.shared && access.role === 'viewer';
+  const navGroups = access.loading
+    ? LOADING_NAV
+    : classTeacher
+      ? CLASS_TEACHER_NAV
+      : subjectTeacher
+        ? SUBJECT_TEACHER_NAV
+        : VIEWER_NAV;
+  const allSections: NavItem[] = [...navGroups.flatMap((group) => group.items)];
+  if (!viewer && !allSections.some((item) => item.to === '/import')) {
+    allSections.push({ to: '/import', label: 'Import workbook', icon: Upload });
+  }
+  const primaryMobile = classTeacher
+    ? [
+        { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+        { to: '/marks', label: 'Marks', icon: Table2 },
+        { to: '/results', label: 'Results', icon: ClipboardList },
+      ]
+    : subjectTeacher
+      ? [
+          { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+          { to: '/subjects', label: 'My subjects', icon: BookOpen },
+          { to: '/marks', label: 'Marks', icon: Table2 },
+        ]
+      : [
+          { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+          { to: '/other-subjects', label: 'Subjects', icon: Eye },
+          { to: '/overall-performance', label: 'Overall', icon: BarChart3 },
+        ];
   const location = useLocation();
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const sectionsRef = useRef<HTMLDivElement>(null);
@@ -137,74 +247,82 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           </button>
         </div>
         <nav className="nav" aria-label="Sections">
-          <span className="nav-label">Workspace</span>
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              data-tour={`nav-${to === '/' ? 'overview' : to.slice(1)}`}
-              aria-label={label}
-              title={label}
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <Icon size={17} /> <span className="nav-text">{label}</span>
-            </NavLink>
+          {navGroups.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <span className="nav-label">{group.label}</span>
+              {group.items.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  data-tour={`nav-${to === '/' ? 'overview' : to.slice(1)}`}
+                  aria-label={label}
+                  title={label}
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                >
+                  <Icon size={17} /> <span className="nav-text">{label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="context-card" data-tour="context-selectors">
-          <div>
-            <label className="label" htmlFor="ctx-year">
-              Academic year
-            </label>
-            <select
-              id="ctx-year"
-              className="select"
-              value={workspace.settings.activeAcademicYearId ?? ''}
-              onChange={(event) => {
-                const yearId = event.target.value || null;
-                const term = workspace.terms.find((t) => t.academicYearId === yearId);
-                const cls = workspace.classes.find((c) => c.termId === term?.id);
-                setContext({
-                  activeAcademicYearId: yearId,
-                  activeTermId: term?.id ?? null,
-                  activeClassId: cls?.id ?? null,
-                });
-              }}
-            >
-              <option value="">All years</option>
-              {workspace.academicYears.map((year) => (
-                <option key={year.id} value={year.id}>
-                  {year.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="ctx-term">
-              Term
-            </label>
-            <select
-              id="ctx-term"
-              className="select"
-              value={workspace.settings.activeTermId ?? ''}
-              onChange={(event) => {
-                const termId = event.target.value || null;
-                const cls = workspace.classes.find((c) => c.termId === termId);
-                setContext({ activeTermId: termId, activeClassId: cls?.id ?? null });
-              }}
-            >
-              <option value="">All terms</option>
-              {terms.map((term) => (
-                <option key={term.id} value={term.id}>
-                  {term.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {classTeacher ? (
+            <>
+              <div>
+                <label className="label" htmlFor="ctx-year">
+                  Academic year
+                </label>
+                <select
+                  id="ctx-year"
+                  className="select"
+                  value={workspace.settings.activeAcademicYearId ?? ''}
+                  onChange={(event) => {
+                    const yearId = event.target.value || null;
+                    const term = workspace.terms.find((t) => t.academicYearId === yearId);
+                    const cls = workspace.classes.find((c) => c.termId === term?.id);
+                    setContext({
+                      activeAcademicYearId: yearId,
+                      activeTermId: term?.id ?? null,
+                      activeClassId: cls?.id ?? null,
+                    });
+                  }}
+                >
+                  <option value="">All years</option>
+                  {workspace.academicYears.map((year) => (
+                    <option key={year.id} value={year.id}>
+                      {year.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label" htmlFor="ctx-term">
+                  Term
+                </label>
+                <select
+                  id="ctx-term"
+                  className="select"
+                  value={workspace.settings.activeTermId ?? ''}
+                  onChange={(event) => {
+                    const termId = event.target.value || null;
+                    const cls = workspace.classes.find((c) => c.termId === termId);
+                    setContext({ activeTermId: termId, activeClassId: cls?.id ?? null });
+                  }}
+                >
+                  <option value="">All terms</option>
+                  {terms.map((term) => (
+                    <option key={term.id} value={term.id}>
+                      {term.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          ) : null}
           <div>
             <label className="label" htmlFor="ctx-class">
-              Class
+              {classTeacher ? 'Class' : 'Your class'}
             </label>
             <select
               id="ctx-class"
@@ -240,16 +358,18 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           <span className="topbar-title">{title}</span>
           <span className="topbar-context">{contextLabel(context)}</span>
           <span className="topbar-spacer" />
-          <button
-            className="icon-btn"
-            onClick={() => store.undo()}
-            disabled={!state.canUndo}
-            aria-label="Undo last change"
-            title="Undo last change"
-            type="button"
-          >
-            <Undo2 size={16} />
-          </button>
+          {!viewer ? (
+            <button
+              className="icon-btn"
+              onClick={() => store.undo()}
+              disabled={!state.canUndo}
+              aria-label="Undo last change"
+              title="Undo last change"
+              type="button"
+            >
+              <Undo2 size={16} />
+            </button>
+          ) : null}
           <NotificationBell />
           <SyncBadge state={state} onReconnect={onReconnect} />
         </header>
@@ -261,11 +381,7 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
         </main>
       </div>
       <nav className="mobile-nav" aria-label="Primary navigation">
-        {[
-          { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
-          { to: '/marks', label: 'Marks', icon: Table2 },
-          { to: '/results', label: 'Results', icon: ClipboardList },
-        ].map(({ to, label, icon: Icon, end }) => (
+        {primaryMobile.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -280,7 +396,16 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
           type="button"
           data-all-sections-toggle
           className={
-            sectionsOpen || !['/', '/marks', '/results', '/settings'].includes(location.pathname)
+            sectionsOpen ||
+            ![
+              '/',
+              '/marks',
+              '/results',
+              '/subjects',
+              '/other-subjects',
+              '/overall-performance',
+              '/settings',
+            ].includes(location.pathname)
               ? 'active'
               : ''
           }
@@ -317,7 +442,7 @@ export function AppShell({ onReconnect }: { onReconnect?: () => void }) {
               </button>
             </div>
             <div className="sections-grid">
-              {ALL_SECTIONS.map(({ to, label, icon: Icon }) => (
+              {allSections.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}

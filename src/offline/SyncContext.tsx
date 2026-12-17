@@ -8,6 +8,7 @@ import { planCollabOperations } from './collabOps';
 import { setMark } from '../data/actions';
 import { SyncContext } from './contexts';
 import { useToast } from '../app/hooks';
+import { SharedClassesProvider } from '../cloud/SharedClassesProvider';
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const store = useWorkspaceStore();
@@ -33,6 +34,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         },
         onAccessChanged: async () => {
           await engine.pullNow({ force: true, preserveLocalOnly: true });
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('masba:shared-classes-refresh'));
+          }
         },
       }),
   );
@@ -107,7 +111,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   return (
     <SyncContext.Provider value={{ engine, state, collab, collabState }}>
-      {children}
+      <SharedClassesProvider>{children}</SharedClassesProvider>
     </SyncContext.Provider>
   );
 }

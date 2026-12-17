@@ -1358,6 +1358,101 @@ details.accordion .accordion-body {
   display: none !important;
 }
 
+/* ------------------------------------------------------------------ */
+/* Role dashboards and subject cards                                  */
+/* ------------------------------------------------------------------ */
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nav-group + .nav-group {
+  margin-top: 14px;
+}
+
+.dashboard-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  background:
+    radial-gradient(600px 220px at 100% 0%, rgba(49, 91, 206, 0.24), transparent 70%),
+    linear-gradient(135deg, rgba(25, 35, 64, 0.9), rgba(20, 24, 34, 0.86));
+}
+.dashboard-hero-actions {
+  align-items: center;
+}
+
+.subject-card {
+  display: grid;
+  gap: 12px;
+}
+.subject-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.subject-card-stats strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.subject-card-actions {
+  align-items: center;
+}
+
+.attention-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(227, 179, 65, 0.38);
+  background: rgba(227, 179, 65, 0.1);
+}
+.attention-callout strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.attention-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(76, 195, 138, 0.34);
+  background: rgba(76, 195, 138, 0.1);
+  color: #c9f2dd;
+}
+.attention-success strong {
+  display: block;
+  color: var(--text);
+}
+
+.btn-lg {
+  padding: 11px 18px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+@media (max-width: 720px) {
+  .dashboard-hero {
+    align-items: stretch;
+  }
+  .dashboard-hero .btn-lg {
+    width: 100%;
+    justify-content: center;
+  }
+  .subject-card-actions .btn {
+    flex: 1;
+  }
+}
+
 @media print {
   .sidebar,
   .topbar,

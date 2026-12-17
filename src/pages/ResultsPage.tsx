@@ -12,20 +12,29 @@ import {
 import { finalizeResults, reopenResults } from '../data/actions';
 import { formatNumber, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
-import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useSync, useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
+import { useClassDashboard } from '../app/useClassDashboard';
 type View = 'class' | 'learner' | 'subject' | 'finalize';
 export function ResultsPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
   const context = useActiveContext();
+  const dash = useClassDashboard();
+  const sync = useSync();
   const [view, setView] = useState<View>('class');
   const [learnerId, setLearnerId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [reopenTarget, setReopenTarget] = useState<{ id: string; label: string } | null>(null);
   const [reopenNote, setReopenNote] = useState('');
   const classId = context.cls?.id ?? null;
+  const sharedMode = dash.sharedMode;
+  const overallFinalization = classId
+    ? workspace.finalizations[`final_overall_${classId}`]
+    : undefined;
+  const overallFinalized = Boolean(overallFinalization && !overallFinalization.reopenedAt);
+  const overallGateOpen = !sharedMode || dash.gate.available;
   const subjects = context.subjects;
   const overall = useMemo(
     () => (classId ? computeOverallResults(workspace, classId) : null),
@@ -122,16 +131,24 @@ export function ResultsPage() {
     );
     downloadTextFile(`${safeFilename(`MaSBA ${selectedLearner.fullName} results`)}.csv`, csv);
   };
-  const confirmReopen = () => {
+  const confirmReopen = async () => {
     if (!reopenTarget) return;
     if (!reopenNote.trim()) {
       toast('Write a short note explaining why you are reopening the results.', 'warning');
       return;
     }
-    store.update((current) => reopenResults(current, reopenTarget.id, reopenNote.trim()));
-    toast('Results reopened. The action is recorded in the audit trail.', 'success');
-    setReopenTarget(null);
-    setReopenNote('');
+    try {
+      if (sharedMode) {
+        await sync.collab.reopenFinalization(reopenTarget.id, reopenNote.trim());
+      } else {
+        store.update((current) => reopenResults(current, reopenTarget.id, reopenNote.trim()));
+      }
+      toast('Results reopened. The action is recorded in the audit trail.', 'success');
+      setReopenTarget(null);
+      setReopenNote('');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not reopen results.', 'error');
+    }
   };
   return (
     <>
@@ -184,18 +201,22 @@ export function ResultsPage() {
             actions={
               <Badge
                 tone={
-                  overall?.finalReady
+                  overallFinalized
                     ? 'success'
                     : overall?.blockingReason === 'fewer-than-two-subjects'
                       ? 'danger'
                       : 'warning'
                 }
               >
-                {overall?.finalReady
+                {overallFinalized
                   ? 'Overall positions final'
                   : overall?.blockingReason === 'fewer-than-two-subjects'
                     ? 'Overall unavailable'
-                    : 'Provisional positions'}
+                    : overall?.finalReady
+                      ? overallGateOpen
+                        ? 'Provisional overall positions'
+                        : 'Waiting for subject submissions'
+                      : 'Provisional positions'}
               </Badge>
             }
           />
@@ -412,6 +433,12 @@ export function ResultsPage() {
                 const complete = results.length > 0 && results.every((r) => r.complete);
                 const finalization = workspace.finalizations[`final_subject_${subject.id}`];
                 const locked = finalization && !finalization.reopenedAt;
+                const overview = dash.overviews.find((item) => item.subject.id === subject.id);
+                const submitted =
+                  !sharedMode ||
+                  overview?.state === 'submitted' ||
+                  overview?.state === 'awaiting_review' ||
+                  overview?.state === 'finalized';
                 const summary = computeSubjectSummary(workspace, subject.id);
                 return (
                   <div className="action-item" key={subject.id}>
@@ -423,8 +450,10 @@ export function ResultsPage() {
                         {subject.name}{' '}
                         {locked ? (
                           <Badge tone="success">Finalized</Badge>
+                        ) : complete && submitted ? (
+                          <Badge tone="blue">Ready for finalization</Badge>
                         ) : complete ? (
-                          <Badge tone="blue">Ready</Badge>
+                          <Badge tone="warning">Awaiting submission</Badge>
                         ) : (
                           <Badge tone="warning">Incomplete</Badge>
                         )}
@@ -448,12 +477,28 @@ export function ResultsPage() {
                     ) : (
                       <button
                         className="btn btn-sm btn-primary"
-                        disabled={!complete}
+                        disabled={!complete || !submitted}
                         onClick={() => {
-                          store.update((current) =>
-                            finalizeResults(current, 'subject', context.cls!.id, subject.id),
-                          );
-                          toast(`${subject.name} results finalized.`, 'success');
+                          if (sharedMode) {
+                            void (async () => {
+                              try {
+                                await sync.collab.finalizeSubject(subject.id);
+                                toast(`${subject.name} results finalized.`, 'success');
+                              } catch (error) {
+                                toast(
+                                  error instanceof Error
+                                    ? error.message
+                                    : 'Could not finalize subject.',
+                                  'error',
+                                );
+                              }
+                            })();
+                          } else {
+                            store.update((current) =>
+                              finalizeResults(current, 'subject', context.cls!.id, subject.id),
+                            );
+                            toast(`${subject.name} results finalized.`, 'success');
+                          }
                         }}
                         type="button"
                       >
@@ -487,7 +532,11 @@ export function ResultsPage() {
                 label="Overall completion"
               />
               {overall?.finalReady ? (
-                <Badge tone="success">All required subject results are complete</Badge>
+                <Badge tone={overallGateOpen ? 'success' : 'warning'}>
+                  {overallGateOpen
+                    ? 'All required subjects have submitted results'
+                    : 'Marks are complete, but some subjects are not submitted yet'}
+                </Badge>
               ) : (
                 <div className="stack-sm">
                   <Badge
@@ -506,41 +555,64 @@ export function ResultsPage() {
                   </p>
                 </div>
               )}
-              {(() => {
-                const finalization = workspace.finalizations[`final_overall_${context.cls.id}`];
-                const locked = finalization && !finalization.reopenedAt;
-                return locked ? (
-                  <>
-                    <Badge tone="success">
-                      <Lock size={12} /> Overall results finalized
-                    </Badge>
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        setReopenTarget({ id: finalization.id, label: 'Overall class results' });
-                        setReopenNote('');
-                      }}
-                      type="button"
-                    >
-                      <Unlock size={14} /> Reopen overall results
-                    </button>
-                  </>
-                ) : (
+              {overallFinalized && overallFinalization ? (
+                <>
+                  <Badge tone="success">
+                    <Lock size={12} /> Overall results finalized
+                  </Badge>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      setReopenTarget({
+                        id: overallFinalization.id,
+                        label: 'Overall class results',
+                      });
+                      setReopenNote('');
+                    }}
+                    type="button"
+                  >
+                    <Unlock size={14} /> Reopen overall results
+                  </button>
+                </>
+              ) : (
+                <>
                   <button
                     className="btn btn-primary"
-                    disabled={!overall?.finalReady}
+                    disabled={!overall?.finalReady || !overallGateOpen}
                     onClick={() => {
-                      store.update((current) =>
-                        finalizeResults(current, 'overall', context.cls!.id),
-                      );
-                      toast('Overall class results finalized.', 'success');
+                      if (sharedMode) {
+                        void (async () => {
+                          try {
+                            await sync.collab.finalizeOverall(context.cls!.id);
+                            toast('Overall class results finalized.', 'success');
+                          } catch (error) {
+                            toast(
+                              error instanceof Error
+                                ? error.message
+                                : 'Could not finalize overall results.',
+                              'error',
+                            );
+                          }
+                        })();
+                      } else {
+                        store.update((current) =>
+                          finalizeResults(current, 'overall', context.cls!.id),
+                        );
+                        toast('Overall class results finalized.', 'success');
+                      }
                     }}
                     type="button"
                   >
                     <CheckCircle2 size={14} /> Finalize overall results
                   </button>
-                );
-              })()}
+                  {sharedMode && !overallGateOpen ? (
+                    <p className="hint">
+                      Every required subject must be submitted before overall results can be
+                      finalized. Waiting for: {dash.gate.waitingFor.join(', ')}.
+                    </p>
+                  ) : null}
+                </>
+              )}
             </div>
           </Card>
           <Card className="span-2">
@@ -593,7 +665,7 @@ export function ResultsPage() {
             <button className="btn btn-ghost" onClick={() => setReopenTarget(null)} type="button">
               Cancel
             </button>
-            <button className="btn btn-danger" onClick={confirmReopen} type="button">
+            <button className="btn btn-danger" onClick={() => void confirmReopen()} type="button">
               <Unlock size={14} /> Reopen results
             </button>
           </>

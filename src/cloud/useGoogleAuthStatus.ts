@@ -12,6 +12,6 @@ export function useGoogleAuthStatus(): GoogleAuthStatus {
 
 export function googleAuthLabel(status: GoogleAuthStatus): string {
   if (status === 'signed-in') return 'Signed in';
-  if (status === 'expired') return 'Session expired — sign in again';
+  if (status === 'expired') return 'MaSBA sign-in needs reconnect';
   return 'Not signed in';
 }

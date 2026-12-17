@@ -310,12 +310,9 @@ async function applySubmission(
   classDocId: Id<'classes'>,
 ): Promise<Outcome> {
   const subject = await findSubject(ctx, classDocId, op.subjectClientId);
-  await assertSubjectPermission(
-    ctx,
-    userId,
-    subject._id,
-    op.action === 'submit' ? 'finalize' : 'enterMarks',
-  );
+  // Submitting a subject is the assigned teacher's own step, not a finalization.
+  // Finalizing subject or overall results stays a separate, audited action.
+  await assertSubjectPermission(ctx, userId, subject._id, 'enterMarks');
   const existing = await ctx.db
     .query('subjectSubmissions')
     .withIndex('by_subjectId', (q) => q.eq('subjectId', subject._id))

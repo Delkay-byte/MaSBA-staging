@@ -427,6 +427,14 @@ export interface ImportCommitOptions {
   termName?: string;
   teacherName?: string;
   schoolName?: string;
+  /** When true, every learner row must match the existing class roster. */
+  requireExistingRoster?: boolean;
+  /** Reuse subjects already configured in the target class instead of adding duplicates. */
+  reuseExistingSubjects?: boolean;
+  /** Authenticated account or teacher name performing the upload. */
+  uploadedByName?: string;
+  /** Teacher who prepared the workbook when uploaded on their behalf. */
+  onBehalfOf?: string;
 }
 
 export interface ImportCommitResult {
@@ -496,6 +504,24 @@ export function commitImport(
   for (const learner of workspace.learners.filter((l) => l.classId === classId)) {
     masterByName.set(normalizeName(learner.fullName), learner);
   }
+  if (options.requireExistingRoster) {
+    const unmatched: string[] = [];
+    for (const resolution of included) {
+      const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
+      for (const row of sheet.learners) {
+        const assigned = resolution.nameAssignments[row.name] ?? row.name;
+        if (!masterByName.has(normalizeName(assigned))) {
+          unmatched.push(`${assigned} (${sheet.sheetName})`);
+        }
+      }
+    }
+    if (unmatched.length > 0) {
+      const preview = [...new Set(unmatched)].slice(0, 8).join(', ');
+      throw new Error(
+        `${unmatched.length} learner row(s) do not match the existing class roster: ${preview}${unmatched.length > 8 ? '…' : ''}. Add learners on the Learners page first. The marks importer does not create new learners automatically.`,
+      );
+    }
+  }
   const assignmentToLearner = new Map<string, Learner>();
   const genderByLearner = new Map<string, 'boy' | 'girl'>();
   const genderConflicts = new Set<string>();
@@ -542,72 +568,118 @@ export function commitImport(
   }
 
   let markCount = 0;
+  const subjectsByName = new Map(
+    workspace.subjects
+      .filter((subject) => subject.classId === classId)
+      .map((subject) => [normalizeName(subject.name), subject] as const),
+  );
   for (const resolution of included) {
     const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
-    const schemeId = newId('scheme');
-    const components: AssessmentComponent[] = sheet.components.map((component, index) => ({
-      id: newId('component'),
-      name: component.name,
-      kind: component.kind,
-      max: component.max,
-      order: index + 1,
-    }));
-    const examComponent = sheet.components.find((c) => c.kind === 'exam');
-    const scheme: AssessmentScheme = {
-      id: schemeId,
-      name: `${resolution.subjectName} scheme`,
-      components,
-      examScaleMax: examComponent ? examComponent.max / 2 : 50,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    workspace.schemes.push(scheme);
+    const existingSubject = options.reuseExistingSubjects
+      ? subjectsByName.get(normalizeName(resolution.subjectName))
+      : undefined;
+    let subject: Subject;
+    let components: AssessmentComponent[];
+    if (existingSubject) {
+      subject = existingSubject;
+      const scheme = workspace.schemes.find((item) => item.id === existingSubject.schemeId);
+      components = [...(scheme?.components ?? [])].sort((a, b) => a.order - b.order);
+      const missing = sheet.components.find((parsed) => {
+        const match = components.find((component) => {
+          if (component.max !== parsed.max) return false;
+          if (parsed.kind === 'exam') return component.kind === 'exam';
+          return normalizeName(component.name) === normalizeName(parsed.name);
+        });
+        return !match;
+      });
+      if (missing) {
+        throw new Error(
+          `The workbook column "${missing.header}" does not match the assessment scheme for ${subject.name}. Update the scheme or the workbook before importing.`,
+        );
+      }
+    } else {
+      const schemeId = newId('scheme');
+      components = sheet.components.map((component, index) => ({
+        id: newId('component'),
+        name: component.name,
+        kind: component.kind,
+        max: component.max,
+        order: index + 1,
+      }));
+      const examComponent = sheet.components.find((c) => c.kind === 'exam');
+      const scheme: AssessmentScheme = {
+        id: schemeId,
+        name: `${resolution.subjectName} scheme`,
+        components,
+        examScaleMax: examComponent ? examComponent.max / 2 : 50,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      workspace.schemes.push(scheme);
 
-    const subject: Subject = {
-      id: newId('subject'),
-      classId: classId!,
-      name: resolution.subjectName,
-      code: resolution.subjectName.slice(0, 3).toUpperCase(),
-      schemeId,
-      includeInOverall: true,
-      assignedToMe: true,
-      teacherLabel: '',
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    workspace.subjects.push(subject);
+      subject = {
+        id: newId('subject'),
+        classId: classId!,
+        name: resolution.subjectName,
+        code: resolution.subjectName.slice(0, 3).toUpperCase(),
+        schemeId,
+        includeInOverall: true,
+        assignedToMe: true,
+        teacherLabel: '',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      workspace.subjects.push(subject);
+      subjectsByName.set(normalizeName(subject.name), subject);
+    }
 
     for (const row of sheet.learners) {
       const learner = assignmentToLearner.get(`${resolution.sheetName}::${row.rowNumber}`);
       if (!learner) continue;
-      sheet.components.forEach((parsed, index) => {
+      sheet.components.forEach((parsed) => {
         const mark = row.marks[parsed.columnIndex];
         if (!mark || mark.value === null) return;
+        const component = components.find((item) => {
+          if (item.max !== parsed.max) return false;
+          if (parsed.kind === 'exam') return item.kind === 'exam';
+          return normalizeName(item.name) === normalizeName(parsed.name);
+        });
+        if (!component) return;
         const entry: MarkEntry = {
           learnerId: learner.id,
           subjectId: subject.id,
-          componentId: components[index].id,
+          componentId: component.id,
           value: mark.value,
           updatedAt: timestamp,
         };
-        workspace.marks[markKey(subject.id, learner.id, components[index].id)] = entry;
+        workspace.marks[markKey(subject.id, learner.id, component.id)] = entry;
         markCount += 1;
       });
     }
+    // Keep the subject label for records combined from another teacher, but
+    // never change who is assigned in the cloud. The audit summary records the
+    // actual uploader and the teacher who prepared the workbook.
+    if (options.onBehalfOf && !subject.teacherLabel) subject.teacherLabel = options.onBehalfOf;
+    subject.updatedAt = timestamp;
   }
 
   if (options.teacherName) workspace.settings.teacherName = options.teacherName;
   if (options.schoolName) workspace.settings.schoolName = options.schoolName;
   workspace.revision += 1;
   workspace.updatedAt = timestamp;
+  const attribution = options.onBehalfOf
+    ? ` Uploaded by ${options.uploadedByName || 'the Class Teacher'} on behalf of ${options.onBehalfOf} (prepared by ${options.onBehalfOf}).`
+    : options.uploadedByName
+      ? ` Uploaded by ${options.uploadedByName}.`
+      : '';
   workspace.audits.unshift({
     id: newId('audit'),
     at: timestamp,
-    actor: 'teacher',
+    actor: options.uploadedByName || 'teacher',
     action: 'import.commit',
     entityType: 'class',
     entityId: classId,
-    summary: `Imported ${included.length} worksheet(s) from ${analysis.fileName}: ${markCount} marks.`,
+    summary: `Imported ${included.length} worksheet(s) from ${analysis.fileName}: ${markCount} marks.${attribution}`,
   });
 
   return {

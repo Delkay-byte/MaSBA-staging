@@ -26,11 +26,16 @@ interface GoogleIdClient {
 
 let token: { value: string; expiresAt: number } | null = null;
 let loader: Promise<GoogleIdClient> | null = null;
+let activeClientId: string | null =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || null;
+let renewing: Promise<boolean> | null = null;
+const SESSION_FLAG = 'masba.google.active';
 
 export type GoogleAuthStatus = 'signed-out' | 'signed-in' | 'expired';
 
 const authListeners = new Set<() => void>();
 let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+let renewTimer: ReturnType<typeof setTimeout> | null = null;
 
 function notifyAuthListeners(): void {
   authListeners.forEach((listener) => listener());
@@ -58,6 +63,86 @@ function scheduleExpiryNotification(): void {
   }
 }
 
+/**
+ * Ask Google Identity Services for a fresh ID token before the current one
+ * expires. This uses Google's supported auto-select path and never stores a
+ * refresh token or access token. If Google needs the teacher to confirm, the
+ * token expires normally and the app shows a reconnect prompt instead.
+ */
+function scheduleSilentRenewal(): void {
+  if (renewTimer) clearTimeout(renewTimer);
+  renewTimer = null;
+  if (!token || !activeClientId) return;
+  const delay = Math.max(0, token.expiresAt - 5 * 60_000 - Date.now());
+  renewTimer = setTimeout(() => void renewGoogleIdToken(), delay);
+  if (typeof renewTimer === 'object' && renewTimer && 'unref' in renewTimer) {
+    (renewTimer as { unref?: () => void }).unref?.();
+  }
+}
+
+export async function renewGoogleIdToken(): Promise<boolean> {
+  if (renewing) return renewing;
+  if (!activeClientId) return false;
+  if (token && Date.now() < token.expiresAt - 2 * 60_000) return true;
+  const clientId = activeClientId;
+  renewing = (async () => {
+    try {
+      const client = await loadGis();
+      const renewed = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (value: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          resolve(value);
+        };
+        const timeout = setTimeout(() => finish(false), 6000);
+        client.initialize({
+          client_id: clientId,
+          auto_select: true,
+          ux_mode: 'popup',
+          callback: (response) => {
+            if (response.credential) {
+              setGoogleIdToken(response.credential);
+              finish(true);
+            } else {
+              finish(false);
+            }
+          },
+        });
+        client.prompt((notification) => {
+          if (
+            notification.isNotDisplayed() ||
+            notification.isSkippedMoment() ||
+            notification.isDismissedMoment()
+          ) {
+            finish(false);
+          }
+        });
+      });
+      if (!renewed && Date.now() > (token?.expiresAt ?? 0) - 60_000) notifyAuthListeners();
+      return renewed;
+    } catch {
+      if (Date.now() > (token?.expiresAt ?? 0) - 60_000) notifyAuthListeners();
+      return false;
+    } finally {
+      renewing = null;
+    }
+  })();
+  return renewing;
+}
+
+if (typeof window !== 'undefined') {
+  const tryRenewIfNeeded = () => {
+    if (!activeClientId || !token) return;
+    if (Date.now() > token.expiresAt - 60_000) void renewGoogleIdToken();
+  };
+  window.addEventListener('online', tryRenewIfNeeded);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tryRenewIfNeeded();
+  });
+}
+
 function expiryFromJwt(jwt: string): number {
   try {
     const payload = jwt.split('.')[1];
@@ -75,8 +160,34 @@ function expiryFromJwt(jwt: string): number {
 
 export function setGoogleIdToken(credential: string): void {
   token = { value: credential, expiresAt: expiryFromJwt(credential) };
+  try {
+    sessionStorage.setItem(SESSION_FLAG, '1');
+  } catch {
+    // Private browsing may block storage; the in-memory session still works.
+  }
   scheduleExpiryNotification();
+  scheduleSilentRenewal();
   notifyAuthListeners();
+}
+
+/**
+ * Restores MaSBA's Google identity after a page reload by asking Google for a
+ * new ID token through the browser's existing Google session. No token is
+ * stored by MaSBA. Only a non-secret "was active" flag survives the reload.
+ */
+export async function restoreGoogleSession(): Promise<boolean> {
+  if (token && getGoogleAuthStatus() === 'signed-in') return true;
+  if (!activeClientId) activeClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || null;
+  let wasActive = false;
+  try {
+    wasActive = sessionStorage.getItem(SESSION_FLAG) === '1';
+  } catch {
+    wasActive = false;
+  }
+  if (!wasActive || !activeClientId) return false;
+  if (!token) return renewGoogleIdToken();
+  notifyAuthListeners();
+  return renewGoogleIdToken();
 }
 
 export function getGoogleIdToken(): string | null {
@@ -87,8 +198,15 @@ export function getGoogleIdToken(): string | null {
 
 export function clearGoogleIdToken(): void {
   token = null;
+  try {
+    sessionStorage.removeItem(SESSION_FLAG);
+  } catch {
+    // Nothing to clear when storage is unavailable.
+  }
   if (expiryTimer) clearTimeout(expiryTimer);
   expiryTimer = null;
+  if (renewTimer) clearTimeout(renewTimer);
+  renewTimer = null;
   notifyAuthListeners();
 }
 
@@ -129,6 +247,7 @@ function loadGis(): Promise<GoogleIdClient> {
 /** Obtains a Google ID token. The prompt may be suppressed by browser settings. */
 export async function promptGoogleIdentity(clientId: string): Promise<string> {
   if (!clientId) throw new Error('Google client ID is not configured.');
+  activeClientId = clientId;
   const client = await loadGis();
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -165,6 +284,7 @@ export async function renderGoogleButton(
   clientId: string,
   onToken: (token: string) => void,
 ): Promise<void> {
+  activeClientId = clientId;
   const client = await loadGis();
   client.initialize({
     client_id: clientId,

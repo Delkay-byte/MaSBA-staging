@@ -11,13 +11,18 @@ import {
   type SheetResolution,
 } from '../import/excelImport';
 import { formatNumber } from '../lib/format';
-import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { normalizeName } from '../domain/ids';
+import { useSharedClasses, useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
+import { useClassAccess } from '../app/access';
+import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 export function ImportPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
   const navigate = useNavigate();
+  const sharedClasses = useSharedClasses();
+  const googleAuthStatus = useGoogleAuthStatus();
   const [fileName, setFileName] = useState('');
   const [analysis, setAnalysis] = useState<ImportAnalysis | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -34,6 +39,21 @@ export function ImportPage() {
   const [targetClassId, setTargetClassId] = useState<string>('new');
   const [className, setClassName] = useState('');
   const [termName, setTermName] = useState('');
+  const [onBehalfOf, setOnBehalfOf] = useState('');
+  const access = useClassAccess(targetClassId === 'new' ? null : targetClassId);
+  const targetSharedClass =
+    sharedClasses.classes.find((row) => row.clientId === targetClassId) ?? null;
+  const targetProgress = targetSharedClass
+    ? (sharedClasses.progressByClassId[targetSharedClass.classId] ?? null)
+    : null;
+  const assignableTeachers = [
+    ...new Map(
+      (targetProgress?.subjects ?? [])
+        .flatMap((row) => row.teachers)
+        .map((teacher) => [teacher.userId, teacher.name] as const),
+    ).entries(),
+  ].map(([userId, name]) => ({ userId, name }));
+  const canUploadOnBehalf = access.role === 'class_teacher' && Boolean(targetSharedClass);
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -108,13 +128,31 @@ export function ImportPage() {
         .map((mark) => ({ sheet, learner, mark })),
     ),
   );
+  const requireExistingRoster = targetClassId !== 'new';
+  const rosterNames = new Set(
+    workspace.learners
+      .filter((learner) => learner.classId === targetClassId && learner.status === 'active')
+      .map((learner) => normalizeName(learner.fullName)),
+  );
+  const unmatchedRoster = requireExistingRoster
+    ? includedSheets.flatMap((sheet) =>
+        sheet.learners
+          .map((learner) => ({
+            sheetName: sheet.sheetName,
+            learner,
+            assigned: assignments[sheet.sheetName]?.[learner.name] ?? learner.name,
+          }))
+          .filter((item) => !rosterNames.has(normalizeName(item.assigned))),
+      )
+    : [];
   const canCommit =
     analysis !== null &&
     analysis.errors.length === 0 &&
     includedSheets.length > 0 &&
     unresolvedSpelling === 0 &&
     unresolvedDuplicates === 0 &&
-    invalidMarks.length === 0;
+    invalidMarks.length === 0 &&
+    unmatchedRoster.length === 0;
   const decideSpelling = (
     key: string,
     sheetName: string,
@@ -140,11 +178,22 @@ export function ImportPage() {
         subjectName: subjectNames[sheet.sheetName] ?? sheet.subjectName,
         nameAssignments: assignments[sheet.sheetName] ?? {},
       }));
+      const uploaderName =
+        googleAuthStatus === 'signed-in' && sharedClasses.me?.email
+          ? sharedClasses.me.email
+          : workspace.settings.teacherName || 'teacher';
+      const onBehalfName = onBehalfOf
+        ? (assignableTeachers.find((teacher) => teacher.userId === onBehalfOf)?.name ?? onBehalfOf)
+        : undefined;
       const result = commitImport(workspace, analysis, resolutions, {
         classId: targetClassId === 'new' ? undefined : targetClassId,
         className,
         termName,
         teacherName: analysis.sheets[0]?.teacherName,
+        requireExistingRoster,
+        reuseExistingSubjects: true,
+        uploadedByName: uploaderName,
+        onBehalfOf: canUploadOnBehalf ? onBehalfName : undefined,
       });
       store.update(() => result.workspace);
       toast(
@@ -468,6 +517,32 @@ export function ImportPage() {
               </div>
             </Card>
           ) : null}
+          {unmatchedRoster.length > 0 ? (
+            <Card className="mt-4">
+              <CardHead
+                title="Learners must already be on the class roster"
+                subtitle="Marks workbooks never create learners automatically."
+              />
+              <div className="attention-callout" role="status">
+                <div>
+                  <strong>
+                    <AlertTriangle size={14} /> {unmatchedRoster.length} learner row(s) do not match
+                    the selected class roster.
+                  </strong>
+                  <p className="small">
+                    {[...new Set(unmatchedRoster.map((item) => item.assigned))]
+                      .slice(0, 8)
+                      .join(', ')}
+                    {new Set(unmatchedRoster.map((item) => item.assigned)).size > 8 ? '…' : ''}
+                  </p>
+                  <p className="small">
+                    Create or open the class, add these learners on the Learners page using the same
+                    names, then import this workbook again.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          ) : null}
           <Card className="mt-4">
             <CardHead
               title="Where should this go?"
@@ -507,11 +582,33 @@ export function ImportPage() {
                 </>
               ) : (
                 <div className="span-2 small muted" style={{ alignSelf: 'end' }}>
-                  <Users size={13} /> Learners and subjects are added to the selected class. Exact
-                  name matches reuse the existing learner record.
+                  <Users size={13} /> Marks go into the existing subjects in the selected class.
+                  Learners must already be on the class roster. Creating a new class from a workbook
+                  adds the learners from that workbook.
                 </div>
               )}
             </div>
+            {canUploadOnBehalf ? (
+              <div className="mt-3">
+                <Field
+                  label="Prepared by / upload on behalf of"
+                  hint="Choose the assigned Subject Teacher when they prepared this workbook but you are uploading it for them. Audit records you as the actual uploader."
+                >
+                  <select
+                    className="select"
+                    value={onBehalfOf}
+                    onChange={(event) => setOnBehalfOf(event.target.value)}
+                  >
+                    <option value="">No — I prepared and uploaded this workbook</option>
+                    {assignableTeachers.map((teacher) => (
+                      <option key={teacher.userId} value={teacher.userId}>
+                        {teacher.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            ) : null}
           </Card>
           <Card className="mt-4">
             <CardHead

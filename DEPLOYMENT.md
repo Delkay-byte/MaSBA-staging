@@ -4,7 +4,7 @@
 |---|---|
 | Source commit | 23b7c9fa928ec8e8f8750001f2daa592f389021c |
 | Source branch | feature/phase-a-usability |
-| Build | VITE_BASE_PATH=/MaSBA-staging/ VITE_APP_RELEASE=staging-23b7c9fa npm run build from the isolated Phase A worktree |
+| Build | MSYS_NO_PATHCONV=1 VITE_BASE_PATH=/MaSBA-staging/ VITE_APP_RELEASE=staging-23b7c9fa npm run build from the isolated Phase A worktree |
 | Base path | /MaSBA-staging/ |
 | Backend | Development Convex deployment (dev:fast-meerkat-264, not production) |
 | Data | Compiled static assets only; no learner data |

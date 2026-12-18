@@ -246,7 +246,9 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
     ? rankScores(
         results
           .map((result) => ({ result, score: rankScore(result) }))
-          .filter((entry): entry is { result: OverallResult; score: number } => entry.score !== null)
+          .filter(
+            (entry): entry is { result: OverallResult; score: number } => entry.score !== null,
+          )
           .map((entry) => ({ id: entry.result.learnerId, score: entry.score })),
       )
     : new Map<string, number>();

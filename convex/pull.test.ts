@@ -17,7 +17,7 @@ const refs = {
   addLearner: makeFunctionReference<'mutation'>('learners:create'),
   addSubject: makeFunctionReference<'mutation'>('subjects:create'),
   getScheme: makeFunctionReference<'query'>('subjects:getScheme'),
-  saveMark: makeFunctionReference<'mutation'>('marks:save'),
+  saveMarksBulk: makeFunctionReference<'mutation'>('marks:saveBulk'),
   invite: makeFunctionReference<'mutation'>('invitations:invite'),
   accept: makeFunctionReference<'mutation'>('invitations:accept'),
   pullPage: makeFunctionReference<'query'>('sync:pullWorkspacePage'),
@@ -108,20 +108,27 @@ describe('bounded workspace pull', () => {
     const scheme = (await teacher.query(refs.getScheme, { subjectId }))!;
     const components = scheme.components as { _id: string }[];
     // 205 learners x 5 components = 1025 marks, past the 1024-field limit.
+    const learnerIds: string[] = [];
     for (let index = 0; index < 205; index += 1) {
-      const learnerId = await teacher.mutation(refs.addLearner, {
-        classId,
-        fullName: `Synthetic Learner ${index}`,
-      });
-      for (const component of components) {
-        await teacher.mutation(refs.saveMark, {
-          subjectId,
+      learnerIds.push(
+        await teacher.mutation(refs.addLearner, {
+          classId,
+          fullName: `Synthetic Learner ${index}`,
+        }),
+      );
+    }
+    // One bulk save keeps the production validation and result recomputation
+    // while avoiding 1025 class-wide recomputes during fixture setup.
+    await teacher.mutation(refs.saveMarksBulk, {
+      subjectId,
+      entries: learnerIds.flatMap((learnerId) =>
+        components.map((component) => ({
           learnerId,
           componentId: component._id,
           value: 10,
-        });
-      }
-    }
+        })),
+      ),
+    });
 
     const legacy = (await teacher.query(refs.legacyPull, { clientId: 'client-1' })) as {
       marks: Record<string, unknown>;

@@ -71,6 +71,14 @@ function workspace(): Workspace {
 }
 
 describe('collaboration operation planning', () => {
+  it('treats a class-level OWOP opt-in change as a workspace snapshot change', () => {
+    const previous = workspace();
+    const next = structuredClone(previous);
+    next.classes[0]!.owopEnabled = true;
+    const plan = planCollabOperations(previous, next);
+    expect(plan.structuralChange).toBe(true);
+  });
+
   it('turns a mark edit into one record operation with its base value', () => {
     const previous = workspace();
     previous.marks['subject_1::learner_1::c1'] = {

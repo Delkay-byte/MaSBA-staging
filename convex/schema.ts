@@ -259,7 +259,7 @@ export default defineSchema({
     classId: v.id('classes'),
     learnerId: v.id('learners'),
     average: v.union(v.number(), v.null()),
-    total: v.union(v.number(), v.null()),
+    total: v.optional(v.union(v.number(), v.null())),
     complete: v.boolean(),
     missingSubjectIds: v.array(v.string()),
     provisionalPosition: v.union(v.number(), v.null()),

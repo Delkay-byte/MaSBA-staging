@@ -79,8 +79,7 @@ export async function createClassWithRoster(
   await expect(page.getByRole('dialog', { name: /Set up/ })).toHaveCount(0);
 }
 
-export async function importWorkbook(page: Page) {
-  const workbook = createSyntheticWorkbook();
+export async function importWorkbook(page: Page, workbook = createSyntheticWorkbook()) {
   await page.goto('/#/import');
   await page.locator('input[type=file]').setInputFiles(workbook);
   await expect(page.getByText('Summary first', { exact: true })).toBeVisible();

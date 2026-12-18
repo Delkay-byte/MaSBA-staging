@@ -99,7 +99,12 @@ async function fillSubject(
 const now = '2026-12-14T12:00:00.000Z';
 
 function workspaceJson(
-  options: { markValue?: number; learnerName?: string; includeSubject?: boolean } = {},
+  options: {
+    markValue?: number;
+    learnerName?: string;
+    includeSubject?: boolean;
+    owopEnabled?: boolean;
+  } = {},
 ) {
   const components = [
     { id: 'c1', name: 'Test 1', kind: 'ca', max: 20, order: 1 },
@@ -143,6 +148,7 @@ function workspaceJson(
         termId: 'term_1',
         name: 'Basic One',
         level: 'Basic One',
+        ...(options.owopEnabled !== undefined ? { owopEnabled: options.owopEnabled } : {}),
         createdAt: now,
         updatedAt: now,
       },
@@ -481,6 +487,29 @@ describe('offline sync contract', () => {
     expect(pulled.classes[0].id).toBe('class_1');
     expect(pulled.learners[0].fullName).toBe('Renamed Learner');
     expect(Object.keys(pulled.marks)).toHaveLength(5);
+  });
+
+  it('preserves the Nursery/KG OWOP opt-in through workspace push and pull', async () => {
+    const t = convexTest(schema, modules);
+    const asTeacher = await newTeacher(t, 'owop-teacher');
+    await asTeacher.mutation(refs.pushWorkspace, {
+      clientId: 'device-owop',
+      operationId: 'op-owop-1',
+      baseRevision: 0,
+      workspaceJson: workspaceJson({ owopEnabled: true }),
+      changes: [{ entityType: 'class', entityId: 'class_1', action: 'update' }],
+    });
+    const pulled = await asTeacher.query(refs.pullWorkspace, { clientId: 'device-owop' });
+    expect(pulled.classes[0].owopEnabled).toBe(true);
+    await asTeacher.mutation(refs.pushWorkspace, {
+      clientId: 'device-owop',
+      operationId: 'op-owop-2',
+      baseRevision: 1,
+      workspaceJson: workspaceJson({ owopEnabled: false }),
+      changes: [{ entityType: 'class', entityId: 'class_1', action: 'update' }],
+    });
+    const after = await asTeacher.query(refs.pullWorkspace, { clientId: 'device-owop' });
+    expect(after.classes[0].owopEnabled).toBe(false);
   });
 
   it('does not let an owner snapshot erase another teacher’s subject or marks', async () => {

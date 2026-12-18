@@ -239,7 +239,11 @@ export async function computeOverallResults(
       if (!subjectResult?.complete || subjectResult.percentage === null) {
         missingSubjectIds.push(subject._id);
       }
-      if (subjectResult?.complete && subjectResult.total !== null && subjectResult.total !== undefined) {
+      if (
+        subjectResult?.complete &&
+        subjectResult.total !== null &&
+        subjectResult.total !== undefined
+      ) {
         totalSum += subjectResult.total;
         totalCounted += 1;
       }
@@ -270,7 +274,10 @@ export async function computeOverallResults(
     const provisional = rankScores(
       results
         .map((result) => ({ result, score: rankScore(result) }))
-        .filter((entry): entry is { result: ComputedOverallResult; score: number } => entry.score !== null)
+        .filter(
+          (entry): entry is { result: ComputedOverallResult; score: number } =>
+            entry.score !== null,
+        )
         .map((entry) => ({ id: entry.result.learnerId, score: entry.score })),
     );
     for (const result of results) {

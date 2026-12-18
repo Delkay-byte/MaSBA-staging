@@ -2911,3 +2911,189 @@ h3 {
     display: table-header-group;
   }
 }
+
+/* Official Order of Merit - A4 landscape screen preview and print. */
+.order-of-merit-sheet {
+  width: 297mm;
+  margin: 0 auto;
+  color: #111;
+  font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+}
+.order-of-merit-sheet * {
+  box-sizing: border-box;
+}
+.order-of-merit-page {
+  display: flex;
+  flex-direction: column;
+  width: 297mm;
+  height: 210mm;
+  padding: 7mm 10mm;
+  margin: 0 auto 12px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.oom-head {
+  text-align: center;
+}
+.oom-head h1,
+.oom-head h2,
+.oom-head h3 {
+  margin: 0 0 1.1mm;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.oom-head h1 {
+  font-size: 13pt;
+  letter-spacing: 0.4px;
+}
+.oom-head h2 {
+  font-size: 10.5pt;
+}
+.oom-head h3 {
+  margin-top: 1mm;
+  font-size: 12pt;
+}
+.oom-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1mm 5mm;
+  margin: 2.5mm 0 1.5mm;
+  font-size: 8.4pt;
+  font-weight: 600;
+}
+/* Keep each field, its label and its value together on one line. */
+.oom-meta > span {
+  white-space: nowrap;
+}
+.oom-draft-stamp {
+  margin: 0 0 1.5mm;
+  padding: 0.8mm;
+  border: 1.5px solid #333;
+  font-size: 8.6pt;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-align: center;
+}
+.oom-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.oom-table th,
+.oom-table td {
+  padding: 0.4mm 0.7mm;
+  border: 1px solid #222;
+  font-size: 7pt;
+  line-height: 1.1;
+  text-align: center;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.oom-table th {
+  height: 10.5mm;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.oom-table td {
+  height: 5.8mm;
+}
+.oom-table th.oom-learner,
+.oom-table td.oom-learner {
+  text-align: left;
+}
+.oom-incomplete td {
+  color: #333;
+}
+.oom-page-number {
+  margin-top: 1mm;
+  font-size: 7pt;
+  text-align: right;
+}
+.oom-basis-note {
+  margin: 1mm 0 0;
+  font-size: 6.6pt;
+  font-style: italic;
+}
+.order-of-merit-preview-scroll {
+  max-height: 78vh;
+  padding: 12px;
+  overflow: auto;
+  background: #e9e9e9;
+}
+.oom-preview-hint {
+  margin: 0 0 8px;
+}
+.oom-context-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.oom-context-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted, #667);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.oom-context-link {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.oom-reasons {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* The print copy lives directly under body; the dialog cannot paginate. */
+.oom-print-root {
+  display: none;
+}
+
+@media print {
+  @page oom {
+    size: A4 landscape;
+    margin: 0;
+  }
+  .oom-print-root {
+    page: oom;
+  }
+  body:has(.oom-print-root) {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+  body:has(.oom-print-root) #root {
+    display: none !important;
+  }
+  .oom-print-root {
+    display: block !important;
+  }
+  .oom-print-root .order-of-merit-sheet {
+    width: 297mm;
+    margin: 0;
+  }
+  .oom-print-root .order-of-merit-page {
+    width: 297mm;
+    height: auto;
+    min-height: 209mm;
+    margin: 0;
+    padding: 7mm 10mm;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  .oom-print-root .oom-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .oom-print-root .oom-table thead {
+    display: table-header-group;
+  }
+}

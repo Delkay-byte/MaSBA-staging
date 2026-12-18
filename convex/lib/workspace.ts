@@ -1675,6 +1675,7 @@ export async function buildWorkspace(
       termId: terms.find((term) => term._id === cls.termId)?.clientId ?? '',
       name: cls.name,
       level: cls.level,
+      ...(cls.owopEnabled !== undefined ? { owopEnabled: cls.owopEnabled } : {}),
       createdAt: cls.createdAt,
       updatedAt: cls.updatedAt,
     })),

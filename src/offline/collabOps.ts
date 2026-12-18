@@ -43,6 +43,18 @@ export function planCollabOperations(
   const classesAdded = (next.classes ?? []).some(
     (cls) => !(previous.classes ?? []).some((old) => old.id === cls.id),
   );
+  // Class-level settings (printed level label, Nursery/KG OWOP opt-in) travel
+  // in the authorised workspace snapshot; they have no single-record op.
+  const classesChanged = (next.classes ?? []).some((cls) => {
+    const old = (previous.classes ?? []).find((row) => row.id === cls.id);
+    return (
+      old !== undefined &&
+      (old.name !== cls.name ||
+        old.level !== cls.level ||
+        old.termId !== cls.termId ||
+        old.owopEnabled !== cls.owopEnabled)
+    );
+  });
   const subjectsAdded = (next.subjects ?? []).some(
     (subject) => !(previous.subjects ?? []).some((old) => old.id === subject.id),
   );
@@ -52,7 +64,14 @@ export function planCollabOperations(
   );
   const finalsChanged =
     JSON.stringify(previous.finalizations) !== JSON.stringify(next.finalizations);
-  if (classesAdded || subjectsAdded || schemesChanged || learnersAdded || finalsChanged) {
+  if (
+    classesAdded ||
+    classesChanged ||
+    subjectsAdded ||
+    schemesChanged ||
+    learnersAdded ||
+    finalsChanged
+  ) {
     structuralChange = true;
   }
 

@@ -7,7 +7,13 @@
  * maps a final score to the school's printed performance bands, and assembles
  * the frozen report data.
  */
-import { computeSubjectResults, computeOverallResults, schemeCaMax, schemeExamRawMax, schemeTotalMax } from './assessment';
+import {
+  computeSubjectResults,
+  computeOverallResults,
+  schemeCaMax,
+  schemeExamRawMax,
+  schemeTotalMax,
+} from './assessment';
 import type {
   AssessmentScheme,
   ClassGroup,

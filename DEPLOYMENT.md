@@ -1,8 +1,8 @@
 # MaSBA staging deployment
 
-- Release commit: 3ebda21203f36c1b831b202f0ab996ab08e877d0
+- Release commit: 1523ff3f0fa3013ead237daa6a10a4bbd6d09785
 - Release branch: release/masba-phase-a-b-next
-- Release id: staging-3ebda21203f36c1b831b202f0ab996ab08e877d0
+- Release id: staging-1523ff3f0fa3013ead237daa6a10a4bbd6d09785
 - Backend: https://fast-meerkat-264.convex.cloud
 - Base path: /MaSBA-staging/
 - Published: 2026-12-18

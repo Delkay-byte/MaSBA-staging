@@ -7,7 +7,12 @@ import { recomputeClassResults } from './lib/assessment';
 const classTeacherPermissions = { view: true, enterMarks: true, edit: true, finalize: true };
 
 export const create = mutation({
-  args: { termId: v.id('terms'), name: v.string(), level: v.string() },
+  args: {
+    termId: v.id('terms'),
+    name: v.string(),
+    level: v.string(),
+    owopEnabled: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const user = await getViewer(ctx);
     const term = await ctx.db.get(args.termId);
@@ -16,6 +21,13 @@ export const create = mutation({
     }
     const name = args.name.trim();
     if (!name) appError('VALIDATION', 'Enter a class name.');
+    const existingClasses = await ctx.db
+      .query('classes')
+      .withIndex('by_termId', (q) => q.eq('termId', term._id))
+      .collect();
+    if (existingClasses.some((cls) => cls.name.trim().toLowerCase() === name.toLowerCase())) {
+      appError('VALIDATION', `A class named ${name} already exists in this term.`);
+    }
     const now = nowIso();
     const classId = await ctx.db.insert('classes', {
       ownerUserId: user._id,
@@ -23,6 +35,7 @@ export const create = mutation({
       termId: term._id,
       name,
       level: args.level.trim() || name,
+      ...(args.owopEnabled !== undefined ? { owopEnabled: args.owopEnabled } : {}),
       createdAt: now,
       updatedAt: now,
       revision: 1,
@@ -114,7 +127,12 @@ export const get = query({
 });
 
 export const update = mutation({
-  args: { classId: v.id('classes'), name: v.string(), level: v.string() },
+  args: {
+    classId: v.id('classes'),
+    name: v.string(),
+    level: v.string(),
+    owopEnabled: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const user = await getViewer(ctx);
     const { cls } = await assertClassPermission(ctx, user._id, args.classId, 'edit');
@@ -123,6 +141,7 @@ export const update = mutation({
     await ctx.db.patch(cls._id, {
       name,
       level: args.level.trim() || name,
+      ...(args.owopEnabled !== undefined ? { owopEnabled: args.owopEnabled } : {}),
       updatedAt: nowIso(),
       revision: cls.revision + 1,
     });

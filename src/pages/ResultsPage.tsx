@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, Download, Lock, Printer, Unlock } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal, Progress } from '../components/ui';
+import { OrderOfMeritPanel } from '../components/OrderOfMeritPanel';
 import { useActiveContext } from '../app/selectors';
 import {
   computeOverallResults,
@@ -15,7 +16,7 @@ import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
 import { useSync, useWorkspaceState, useWorkspaceStore } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useClassDashboard } from '../app/useClassDashboard';
-type View = 'class' | 'learner' | 'subject' | 'finalize';
+type View = 'class' | 'learner' | 'subject' | 'finalize' | 'order';
 export function ResultsPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
@@ -179,6 +180,7 @@ export function ResultsPage() {
             ['learner', 'Learner results'],
             ['subject', 'Subject results'],
             ['finalize', 'Finalization'],
+            ['order', 'Order of Merit'],
           ] as [View, string][]
         ).map(([value, label]) => (
           <button
@@ -655,6 +657,7 @@ export function ResultsPage() {
           </Card>
         </div>
       ) : null}
+      {view === 'order' ? <OrderOfMeritPanel /> : null}
       <Modal
         open={reopenTarget !== null}
         title={`Reopen ${reopenTarget?.label ?? 'results'}`}

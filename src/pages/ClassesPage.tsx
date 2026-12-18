@@ -8,12 +8,15 @@ import {
   GraduationCap,
   Plus,
   School,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, CardHead, EmptyState, Field, Modal } from '../components/ui';
+import { ClassSetupWizard } from '../components/ClassSetupWizard';
+import { AddSubjectModal } from '../components/AddSubjectModal';
+import { InviteTeachersModal } from '../components/InviteTeachersModal';
 import {
-  addSubject,
   createAcademicYear,
   createClass,
   createTerm,
@@ -24,6 +27,7 @@ import { formatDate } from '../lib/format';
 import { useSharedClasses, useWorkspaceState, useWorkspaceStore, useSync } from '../app/hooks';
 import { useToast } from '../app/hooks';
 import { useActiveContext } from '../app/selectors';
+import { subjectsForCurrentCurriculum } from '../domain/owop';
 import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
 import type { ClassMember, ClassProgress, SharedClass } from '../cloud/collabGateway';
 type ModalKind = 'year' | 'term' | 'class' | 'reuse' | null;
@@ -49,6 +53,9 @@ export function ClassesPage() {
   const [assignChoice, setAssignChoice] = useState<Record<string, string>>({});
   const [newSubjectSchemeId, setNewSubjectSchemeId] = useState('');
   const [modal, setModal] = useState<ModalKind>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [addSubjectClassId, setAddSubjectClassId] = useState<string | null>(null);
+  const [inviteClassId, setInviteClassId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [level, setLevel] = useState('');
   const [yearId, setYearId] = useState('');
@@ -139,7 +146,7 @@ export function ClassesPage() {
   };
   const subjectClass = workspace.classes.find((cls) => cls.id === subjectClassId) ?? null;
   const subjectClassSubjects = subjectClass
-    ? workspace.subjects.filter((subject) => subject.classId === subjectClass.id)
+    ? subjectsForCurrentCurriculum(workspace, subjectClass.id)
     : [];
   const subjectTerm = workspace.terms.find((term) => term.id === subjectClass?.termId);
   const subjectYear = workspace.academicYears.find(
@@ -204,22 +211,6 @@ export function ClassesPage() {
       toast(error instanceof Error ? error.message : 'Could not save subject settings.', 'error');
     }
   };
-  const addNewSubject = () => {
-    if (!subjectClassId || !canAdminister(subjectClassId)) {
-      toast('Only the Class Teacher can add subjects.', 'warning');
-      return;
-    }
-    try {
-      store.update((current) =>
-        addSubject(current, subjectClassId, newSubjectName.trim(), newSubjectSchemeId || undefined),
-      );
-      setNewSubjectName('');
-      setNewSubjectSchemeId('');
-      toast('Subject added with blank marks for every existing learner.', 'success');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not add the subject.', 'error');
-    }
-  };
   const open = (kind: ModalKind) => {
     setName('');
     setLevel('');
@@ -277,25 +268,32 @@ export function ClassesPage() {
         actions={
           <>
             <Link className="btn" to="/import">
-              <FileSpreadsheet size={15} /> Import workbook
+              <FileSpreadsheet size={15} /> Import marks workbook
             </Link>
-            {canAdminister(context.cls?.id ?? workspace.classes[0]?.id) ? (
+            {workspace.classes.length > 0 &&
+            canAdminister(context.cls?.id ?? workspace.classes[0]?.id) ? (
               <button
                 className="btn"
                 data-tour="classes-add-subject"
-                onClick={() => openSubjects(context.cls?.id ?? workspace.classes[0]!.id)}
+                onClick={() => {
+                  const targetId = context.cls?.id ?? workspace.classes[0]?.id;
+                  if (targetId) setAddSubjectClassId(targetId);
+                }}
                 type="button"
               >
                 <BookOpen size={15} /> Add subject
               </button>
             ) : null}
+            <button className="btn" onClick={() => open('year')} type="button">
+              <Plus size={15} /> New academic year
+            </button>
             <button
               className="btn btn-primary"
               data-tour="classes-actions"
-              onClick={() => open('year')}
+              onClick={() => setWizardOpen(true)}
               type="button"
             >
-              <Plus size={15} /> New academic year
+              <Plus size={15} /> Create class
             </button>
           </>
         }
@@ -304,15 +302,15 @@ export function ClassesPage() {
         <EmptyState
           icon={<School size={22} />}
           title="No academic year yet"
-          description="Create an academic year, then a term and a class. Or import your existing Excel workbook and MaSBA will build them for you."
+          description="Create an academic year, term and class together in one guided step. Marks workbooks never create classes; create each class manually first."
           action={
             <div className="row">
-              <button className="btn btn-primary" onClick={() => open('year')} type="button">
-                <Plus size={15} /> New academic year
+              <button className="btn btn-primary" onClick={() => setWizardOpen(true)} type="button">
+                <Plus size={15} /> Create class
               </button>
-              <Link className="btn" to="/import">
-                Import workbook
-              </Link>
+              <button className="btn" onClick={() => open('year')} type="button">
+                New academic year only
+              </button>
             </div>
           }
         />
@@ -377,11 +375,13 @@ export function ClassesPage() {
                                 const learnerCount = workspace.learners.filter(
                                   (l) => l.classId === cls.id && l.status === 'active',
                                 ).length;
-                                const subjectCount = workspace.subjects.filter(
-                                  (s) => s.classId === cls.id,
-                                ).length;
-                                const mySubjectCount = workspace.subjects.filter(
-                                  (s) => s.classId === cls.id && s.assignedToMe !== false,
+                                const currentSubjects = subjectsForCurrentCurriculum(
+                                  workspace,
+                                  cls.id,
+                                );
+                                const subjectCount = currentSubjects.length;
+                                const mySubjectCount = currentSubjects.filter(
+                                  (s) => s.assignedToMe !== false,
                                 ).length;
                                 return (
                                   <div
@@ -403,7 +403,7 @@ export function ClassesPage() {
                                         subjects · {mySubjectCount} yours
                                       </div>
                                     </span>
-                                    <span className="row" style={{ gap: 4 }}>
+                                    <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
                                       {workspace.settings.activeClassId !== cls.id ? (
                                         <button
                                           className="btn btn-sm"
@@ -414,15 +414,35 @@ export function ClassesPage() {
                                         </button>
                                       ) : null}
                                       {canAdminister(cls.id) ? (
-                                        <button
-                                          className="icon-btn"
-                                          title="Manage and add subjects"
-                                          aria-label={`Manage subjects for ${cls.name}`}
-                                          onClick={() => openSubjects(cls.id)}
-                                          type="button"
-                                        >
-                                          <BookOpen size={14} />
-                                        </button>
+                                        <>
+                                          <button
+                                            className="btn btn-sm"
+                                            title="Add a subject to this class"
+                                            aria-label={`Add subject to ${cls.name}`}
+                                            onClick={() => setAddSubjectClassId(cls.id)}
+                                            type="button"
+                                          >
+                                            <Plus size={12} /> Add subject
+                                          </button>
+                                          <button
+                                            className="btn btn-sm"
+                                            title="Invite teachers to this class"
+                                            aria-label={`Invite teachers to ${cls.name}`}
+                                            onClick={() => setInviteClassId(cls.id)}
+                                            type="button"
+                                          >
+                                            <UserPlus size={12} /> Invite
+                                          </button>
+                                          <button
+                                            className="icon-btn"
+                                            title="Manage subjects and teacher access"
+                                            aria-label={`Manage subjects for ${cls.name}`}
+                                            onClick={() => openSubjects(cls.id)}
+                                            type="button"
+                                          >
+                                            <BookOpen size={14} />
+                                          </button>
+                                        </>
                                       ) : null}
                                       <button
                                         className="icon-btn"
@@ -711,19 +731,16 @@ export function ClassesPage() {
             </p>
           </div>
           <div className="row">
-            <input
-              className="input"
-              style={{ flex: 1 }}
-              placeholder="New subject name"
-              aria-label="New subject name"
-              value={newSubjectName}
-              onChange={(event) => setNewSubjectName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') addNewSubject();
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                const targetId = subjectClassId;
+                setSubjectClassId(null);
+                if (targetId) setAddSubjectClassId(targetId);
               }}
-            />
-            <button className="btn" onClick={addNewSubject} type="button">
-              <Plus size={14} /> Add subject
+              type="button"
+            >
+              <Plus size={14} /> Add subject with scheme and teacher
             </button>
           </div>
           <p className="hint">
@@ -734,6 +751,25 @@ export function ClassesPage() {
           </p>
         </div>
       </Modal>
+      <ClassSetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
+      <AddSubjectModal
+        open={addSubjectClassId !== null}
+        classId={addSubjectClassId}
+        className={
+          workspace.classes.find((cls) => cls.id === addSubjectClassId)?.name ?? 'this class'
+        }
+        onClose={() => setAddSubjectClassId(null)}
+        onCreated={() => {
+          setAddSubjectClassId(null);
+          if (subjectClassId && subjectClassId === addSubjectClassId) openSubjects(subjectClassId);
+        }}
+      />
+      <InviteTeachersModal
+        open={inviteClassId !== null}
+        classId={inviteClassId}
+        className={workspace.classes.find((cls) => cls.id === inviteClassId)?.name ?? 'this class'}
+        onClose={() => setInviteClassId(null)}
+      />
     </>
   );
 }

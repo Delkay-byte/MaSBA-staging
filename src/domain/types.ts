@@ -30,7 +30,10 @@ export interface ClassGroup {
   id: Id;
   termId: Id;
   name: string;
+  /** Printed class-level label, e.g. UPPER PRIMARY, LOWER PRIMARY, KG, NURSERY. */
   level: string;
+  /** Nursery/KG opt-in for OWOP. Ignored for Basic 1-9 by curriculum policy. */
+  owopEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +46,8 @@ export interface Learner {
   normalizedName: string;
   /** Stable person identity across terms and classes. Falls back to id for legacy records. */
   masterId?: string;
+  /** School admission number. Stable once assigned; optional for legacy learners. */
+  admissionNumber?: string;
   gender?: 'boy' | 'girl' | 'unspecified';
   status: LearnerStatus;
   createdAt: string;
@@ -122,12 +127,17 @@ export type AuditAction =
   | 'scheme.update'
   | 'results.finalize'
   | 'results.reopen'
+  | 'orderOfMerit.issue'
   | 'backup.restore'
   | 'settings.update'
   | 'intervention.create'
   | 'intervention.update'
   | 'observation.create'
-  | 'risk.acknowledge';
+  | 'risk.acknowledge'
+  | 'report.fields.save'
+  | 'report.issue'
+  | 'report.reissue'
+  | 'report.signature';
 
 export interface AuditEntry {
   id: Id;
@@ -137,14 +147,30 @@ export interface AuditEntry {
   entityType: string;
   entityId: string;
   summary: string;
+  /** The authenticated teacher who performed the action, when different from a local label. */
+  uploadedBy?: string;
+  /** The teacher who prepared a workbook uploaded on their behalf. */
+  preparedBy?: string;
+  onBehalfOf?: string;
+  changedFields?: string[];
 }
+
+export type OverallRankingPolicy = 'weighted_average' | 'sum_of_subject_totals';
 
 export interface Settings {
   teacherName: string;
   schoolName: string;
+  /** Optional foundation, sponsor or institution line printed under the school name. */
+  schoolSubheading?: string;
   passThreshold: number | null;
   defaultSchemeId: Id | null;
   overallWeighting: 'equal' | 'custom';
+  /**
+   * School-level ranking rule. Missing or 'weighted_average' keeps the original
+   * behaviour. 'sum_of_subject_totals' ranks by the additive total of final
+   * subject scores, as approved by the school.
+   */
+  rankingPolicy?: OverallRankingPolicy;
   /** Only used when overallWeighting is custom. */
   subjectWeights: Record<Id, number>;
   /** Percentage at or above which a subject is a strength. */
@@ -249,6 +275,8 @@ export interface OverallResult {
   learnerId: Id;
   subjectPercentages: Record<Id, number | null>;
   average: number | null;
+  /** Additive sum of final subject totals for subjects included in the overall result. */
+  total?: number | null;
   complete: boolean;
   missingSubjectIds: Id[];
   provisionalPosition: number | null;

@@ -42,6 +42,7 @@ export interface PullPage {
       termId: string;
       name: string;
       level: string;
+      owopEnabled?: boolean;
       createdAt: string;
       updatedAt: string;
     }[];

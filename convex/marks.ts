@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { appError, assertSubjectPermission, getViewer, writeAudit } from './lib/authz';
+import { isBasicOneToNine, isOwopSubjectName } from './lib/owop';
 import { nowIso } from './lib/defaults';
 import { recomputeClassResults, validateMarkValue } from './lib/assessment';
 import type { MutationCtx } from './_generated/server';
@@ -38,6 +39,10 @@ async function applyMarks(
 ) {
   if (entries.length === 0) return { changed: 0 };
   if (entries.length > 2000) appError('VALIDATION', 'Too many marks in one request.');
+  const clsForPolicy = await ctx.db.get(subject.classId);
+  if (clsForPolicy && isBasicOneToNine(clsForPolicy.level) && isOwopSubjectName(subject.name)) {
+    appError('VALIDATION', 'Our World Our People (OWOP) is not assessed in Basic 1-9.');
+  }
   await assertNotFinalized(ctx, subject.classId, subject._id);
   const scheme = await ctx.db.get(subject.schemeId);
   if (!scheme) appError('NOT_FOUND', 'Assessment scheme not found.');

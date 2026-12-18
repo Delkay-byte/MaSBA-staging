@@ -9,6 +9,7 @@
  */
 
 import type * as academic from '../academic.js';
+import type * as admissionNumbers from '../admissionNumbers.js';
 import type * as analytics from '../analytics.js';
 import type * as backups from '../backups.js';
 import type * as classes from '../classes.js';
@@ -17,6 +18,7 @@ import type * as handovers from '../handovers.js';
 import type * as interventions from '../interventions.js';
 import type * as invitations from '../invitations.js';
 import type * as learners from '../learners.js';
+import type * as lib_admissionNumbers from '../lib/admissionNumbers.js';
 import type * as lib_assessment from '../lib/assessment.js';
 import type * as lib_authz from '../lib/authz.js';
 import type * as lib_defaults from '../lib/defaults.js';
@@ -26,6 +28,8 @@ import type * as marks from '../marks.js';
 import type * as messages from '../messages.js';
 import type * as migrations from '../migrations.js';
 import type * as notifications from '../notifications.js';
+import type * as owop from '../owop.js';
+import type * as reports from '../reports.js';
 import type * as results from '../results.js';
 import type * as subjects from '../subjects.js';
 import type * as sync from '../sync.js';
@@ -35,6 +39,7 @@ import type { ApiFromModules, FilterApi, FunctionReference } from 'convex/server
 
 declare const fullApi: ApiFromModules<{
   academic: typeof academic;
+  admissionNumbers: typeof admissionNumbers;
   analytics: typeof analytics;
   backups: typeof backups;
   classes: typeof classes;
@@ -43,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   interventions: typeof interventions;
   invitations: typeof invitations;
   learners: typeof learners;
+  'lib/admissionNumbers': typeof lib_admissionNumbers;
   'lib/assessment': typeof lib_assessment;
   'lib/authz': typeof lib_authz;
   'lib/defaults': typeof lib_defaults;
@@ -52,6 +58,8 @@ declare const fullApi: ApiFromModules<{
   messages: typeof messages;
   migrations: typeof migrations;
   notifications: typeof notifications;
+  owop: typeof owop;
+  reports: typeof reports;
   results: typeof results;
   subjects: typeof subjects;
   sync: typeof sync;

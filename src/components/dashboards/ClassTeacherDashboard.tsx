@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -6,14 +7,23 @@ import {
   CheckCircle2,
   ClipboardList,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
+  Plus,
   Table2,
   Upload,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import { PageHeader } from '../PageHeader';
 import { Badge, Card, CardHead, Progress, Skeleton } from '../ui';
 import { SubjectCard } from '../SubjectCard';
 import { SchoolRecordsNotice } from '../SchoolRecordsNotice';
+import { ClassSetupWizard } from '../ClassSetupWizard';
+import { AddLearnerModal } from '../AddLearnerModal';
+import { AddSubjectModal } from '../AddSubjectModal';
+import { InviteTeachersModal } from '../InviteTeachersModal';
+import { RosterImportModal } from '../RosterImportModal';
 import { useClassDashboard } from '../../app/useClassDashboard';
 import { overallGateMessage } from '../../domain/subjectStatus';
 import { formatPercent } from '../../lib/format';
@@ -30,7 +40,15 @@ export function ClassTeacherDashboard() {
     submissions,
     gate,
   } = useClassDashboard();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [addLearnerOpen, setAddLearnerOpen] = useState(false);
+  const [addSubjectOpen, setAddSubjectOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
   if (!context.cls) return null;
+  const classId = context.cls.id;
+  const className = context.cls.name;
+  const setupIncomplete = context.learners.length === 0 || context.subjects.length === 0;
   const personalSubjects = overviews.filter((item) => item.personal);
   const otherTeacherSubjects = overviews.filter((item) => item.assignedToOthers);
   const totalRequired = overviews.reduce((sum, item) => sum + item.requiredMarks, 0);
@@ -49,6 +67,9 @@ export function ClassTeacherDashboard() {
         subtitle={`${context.cls.name} · ${context.term?.name ?? 'No term'} · ${context.year?.name ?? 'No academic year'}`}
         actions={
           <>
+            <button className="btn" onClick={() => setCreateOpen(true)} type="button">
+              <Plus size={15} /> Create class
+            </button>
             <Link className="btn" to="/subjects">
               <BookIcon /> My subjects
             </Link>
@@ -78,10 +99,55 @@ export function ClassTeacherDashboard() {
           <Link className="btn" to="/results">
             <ClipboardList size={15} /> Results
           </Link>
+          <Link className="btn" to="/reports">
+            <FileText size={15} /> Official reports
+          </Link>
         </div>
       </div>
 
       <div className="grid grid-2 mt-4" data-testid="my-class">
+        <Card data-testid="dashboard-shortcuts">
+          <CardHead
+            title="Class setup shortcuts"
+            subtitle="Add learners, subjects and teachers directly. Excel uploads are optional alternatives."
+            actions={setupIncomplete ? <Badge tone="warning">Setup to finish</Badge> : null}
+          />
+          <div className="stack-sm">
+            <div className="row">
+              <button
+                className="btn btn-primary"
+                onClick={() => setAddLearnerOpen(true)}
+                type="button"
+              >
+                <Users size={15} /> Add students
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => setAddSubjectOpen(true)}
+                type="button"
+              >
+                <BookOpen size={15} /> Add subject
+              </button>
+              <button className="btn btn-primary" onClick={() => setInviteOpen(true)} type="button">
+                <UserPlus size={15} /> Invite teachers
+              </button>
+            </div>
+            <div className="row">
+              <button className="btn" onClick={() => setRosterOpen(true)} type="button">
+                <FileSpreadsheet size={15} /> Upload student roster
+                <span className="small muted">(optional)</span>
+              </button>
+              <Link className="btn" to="/import">
+                <Upload size={15} /> Upload SBA workbook
+                <span className="small muted">(optional)</span>
+              </Link>
+            </div>
+            <p className="hint">
+              Manual entry is the primary route. No workbook is needed to create learners or
+              subjects. Shortcuts stay here after setup.
+            </p>
+          </div>
+        </Card>
         <Card>
           <CardHead
             title="My class"
@@ -330,6 +396,32 @@ export function ClassTeacherDashboard() {
           </div>
         )}
       </Card>
+
+      <ClassSetupWizard open={createOpen} onClose={() => setCreateOpen(false)} />
+      <AddLearnerModal
+        open={addLearnerOpen}
+        classId={classId}
+        className={className}
+        onClose={() => setAddLearnerOpen(false)}
+      />
+      <AddSubjectModal
+        open={addSubjectOpen}
+        classId={classId}
+        className={className}
+        onClose={() => setAddSubjectOpen(false)}
+      />
+      <InviteTeachersModal
+        open={inviteOpen}
+        classId={classId}
+        className={className}
+        onClose={() => setInviteOpen(false)}
+      />
+      <RosterImportModal
+        open={rosterOpen}
+        classId={classId}
+        className={className}
+        onClose={() => setRosterOpen(false)}
+      />
     </>
   );
 }

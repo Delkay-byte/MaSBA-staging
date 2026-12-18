@@ -81,8 +81,6 @@ export function SharedClassesProvider({ children }: { children: ReactNode }) {
   statusRef.current = status;
   authRef.current = googleAuthStatus;
   collabStatusRef.current = collabState.status;
-  collabLastSuccessRef.current = collabState.lastSuccessAt;
-  syncLastRef.current = syncState.lastSyncedAt;
 
   const refresh = useCallback(
     async (options?: { force?: boolean }): Promise<void> => {
@@ -189,14 +187,26 @@ export function SharedClassesProvider({ children }: { children: ReactNode }) {
   }, [collabState.status, googleAuthStatus, refresh]);
 
   useEffect(() => {
-    if (collabState.lastSuccessAt && collabState.lastSuccessAt !== collabLastSuccessRef.current) {
-      if (collabStatusRef.current !== 'local-only') void refresh({ force: true });
+    const previous = collabLastSuccessRef.current;
+    collabLastSuccessRef.current = collabState.lastSuccessAt;
+    if (
+      collabState.lastSuccessAt &&
+      collabState.lastSuccessAt !== previous &&
+      collabStatusRef.current !== 'local-only'
+    ) {
+      void refresh({ force: true });
     }
   }, [collabState.lastSuccessAt, refresh]);
 
   useEffect(() => {
-    if (syncState.lastSyncedAt && syncState.lastSyncedAt !== syncLastRef.current) {
-      if (collabStatusRef.current !== 'local-only') void refresh();
+    const previous = syncLastRef.current;
+    syncLastRef.current = syncState.lastSyncedAt;
+    if (
+      syncState.lastSyncedAt &&
+      syncState.lastSyncedAt !== previous &&
+      collabStatusRef.current !== 'local-only'
+    ) {
+      void refresh();
     }
   }, [syncState.lastSyncedAt, refresh]);
 

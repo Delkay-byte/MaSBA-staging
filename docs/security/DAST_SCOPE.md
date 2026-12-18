@@ -114,3 +114,17 @@ Result: **0 FAIL, 7 WARN, 61 PASS**.
 | Cross-Origin-Embedder-Policy Header Missing or Invalid [90004] | Deliberately omitted; COEP would block Google Identity. Accepted with rationale.                             |
 
 No warning was suppressed. The CSP now includes the configured Convex origin in `connect-src`; the missing origin was the root cause of the staging "Failed to fetch" sign-in defect. Authenticated active testing remains blocked until a signed-in staging session exists.
+
+### Phase 11 report SAST remediation (17 December 2026)
+
+The generated HTML report remains tracked as evidence, with its scan results and warnings
+unchanged. Semgrep's `html.security.plaintext-http-link` rule flagged the 46 anchor links
+that ZAP recorded for the isolated local preview target (`http://host.docker.internal:4173`
+links in the evidence tables). Those anchors were converted to non-link text (with the URL
+retained in a `title` attribute) so the report is no longer an executable plaintext-HTTP
+link target. The original unmodified report is archived locally with SHA-256
+`feb03c09fa1978748bc799e2c682192f76df2046cc89489abdf24b8e44541fe3` at
+`private/phase-b-preservation/gate-2026-12-17/masba-zap-phase11-report.html.orig`
+(gitignored recovery evidence, with `.sha256`). The sanitised tracked report's SHA-256 is
+`1b943008d22a21f8c93dda5da0fdd38d645f6345859cac33e1e51e1a5168c3ea`. No Semgrep rule,
+suppression, CI exclude or scan scope was changed.

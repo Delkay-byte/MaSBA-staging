@@ -16,6 +16,7 @@ import {
   nowIso,
 } from './lib/defaults';
 import { recomputeClassResults, schemeMaxima } from './lib/assessment';
+import { isBasicOneToNine, isOwopSubjectName } from './lib/owop';
 
 const componentInput = v.object({
   id: v.optional(v.string()),
@@ -68,6 +69,8 @@ export const create = mutation({
   args: {
     classId: v.id('classes'),
     name: v.string(),
+    code: v.optional(v.string()),
+    includeInOverall: v.optional(v.boolean()),
     components: v.optional(v.array(componentInput)),
     examScaleMax: v.optional(v.number()),
   },
@@ -79,6 +82,9 @@ export const create = mutation({
     }
     const name = cleanName(args.name);
     if (!name) appError('VALIDATION', 'Enter a subject name.');
+    if (isBasicOneToNine(cls.level) && isOwopSubjectName(name)) {
+      appError('VALIDATION', 'Our World Our People (OWOP) is not assessed in Basic 1-9.');
+    }
     const existingSubjects = await ctx.db
       .query('subjects')
       .withIndex('by_classId', (q) => q.eq('classId', cls._id))
@@ -89,6 +95,22 @@ export const create = mutation({
       )
     ) {
       appError('VALIDATION', `A subject named ${name} already exists in this class.`);
+    }
+    let code = (args.code ?? '').trim().toUpperCase();
+    if (code && !/^[A-Z0-9._-]{1,12}$/.test(code)) {
+      appError(
+        'VALIDATION',
+        'Subject code must be 1 to 12 letters, numbers, dots, hyphens or underscores.',
+      );
+    }
+    if (!code)
+      code =
+        name
+          .replace(/[^A-Za-z0-9]/g, '')
+          .slice(0, 3)
+          .toUpperCase() || 'SUB';
+    if (existingSubjects.some((subject) => subject.code.toUpperCase() === code)) {
+      appError('VALIDATION', `A subject with code ${code} already exists in this class.`);
     }
     const components: {
       id?: string;
@@ -131,9 +153,11 @@ export const create = mutation({
       classId: cls._id,
       clientId: newOpaqueId('subject'),
       name,
-      code: name.slice(0, 3).toUpperCase(),
+      code,
       schemeId,
-      includeInOverall: true,
+      includeInOverall: isOwopSubjectName(name)
+        ? cls.owopEnabled === true && (args.includeInOverall ?? true)
+        : (args.includeInOverall ?? true),
       teacherLabel: '',
       createdAt: now,
       updatedAt: now,
@@ -177,13 +201,20 @@ export const update = mutation({
       appError('CONFLICT', 'This subject changed on another device. Reload before saving.');
     }
     const patch: Record<string, unknown> = { updatedAt: nowIso(), revision: subject.revision + 1 };
+    let effectiveName = subject.name;
     if (args.name !== undefined) {
       const name = cleanName(args.name);
       if (!name) appError('VALIDATION', 'Enter a subject name.');
+      if (isBasicOneToNine(cls.level) && isOwopSubjectName(name)) {
+        appError('VALIDATION', 'Our World Our People (OWOP) is not assessed in Basic 1-9.');
+      }
+      effectiveName = name;
       patch.name = name;
       patch.code = name.slice(0, 3).toUpperCase();
     }
-    if (args.includeInOverall !== undefined) patch.includeInOverall = args.includeInOverall;
+    const owopExcluded = isBasicOneToNine(cls.level) && isOwopSubjectName(effectiveName);
+    if (owopExcluded) patch.includeInOverall = false;
+    else if (args.includeInOverall !== undefined) patch.includeInOverall = args.includeInOverall;
     if (args.teacherLabel !== undefined) patch.teacherLabel = args.teacherLabel.trim();
     await ctx.db.patch(subject._id, patch);
     await ctx.db.patch(cls._id, { revision: cls.revision + 1, updatedAt: nowIso() });

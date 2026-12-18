@@ -111,7 +111,10 @@ export function planCollabOperations(
     const old = (previous.learners ?? []).find((row) => row.id === learner.id);
     if (!old) continue;
     const statusChanged = old.status !== learner.status;
-    const fieldsChanged = old.fullName !== learner.fullName || old.gender !== learner.gender;
+    const fieldsChanged =
+      old.fullName !== learner.fullName ||
+      old.gender !== learner.gender ||
+      old.admissionNumber !== learner.admissionNumber;
     if (!statusChanged && !fieldsChanged) continue;
     operations.push({
       entityType: 'learner',
@@ -128,6 +131,12 @@ export function planCollabOperations(
       ...(old.fullName !== learner.fullName ? { fullName: learner.fullName } : {}),
       ...(old.gender !== learner.gender
         ? { gender: learner.gender ?? ('unspecified' as const) }
+        : {}),
+      ...(old.admissionNumber !== learner.admissionNumber && learner.admissionNumber !== undefined
+        ? {
+            admissionNumber: learner.admissionNumber,
+            baseAdmissionNumber: old.admissionNumber ?? null,
+          }
         : {}),
       baseName: old.fullName,
     });

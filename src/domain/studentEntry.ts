@@ -7,6 +7,7 @@
 import type { AssessmentScheme, Learner, Subject, Workspace } from './types';
 import { markKey } from './types';
 import type { BulkMark } from '../data/actions';
+import { canonicalMarkValue, hasAtMostDecimalPlaces } from '../../convex/lib/assessment';
 
 export type ParsedMark = { ok: true; value: number | null } | { ok: false; message: string };
 
@@ -17,10 +18,10 @@ export function parseMarkInput(value: string, max: number): ParsedMark {
   if (!Number.isFinite(numeric)) return { ok: false, message: 'Enter a number.' };
   if (numeric < 0) return { ok: false, message: 'A mark cannot be negative.' };
   if (numeric > max) return { ok: false, message: `Maximum is ${max}.` };
-  if (Math.round(numeric * 100) !== numeric * 100) {
+  if (!hasAtMostDecimalPlaces(numeric, 2)) {
     return { ok: false, message: 'Use at most 2 decimal places.' };
   }
-  return { ok: true, value: numeric };
+  return { ok: true, value: canonicalMarkValue(numeric, 2) };
 }
 
 export function cellIdentity(

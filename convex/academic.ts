@@ -9,6 +9,13 @@ export const createYear = mutation({
     const user = await getViewer(ctx);
     const name = args.name.trim();
     if (!name) appError('VALIDATION', 'Enter an academic year name.');
+    const existingYears = await ctx.db
+      .query('academicYears')
+      .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', user._id))
+      .collect();
+    if (existingYears.some((year) => year.name.trim().toLowerCase() === name.toLowerCase())) {
+      appError('VALIDATION', `An academic year named ${name} already exists.`);
+    }
     const now = nowIso();
     const id = await ctx.db.insert('academicYears', {
       ownerUserId: user._id,
@@ -43,13 +50,20 @@ export const createTerm = mutation({
     }
     const name = args.name.trim();
     if (!name) appError('VALIDATION', 'Enter a term name.');
+    const existingTerms = await ctx.db
+      .query('terms')
+      .withIndex('by_academicYearId', (q) => q.eq('academicYearId', year._id))
+      .collect();
+    if (existingTerms.some((term) => term.name.trim().toLowerCase() === name.toLowerCase())) {
+      appError('VALIDATION', `A term named ${name} already exists in this academic year.`);
+    }
     const now = nowIso();
     const id = await ctx.db.insert('terms', {
       ownerUserId: user._id,
       clientId: newOpaqueId('term'),
       academicYearId: year._id,
       name,
-      sequence: args.sequence ?? 1,
+      sequence: args.sequence ?? existingTerms.length + 1,
       createdAt: now,
       updatedAt: now,
       revision: 1,

@@ -40,6 +40,7 @@ export function createEmptyWorkspace(): Workspace {
     settings: {
       teacherName: '',
       schoolName: '',
+      schoolSubheading: '',
       passThreshold: null,
       defaultSchemeId: scheme.id,
       overallWeighting: 'equal',
@@ -89,6 +90,7 @@ export function normalizeWorkspace(workspace: Workspace): Workspace {
       declineThreshold: workspace.settings?.declineThreshold ?? defaults.declineThreshold,
       lockTimeoutMinutes: workspace.settings?.lockTimeoutMinutes ?? defaults.lockTimeoutMinutes,
       subjectWeights: workspace.settings?.subjectWeights ?? {},
+      schoolSubheading: workspace.settings?.schoolSubheading ?? '',
     },
   };
 }

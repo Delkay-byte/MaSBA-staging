@@ -11,6 +11,8 @@ import type {
 } from './types';
 import { markKey } from './types';
 import { mean, median, rankScores, roundScore } from './ranking';
+import { subjectCountsForOverall, subjectsForCurrentCurriculum } from './owop';
+import { hasAtMostDecimalPlaces } from '../../convex/lib/assessment';
 
 export function schemeCaMax(scheme: AssessmentScheme): number {
   return scheme.components.filter((c) => c.kind === 'ca').reduce((sum, c) => sum + c.max, 0);
@@ -41,8 +43,7 @@ export function validateMarkValue(value: number | null, max: number, decimals = 
   if (!Number.isFinite(value)) return { ok: false, message: 'Enter a number.' };
   if (value < 0) return { ok: false, message: 'A mark cannot be negative.' };
   if (value > max) return { ok: false, message: `Maximum is ${max}.` };
-  const factor = 10 ** decimals;
-  if (Math.round(value * factor) !== value * factor) {
+  if (!hasAtMostDecimalPlaces(value, decimals)) {
     return { ok: false, message: `Use at most ${decimals} decimal places.` };
   }
   return { ok: true };
@@ -176,10 +177,15 @@ export const MIN_SUBJECTS_FOR_OVERALL = 2;
 
 export function computeOverallResults(workspace: Workspace, classId: string): OverallComputation {
   const learners = activeLearners(workspace, classId);
+  const cls = workspace.classes.find((item) => item.id === classId) ?? null;
   const subjects = workspace.subjects.filter(
-    (subject) => subject.classId === classId && subject.includeInOverall,
+    (subject) => subject.classId === classId && subjectCountsForOverall(cls, subject),
   );
   const rankable = subjects.length >= MIN_SUBJECTS_FOR_OVERALL;
+  const policy =
+    workspace.settings.rankingPolicy === 'sum_of_subject_totals'
+      ? 'sum_of_subject_totals'
+      : 'weighted_average';
 
   const perSubject = new Map<string, Map<string, SubjectResult>>();
   for (const subject of subjects) {
@@ -193,12 +199,18 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
     const subjectPercentages: Record<string, number | null> = {};
     const missingSubjectIds: string[] = [];
     const weighted: { value: number; weight: number }[] = [];
+    let totalSum = 0;
+    let totalCounted = 0;
 
     for (const subject of subjects) {
       const subjectResult = perSubject.get(subject.id)?.get(learner.id);
       const percentage = subjectResult?.percentage ?? null;
       subjectPercentages[subject.id] = percentage;
       if (!subjectResult?.complete || percentage === null) missingSubjectIds.push(subject.id);
+      if (subjectResult?.complete && subjectResult.total !== null) {
+        totalSum += subjectResult.total;
+        totalCounted += 1;
+      }
       if (percentage !== null) {
         const weight =
           workspace.settings.overallWeighting === 'custom'
@@ -213,11 +225,13 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
       rankable && weightSum > 0
         ? weighted.reduce((sum, item) => sum + item.value * item.weight, 0) / weightSum
         : null;
+    const total = rankable && totalCounted === subjects.length ? totalSum : null;
 
     return {
       learnerId: learner.id,
       subjectPercentages,
       average,
+      total,
       complete: subjects.length > 0 && missingSubjectIds.length === 0,
       missingSubjectIds,
       provisionalPosition: null,
@@ -225,11 +239,15 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
     };
   });
 
+  const rankScore = (result: OverallResult): number | null =>
+    policy === 'sum_of_subject_totals' ? (result.total ?? null) : result.average;
+
   const provisional = rankable
     ? rankScores(
         results
-          .filter((r): r is OverallResult & { average: number } => r.average !== null)
-          .map((r) => ({ id: r.learnerId, score: r.average })),
+          .map((result) => ({ result, score: rankScore(result) }))
+          .filter((entry): entry is { result: OverallResult; score: number } => entry.score !== null)
+          .map((entry) => ({ id: entry.result.learnerId, score: entry.score })),
       )
     : new Map<string, number>();
   for (const result of results) {
@@ -238,7 +256,9 @@ export function computeOverallResults(workspace: Workspace, classId: string): Ov
 
   const finalReady = rankable && results.length > 0 && results.every((r) => r.complete);
   if (finalReady) {
-    const final = rankScores(results.map((r) => ({ id: r.learnerId, score: r.average ?? 0 })));
+    const final = rankScores(
+      results.map((result) => ({ id: result.learnerId, score: rankScore(result) ?? 0 })),
+    );
     for (const result of results) {
       result.finalPosition = final.get(result.learnerId) ?? null;
     }
@@ -275,7 +295,7 @@ export function computeSubjectSummary(workspace: Workspace, subjectId: string): 
 
 export function computeClassSummary(workspace: Workspace, classId: string): ClassSummary {
   const learners = activeLearners(workspace, classId);
-  const subjects = workspace.subjects.filter((s) => s.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const overall = computeOverallResults(workspace, classId);
   // Only complete results are comparable. A partial total mixes entered marks
   // with blanks and must never lower the class average or pass rate.

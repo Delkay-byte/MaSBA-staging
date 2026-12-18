@@ -16,6 +16,17 @@ import type {
 import { markKey } from '../domain/types';
 import { newId, normalizeName, nowIso } from '../domain/ids';
 import { computeOverallResults, computeSubjectResults } from '../domain/assessment';
+import {
+  cleanAdmissionNumber,
+  findAdmissionConflict,
+  learnerMasterId,
+  validateAdmissionNumberFormat,
+} from '../domain/admissionNumbers';
+import { isBasicOneToNine, isOwopSubjectName, owopCreationError } from '../domain/owop';
+
+function normalizedLabel(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
 
 function mutate(workspace: Workspace, fn: (draft: Workspace) => void): Workspace {
   const draft = structuredClone(workspace);
@@ -59,34 +70,55 @@ export function assertEditable(workspace: Workspace, subjectId: string, classId:
 }
 
 export function createAcademicYear(workspace: Workspace, name: string): Workspace {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter an academic year name.');
+  if (
+    workspace.academicYears.some((year) => normalizedLabel(year.name) === normalizedLabel(trimmed))
+  ) {
+    throw new Error(`An academic year named ${trimmed} already exists.`);
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
     const year: AcademicYear = {
       id: newId('year'),
-      name,
+      name: trimmed,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
     draft.academicYears.push(year);
     draft.settings.activeAcademicYearId = year.id;
-    audit(draft, 'class.create', 'academicYear', year.id, `Created academic year ${name}.`);
+    audit(draft, 'class.create', 'academicYear', year.id, `Created academic year ${trimmed}.`);
   });
 }
 
 export function createTerm(workspace: Workspace, academicYearId: string, name: string): Workspace {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter a term name.');
+  if (!workspace.academicYears.some((year) => year.id === academicYearId)) {
+    throw new Error('Choose an academic year.');
+  }
+  if (
+    workspace.terms.some(
+      (term) =>
+        term.academicYearId === academicYearId &&
+        normalizedLabel(term.name) === normalizedLabel(trimmed),
+    )
+  ) {
+    throw new Error(`A term named ${trimmed} already exists in this academic year.`);
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
     const term: Term = {
       id: newId('term'),
       academicYearId,
-      name,
+      name: trimmed,
       sequence: draft.terms.filter((t) => t.academicYearId === academicYearId).length + 1,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
     draft.terms.push(term);
     draft.settings.activeTermId = term.id;
-    audit(draft, 'term.create', 'term', term.id, `Created term ${name}.`);
+    audit(draft, 'term.create', 'term', term.id, `Created term ${trimmed}.`);
   });
 }
 
@@ -96,19 +128,131 @@ export function createClass(
   name: string,
   level: string,
 ): Workspace {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter a class name.');
+  if (!workspace.terms.some((term) => term.id === termId)) throw new Error('Choose a term.');
+  if (
+    workspace.classes.some(
+      (cls) => cls.termId === termId && normalizedLabel(cls.name) === normalizedLabel(trimmed),
+    )
+  ) {
+    throw new Error(`A class named ${trimmed} already exists in this term.`);
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
     const cls: ClassGroup = {
       id: newId('class'),
       termId,
-      name,
+      name: trimmed,
+      level: level.trim() || trimmed,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    draft.classes.push(cls);
+    draft.settings.activeClassId = cls.id;
+    audit(draft, 'class.create', 'class', cls.id, `Created class ${trimmed}.`);
+  });
+}
+
+export interface ClassSetupInput {
+  academicYearId?: string;
+  newAcademicYearName?: string;
+  termId?: string;
+  newTermName?: string;
+  className: string;
+  level: string;
+}
+
+/**
+ * Creates a class together with its academic year and term in one guided step.
+ * Existing selections are reused; duplicate years, terms or classes are refused.
+ */
+export function createClassSetup(workspace: Workspace, input: ClassSetupInput): Workspace {
+  const className = input.className.trim();
+  if (!className) throw new Error('Enter a class name.');
+  const level = input.level.trim() || className;
+  const newYearName = input.newAcademicYearName?.trim() ?? '';
+  const newTermName = input.newTermName?.trim() ?? '';
+  if (!newYearName && !input.academicYearId) throw new Error('Choose or create an academic year.');
+  if (!newTermName && !input.termId) throw new Error('Choose or create a term.');
+  if (newYearName) {
+    if (
+      workspace.academicYears.some(
+        (year) => normalizedLabel(year.name) === normalizedLabel(newYearName),
+      )
+    ) {
+      throw new Error(
+        `An academic year named ${newYearName} already exists. Choose it in the list instead.`,
+      );
+    }
+  }
+  return mutate(workspace, (draft) => {
+    const timestamp = nowIso();
+    let yearId = input.academicYearId ?? '';
+    if (newYearName) {
+      const year: AcademicYear = {
+        id: newId('year'),
+        name: newYearName,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      draft.academicYears.push(year);
+      yearId = year.id;
+      audit(draft, 'class.create', 'academicYear', year.id, `Created academic year ${year.name}.`);
+    }
+    if (!draft.academicYears.some((year) => year.id === yearId)) {
+      throw new Error('Choose or create an academic year.');
+    }
+    if (newTermName) {
+      if (
+        draft.terms.some(
+          (term) =>
+            term.academicYearId === yearId &&
+            normalizedLabel(term.name) === normalizedLabel(newTermName),
+        )
+      ) {
+        throw new Error(
+          `A term named ${newTermName} already exists in this academic year. Choose it instead.`,
+        );
+      }
+    }
+    let termId = input.termId ?? '';
+    if (newTermName) {
+      const term: Term = {
+        id: newId('term'),
+        academicYearId: yearId,
+        name: newTermName,
+        sequence: draft.terms.filter((term) => term.academicYearId === yearId).length + 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      draft.terms.push(term);
+      termId = term.id;
+      audit(draft, 'term.create', 'term', term.id, `Created term ${term.name}.`);
+    }
+    if (!draft.terms.some((term) => term.id === termId)) {
+      throw new Error('Choose or create a term.');
+    }
+    if (
+      draft.classes.some(
+        (cls) => cls.termId === termId && normalizedLabel(cls.name) === normalizedLabel(className),
+      )
+    ) {
+      throw new Error(`A class named ${className} already exists in this term.`);
+    }
+    const cls: ClassGroup = {
+      id: newId('class'),
+      termId,
+      name: className,
       level,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
     draft.classes.push(cls);
     draft.settings.activeClassId = cls.id;
-    audit(draft, 'class.create', 'class', cls.id, `Created class ${name}.`);
+    draft.settings.activeTermId = termId;
+    draft.settings.activeAcademicYearId = yearId;
+    audit(draft, 'class.create', 'class', cls.id, `Created class ${className}.`);
   });
 }
 
@@ -117,41 +261,80 @@ export function addLearner(
   classId: string,
   fullName: string,
   gender: 'boy' | 'girl',
+  options: { admissionNumber?: string } = {},
 ): Workspace {
   if (!fullName.trim()) throw new Error('A learner needs a name.');
   if (gender !== 'boy' && gender !== 'girl') {
     throw new Error('Choose Boy or Girl before adding a learner.');
   }
+  if (!workspace.classes.some((cls) => cls.id === classId)) throw new Error('Class not found.');
+  let admissionNumber: string | undefined;
+  if (options.admissionNumber !== undefined) {
+    const issue = validateAdmissionNumberFormat(options.admissionNumber);
+    if (issue) throw new Error(issue);
+    admissionNumber = cleanAdmissionNumber(options.admissionNumber);
+  }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
+    const id = newId('learner');
+    if (admissionNumber) {
+      const conflict = findAdmissionConflict(draft, admissionNumber, { classId, masterId: id });
+      if (conflict) {
+        throw new Error(
+          `Admission number ${admissionNumber} is already used by ${conflict.fullName}.`,
+        );
+      }
+    }
     const learner: Learner = {
-      id: newId('learner'),
+      id,
       classId,
-      fullName: fullName.trim(),
+      fullName: fullName.trim().replace(/\s+/g, ' '),
       normalizedName: normalizeName(fullName),
-      masterId: '',
+      masterId: id,
+      ...(admissionNumber ? { admissionNumber } : {}),
       gender,
       status: 'active',
       createdAt: timestamp,
       updatedAt: timestamp,
     };
-    learner.masterId = learner.id;
     draft.learners.push(learner);
-    audit(draft, 'learner.create', 'learner', learner.id, `Added learner ${learner.fullName}.`);
+    audit(
+      draft,
+      'learner.create',
+      'learner',
+      learner.id,
+      `Added learner ${learner.fullName}${admissionNumber ? ` (admission ${admissionNumber})` : ''}.`,
+    );
   });
 }
 
 export function updateLearner(
   workspace: Workspace,
   learnerId: string,
-  patch: Partial<Pick<Learner, 'fullName' | 'status' | 'gender'>>,
+  patch: Partial<Pick<Learner, 'fullName' | 'status' | 'gender' | 'admissionNumber'>>,
 ): Workspace {
   return mutate(workspace, (draft) => {
     const learner = draft.learners.find((l) => l.id === learnerId);
     if (!learner) throw new Error('Learner not found.');
     if (patch.fullName !== undefined) {
-      learner.fullName = patch.fullName.trim();
-      learner.normalizedName = normalizeName(patch.fullName);
+      const trimmed = patch.fullName.trim().replace(/\s+/g, ' ');
+      if (!trimmed) throw new Error('A learner needs a name.');
+      learner.fullName = trimmed;
+      learner.normalizedName = normalizeName(trimmed);
+    }
+    if (patch.admissionNumber !== undefined) {
+      const issue = validateAdmissionNumberFormat(patch.admissionNumber);
+      if (issue) throw new Error(issue);
+      const cleaned = cleanAdmissionNumber(patch.admissionNumber);
+      const conflict = findAdmissionConflict(draft, cleaned, {
+        excludeLearnerId: learner.id,
+        masterId: learnerMasterId(learner),
+        classId: learner.classId,
+      });
+      if (conflict) {
+        throw new Error(`Admission number ${cleaned} is already used by ${conflict.fullName}.`);
+      }
+      learner.admissionNumber = cleaned;
     }
     if (patch.status) learner.status = patch.status;
     if (patch.gender) learner.gender = patch.gender;
@@ -173,14 +356,25 @@ function assertValidScheme(
   if (!(scheme.examScaleMax > 0)) throw new Error('The examination scale maximum is invalid.');
 }
 
+export interface AddSubjectOptions {
+  code?: string;
+  includeInOverall?: boolean;
+  assignedToMe?: boolean;
+}
+
 export function addSubject(
   workspace: Workspace,
   classId: string,
   name: string,
   schemeId?: string,
+  options: AddSubjectOptions = {},
 ): Workspace {
-  const trimmed = name.trim();
+  const trimmed = name.trim().replace(/\s+/g, ' ');
   if (!trimmed) throw new Error('Enter a subject name.');
+  const cls = workspace.classes.find((item) => item.id === classId);
+  if (!cls) throw new Error('Class not found.');
+  const owopIssue = owopCreationError(cls.level, trimmed);
+  if (owopIssue) throw new Error(owopIssue);
   if (
     workspace.subjects.some(
       (subject) =>
@@ -188,6 +382,24 @@ export function addSubject(
     )
   ) {
     throw new Error(`A subject named ${trimmed} already exists in this class and term.`);
+  }
+  const requestedCode = (options.code ?? '').trim().toUpperCase();
+  if (requestedCode && !/^[A-Z0-9._-]{1,12}$/.test(requestedCode)) {
+    throw new Error('Subject code must be 1 to 12 letters, numbers, dots, hyphens or underscores.');
+  }
+  const code =
+    requestedCode ||
+    trimmed
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() ||
+    'SUB';
+  if (
+    workspace.subjects.some(
+      (subject) => subject.classId === classId && subject.code.toUpperCase() === code,
+    )
+  ) {
+    throw new Error(`A subject with code ${code} already exists in this class.`);
   }
   return mutate(workspace, (draft) => {
     const timestamp = nowIso();
@@ -210,10 +422,12 @@ export function addSubject(
       id: newId('subject'),
       classId,
       name: trimmed,
-      code: trimmed.slice(0, 3).toUpperCase(),
+      code,
       schemeId: scheme.id,
-      includeInOverall: true,
-      assignedToMe: true,
+      includeInOverall: isOwopSubjectName(trimmed)
+        ? cls.owopEnabled === true && (options.includeInOverall ?? true)
+        : (options.includeInOverall ?? true),
+      assignedToMe: options.assignedToMe ?? true,
       teacherLabel: '',
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -248,7 +462,13 @@ export function updateSubject(
       subject.code = trimmed.slice(0, 3).toUpperCase();
     }
     if (patch.assignedToMe !== undefined) subject.assignedToMe = patch.assignedToMe;
-    if (patch.includeInOverall !== undefined) subject.includeInOverall = patch.includeInOverall;
+    if (patch.includeInOverall !== undefined) {
+      const cls = draft.classes.find((item) => item.id === subject.classId);
+      subject.includeInOverall =
+        cls && isBasicOneToNine(cls.level) && isOwopSubjectName(subject.name)
+          ? false
+          : patch.includeInOverall;
+    }
     if (patch.teacherLabel !== undefined) subject.teacherLabel = patch.teacherLabel.trim();
     subject.updatedAt = nowIso();
     audit(
@@ -283,6 +503,13 @@ export function updateScheme(
   });
 }
 
+function assertAssessableSubject(workspace: Workspace, subject: Subject): void {
+  const cls = workspace.classes.find((item) => item.id === subject.classId);
+  if (cls && isBasicOneToNine(cls.level) && isOwopSubjectName(subject.name)) {
+    throw new Error('Our World Our People (OWOP) is not assessed in Basic 1-9.');
+  }
+}
+
 export function setMark(
   workspace: Workspace,
   subjectId: string,
@@ -295,6 +522,7 @@ export function setMark(
     const scheme = draft.schemes.find((s) => s.id === subject?.schemeId);
     const component = scheme?.components.find((c) => c.id === componentId);
     if (!subject || !component) throw new Error('Mark target not found.');
+    assertAssessableSubject(draft, subject);
     assertEditable(draft, subjectId, subject.classId);
     if (value !== null && (value < 0 || value > component.max)) {
       throw new Error(`Mark must be between 0 and ${component.max}.`);
@@ -332,6 +560,7 @@ export function setMarksBulk(workspace: Workspace, marks: BulkMark[]): Workspace
       const scheme = draft.schemes.find((s) => s.id === subject?.schemeId);
       const component = scheme?.components.find((c) => c.id === mark.componentId);
       if (!subject || !component) continue;
+      assertAssessableSubject(draft, subject);
       assertEditable(draft, mark.subjectId, subject.classId);
       if (mark.value !== null && (mark.value < 0 || mark.value > component.max)) continue;
       draft.marks[markKey(mark.subjectId, mark.learnerId, mark.componentId)] = {
@@ -417,6 +646,22 @@ export function updateSettings(
   return mutate(workspace, (draft) => {
     draft.settings = { ...draft.settings, ...patch };
     audit(draft, 'settings.update', 'settings', 'settings', 'Updated application settings.');
+  });
+}
+
+/** Records an official Order of Merit issue in the workspace audit trail. */
+export function recordOrderOfMeritIssue(
+  workspace: Workspace,
+  input: { issueId: string; version: number; issueDate: string; reason?: string },
+): Workspace {
+  return mutate(workspace, (draft) => {
+    audit(
+      draft,
+      'orderOfMerit.issue',
+      'orderOfMerit',
+      input.issueId,
+      `Issued Order of Merit version ${input.version} dated ${input.issueDate}${input.reason ? ` (${input.reason})` : ''}.`,
+    );
   });
 }
 
@@ -625,6 +870,7 @@ export function reuseClassStructure(
       termId: term.id,
       name: options.className || sourceClass.name,
       level: sourceClass.level,
+      ...(sourceClass.owopEnabled !== undefined ? { owopEnabled: sourceClass.owopEnabled } : {}),
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -662,6 +908,10 @@ export function reuseClassStructure(
         id: newId('subject'),
         classId: cls.id,
         schemeId,
+        includeInOverall:
+          isBasicOneToNine(cls.level) && isOwopSubjectName(subject.name)
+            ? false
+            : subject.includeInOverall,
         createdAt: timestamp,
         updatedAt: timestamp,
       });

@@ -195,6 +195,12 @@ export async function getConflict(operationId: string): Promise<SyncConflict | u
   return stored ? unseal(stored, 'conflicts') : undefined;
 }
 
+/** Removes one conflict record (used only by targeted local cleanup). */
+export async function deleteConflictRecord(operationId: string): Promise<void> {
+  const database = await db();
+  await database.delete('conflicts', operationId);
+}
+
 /** Every conflict record, including resolved ones kept for recovery. */
 export async function listAllConflicts(): Promise<SyncConflict[]> {
   const database = await db();

@@ -9,6 +9,7 @@ import {
 } from './lib/authz';
 import { nowIso } from './lib/defaults';
 import { computeOverallResults, computeSubjectResults } from './lib/assessment';
+import { subjectsForOverall } from './lib/owop';
 
 export const subjectResults = query({
   args: { subjectId: v.id('subjects') },
@@ -158,10 +159,13 @@ export const finalizeOverall = mutation({
     }
 
     // Capture the term snapshot used for historical comparisons.
-    const subjects = await ctx.db
-      .query('subjects')
-      .withIndex('by_classId', (q) => q.eq('classId', cls._id))
-      .collect();
+    const subjects = subjectsForOverall(
+      cls,
+      await ctx.db
+        .query('subjects')
+        .withIndex('by_classId', (q) => q.eq('classId', cls._id))
+        .collect(),
+    );
     const subjectMaps = new Map<string, Map<string, number | null>>();
     for (const subject of subjects) {
       const results = await computeSubjectResults(ctx, subject);

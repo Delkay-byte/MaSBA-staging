@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSyntheticWorkbook } from './workbook';
+import { createClassWithRoster, importWorkbook as importMarksWorkbook } from './app';
 
 async function enterApp(page: Page) {
   await page.goto('/');
@@ -10,11 +10,8 @@ async function enterApp(page: Page) {
 }
 
 async function importWorkbook(page: Page) {
-  await page.goto('/#/import');
-  await page.locator('input[type=file]').setInputFiles(createSyntheticWorkbook());
-  await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /Import reviewed data/i }).click();
-  await expect(page).toHaveURL(/#\/marks/);
+  await createClassWithRoster(page);
+  await importMarksWorkbook(page);
 }
 
 /** Seeds one synthetic snapshot conflict directly into the offline stores. */

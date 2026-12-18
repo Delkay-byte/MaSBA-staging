@@ -9,6 +9,12 @@ import {
 } from './lib/authz';
 import { cleanName, newOpaqueId, normalizeName, nowIso } from './lib/defaults';
 import { recomputeClassResults } from './lib/assessment';
+import {
+  cleanAdmissionNumber,
+  normalizeAdmissionNumber,
+  syncLearnerAdmissionNumber,
+  validateAdmissionNumberFormat,
+} from './lib/admissionNumbers';
 
 const gender = v.union(v.literal('boy'), v.literal('girl'), v.literal('unspecified'));
 const learnerStatus = v.union(v.literal('active'), v.literal('inactive'), v.literal('transferred'));
@@ -32,6 +38,7 @@ export const create = mutation({
     fullName: v.string(),
     gender: v.optional(gender),
     masterId: v.optional(v.string()),
+    admissionNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const user = await getViewer(ctx);
@@ -39,6 +46,12 @@ export const create = mutation({
     const fullName = cleanName(args.fullName);
     if (!fullName) appError('VALIDATION', 'Enter the learner name.');
     if (fullName.length > 160) appError('VALIDATION', 'Learner name is too long.');
+    let admissionNumber: string | undefined;
+    if (args.admissionNumber !== undefined) {
+      const formatIssue = validateAdmissionNumberFormat(args.admissionNumber);
+      if (formatIssue) appError('VALIDATION', formatIssue);
+      admissionNumber = cleanAdmissionNumber(args.admissionNumber);
+    }
     const masterId = args.masterId?.trim() || newOpaqueId('person');
     const existing = await ctx.db
       .query('learners')
@@ -52,12 +65,25 @@ export const create = mutation({
       masterId,
       fullName,
       normalizedName: normalizeName(fullName),
+      ...(admissionNumber
+        ? {
+            admissionNumber,
+            admissionNumberNormalized: normalizeAdmissionNumber(admissionNumber),
+          }
+        : {}),
       gender: args.gender ?? 'unspecified',
       status: 'active',
       createdBy: user._id,
       createdAt: now,
       updatedAt: now,
       revision: 1,
+    });
+    await syncLearnerAdmissionNumber(ctx, {
+      ownerUserId: cls.ownerUserId,
+      classId: cls._id,
+      learnerId,
+      masterId,
+      admissionNumber,
     });
     await ctx.db.patch(cls._id, { revision: cls.revision + 1, updatedAt: now });
     await writeAudit(ctx, {
@@ -66,7 +92,7 @@ export const create = mutation({
       action: 'learner.create',
       entityType: 'learner',
       entityId: learnerId,
-      summary: `Added learner ${fullName}.`,
+      summary: `Added learner ${fullName}${admissionNumber ? ` (admission ${admissionNumber})` : ''}.`,
     });
     await recomputeClassResults(ctx, cls._id);
     return learnerId;
@@ -79,6 +105,7 @@ export const update = mutation({
     fullName: v.optional(v.string()),
     gender: v.optional(gender),
     status: v.optional(learnerStatus),
+    admissionNumber: v.optional(v.string()),
     expectedRevision: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -97,9 +124,25 @@ export const update = mutation({
       patch.fullName = fullName;
       patch.normalizedName = normalizeName(fullName);
     }
+    if (args.admissionNumber !== undefined) {
+      const formatIssue = validateAdmissionNumberFormat(args.admissionNumber);
+      if (formatIssue) appError('VALIDATION', formatIssue);
+      const admissionNumber = cleanAdmissionNumber(args.admissionNumber);
+      patch.admissionNumber = admissionNumber;
+      patch.admissionNumberNormalized = normalizeAdmissionNumber(admissionNumber);
+    }
     if (args.gender !== undefined) patch.gender = args.gender;
     if (args.status !== undefined) patch.status = args.status;
     await ctx.db.patch(learner._id, patch);
+    if (args.admissionNumber !== undefined) {
+      await syncLearnerAdmissionNumber(ctx, {
+        ownerUserId: cls.ownerUserId,
+        classId: cls._id,
+        learnerId: learner._id,
+        masterId: learner.masterId,
+        admissionNumber: patch.admissionNumber as string,
+      });
+    }
     await ctx.db.patch(cls._id, { revision: cls.revision + 1, updatedAt: nowIso() });
     await writeAudit(ctx, {
       classId: cls._id,
@@ -108,6 +151,7 @@ export const update = mutation({
       entityType: 'learner',
       entityId: learner._id,
       summary: `Updated learner ${(patch.fullName as string | undefined) ?? learner.fullName}.`,
+      changedFields: Object.keys(patch).filter((key) => key !== 'updatedAt' && key !== 'revision'),
     });
     await recomputeClassResults(ctx, cls._id);
     return { revision: learner.revision + 1 };

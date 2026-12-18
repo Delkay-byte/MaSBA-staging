@@ -75,7 +75,13 @@ describe('private recovery export', () => {
       operations: 3,
       conflicts: 2,
       resolvedConflicts: 1,
+      reportFields: 0,
+      pendingReportOperations: 0,
+      signatures: 0,
+      issuedReports: 0,
+      issuedPdfArtifactsIncluded: 0,
     });
+    expect(file.manifest.includes.reporting).toBe(true);
     expect(file.manifest.includes.credentials).toBe(false);
     const json = JSON.stringify(file);
     expect(json).not.toMatch(/ya29|access_token|refresh_token|passphrase|vaultKey/i);
@@ -117,7 +123,13 @@ describe('private recovery export', () => {
     const first = await restoreRecoveryExport(file, async (workspace) => {
       restored = workspace;
     });
-    expect(first).toEqual({ operations: 3, conflicts: 2 });
+    expect(first).toMatchObject({
+      operations: 3,
+      conflicts: 2,
+      reportFields: 0,
+      reportOperations: 0,
+      issuedReports: 0,
+    });
     expect(restored!.learners).toHaveLength(2);
     expect(await listOperations()).toHaveLength(3);
     expect(await listAllConflicts()).toHaveLength(2);

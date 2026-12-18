@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Eye,
+  FileText,
   HelpCircle,
   MessageSquare,
   Table2,
@@ -62,11 +63,16 @@ export function SubjectTeacherDashboard({ readOnly = false }: { readOnly?: boole
               : 'Enter your subject results, upload your workbook and submit when they are complete.'}
           </p>
         </div>
-        {!readOnly ? (
-          <Link className="btn btn-primary btn-lg" to="/subjects" aria-label="Open My subjects">
-            <ClipboardList size={17} /> My subjects
+        <div className="row dashboard-hero-actions">
+          {!readOnly ? (
+            <Link className="btn btn-primary btn-lg" to="/subjects" aria-label="Open My subjects">
+              <ClipboardList size={17} /> My subjects
+            </Link>
+          ) : null}
+          <Link className="btn" to="/reports">
+            <FileText size={15} /> {readOnly ? 'View official reports' : 'Official reports'}
           </Link>
-        ) : null}
+        </div>
       </div>
 
       <div className="grid grid-2 mt-4">

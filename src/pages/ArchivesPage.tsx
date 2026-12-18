@@ -19,7 +19,10 @@ import {
   inspectRecoveryExport,
   type RecoveryPreview,
 } from '../domain/recoveryExport';
-import { restoreRecoveryExport } from '../offline/recoveryRestore';
+import {
+  collectReportingDataForWorkspace,
+  restoreRecoveryExport,
+} from '../offline/recoveryRestore';
 import { getSyncMetadata, listAllConflicts, listOperations } from '../offline/offlineDb';
 import { replaceWorkspace } from '../data/actions';
 import { downloadTextFile, safeFilename } from '../domain/csv';
@@ -105,11 +108,13 @@ export function ArchivesPage() {
         listAllConflicts(),
         getSyncMetadata(),
       ]);
+      const reporting = await collectReportingDataForWorkspace(workspace);
       const file = await createRecoveryExport({
         workspace,
         operations,
         conflicts,
         syncMetadata,
+        reporting,
         release: import.meta.env.VITE_APP_RELEASE ?? 'masba@local',
       });
       downloadTextFile(
@@ -118,7 +123,7 @@ export function ArchivesPage() {
         'application/json',
       );
       toast(
-        `Recovery export downloaded: ${file.operations.length} pending operation(s), ${file.conflicts.length} conflict record(s). Keep it private.`,
+        `Recovery export downloaded: ${file.operations.length} mark operation(s), ${file.conflicts.length} conflict record(s), ${file.manifest.counts.reportFields} report field set(s), ${file.manifest.counts.issuedReports} issued report(s). Keep it private.`,
         'success',
       );
     } catch (error) {
@@ -142,7 +147,7 @@ export function ArchivesPage() {
         );
       });
       toast(
-        `Recovery export restored: workspace, ${result.operations} operation(s), ${result.conflicts} conflict record(s). Nothing was pushed.`,
+        `Recovery export restored: workspace, ${result.operations} mark operation(s), ${result.reportFields} report field set(s), ${result.reportOperations} report operation(s), ${result.issuedReports} issued report(s). ${result.skippedOlderRecords} newer record(s) kept. Nothing was pushed.`,
         'success',
       );
       setRecoveryPreview(null);
@@ -705,8 +710,13 @@ export function ArchivesPage() {
                 {recoveryPreview.manifest.counts.marks} marks ·{' '}
                 {recoveryPreview.manifest.counts.operations} pending operation(s) ·{' '}
                 {recoveryPreview.manifest.counts.conflicts} conflict record(s),{' '}
-                {recoveryPreview.manifest.counts.resolvedConflicts} resolved
+                {recoveryPreview.manifest.counts.resolvedConflicts} resolved ·{' '}
+                {recoveryPreview.manifest.counts.reportFields} report field set(s) ·{' '}
+                {recoveryPreview.manifest.counts.issuedReports} issued report(s)
               </p>
+            ) : null}
+            {recoveryPreview.file?.reporting ? (
+              <p className="hint">{recoveryPreview.file.reporting.protectedArtifactGuidance}</p>
             ) : null}
             <p className="hint">
               The current workspace is kept as the device recovery copy. Existing outbox rows with

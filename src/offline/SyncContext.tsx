@@ -7,6 +7,7 @@ import { CollabEngine } from './collabEngine';
 import { planCollabOperations } from './collabOps';
 import { setMark } from '../data/actions';
 import { SyncContext } from './contexts';
+import { startReportOutbox } from './reportOutbox';
 import { useToast } from '../app/hooks';
 import { SharedClassesProvider } from '../cloud/SharedClassesProvider';
 
@@ -102,7 +103,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
     });
     void collab.initialize();
+    const stopReportOutbox = startReportOutbox();
     return () => {
+      stopReportOutbox();
       store.setChangeListener(null);
       engine.dispose();
       collab.dispose();

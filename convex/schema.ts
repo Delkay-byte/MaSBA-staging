@@ -75,6 +75,8 @@ export default defineSchema({
     termId: v.id('terms'),
     name: v.string(),
     level: v.string(),
+    /** Nursery/KG opt-in for OWOP. Ignored for Basic 1-9 by curriculum policy. */
+    owopEnabled: v.optional(v.boolean()),
     ...timestamps,
   })
     .index('by_termId', ['termId'])
@@ -125,6 +127,9 @@ export default defineSchema({
     masterId: v.string(),
     fullName: v.string(),
     normalizedName: v.string(),
+    /** Stable school admission/roll number. Optional for legacy learners. */
+    admissionNumber: v.optional(v.string()),
+    admissionNumberNormalized: v.optional(v.string()),
     gender: v.union(v.literal('boy'), v.literal('girl'), v.literal('unspecified')),
     status: v.union(v.literal('active'), v.literal('inactive'), v.literal('transferred')),
     createdBy: v.id('users'),
@@ -132,7 +137,40 @@ export default defineSchema({
   })
     .index('by_classId', ['classId'])
     .index('by_classId_masterId', ['classId', 'masterId'])
-    .index('by_classId_clientId', ['classId', 'clientId']),
+    .index('by_classId_admissionNumber', ['classId', 'admissionNumber'])
+    .index('by_classId_clientId', ['classId', 'clientId'])
+    .index('by_classId_admissionNumberNormalized', ['classId', 'admissionNumberNormalized']),
+
+  /**
+   * Authoritative, collision-safe admission-number sequence per school account,
+   * prefix and generation date. Convex mutations are serializable, so a
+   * concurrent reservation always receives a distinct sequence.
+   */
+  admissionSequences: defineTable({
+    ownerUserId: v.id('users'),
+    prefix: v.string(),
+    dateKey: v.string(),
+    lastSequence: v.number(),
+    updatedAt: v.string(),
+  }).index('by_ownerUserId_prefix_dateKey', ['ownerUserId', 'prefix', 'dateKey']),
+
+  /**
+   * School-scoped admission-number registry. The same learner identity
+   * (masterId) may keep its admission number across promoted classes, while a
+   * different learner in the same school cannot reuse it.
+   */
+  admissionNumbers: defineTable({
+    ownerUserId: v.id('users'),
+    classId: v.id('classes'),
+    learnerId: v.id('learners'),
+    masterId: v.string(),
+    admissionNumber: v.string(),
+    normalizedValue: v.string(),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_ownerUserId_normalizedValue', ['ownerUserId', 'normalizedValue'])
+    .index('by_learnerId', ['learnerId']),
 
   assessmentSchemes: defineTable({
     classId: v.id('classes'),
@@ -221,6 +259,7 @@ export default defineSchema({
     classId: v.id('classes'),
     learnerId: v.id('learners'),
     average: v.union(v.number(), v.null()),
+    total: v.union(v.number(), v.null()),
     complete: v.boolean(),
     missingSubjectIds: v.array(v.string()),
     provisionalPosition: v.union(v.number(), v.null()),
@@ -389,6 +428,8 @@ export default defineSchema({
     entityType: v.string(),
     entityId: v.string(),
     summary: v.string(),
+    changedFields: v.optional(v.array(v.string())),
+    detailsJson: v.optional(v.string()),
     operationId: v.optional(v.string()),
     at: v.string(),
   })
@@ -452,4 +493,119 @@ export default defineSchema({
     note: v.string(),
     createdAt: v.string(),
   }).index('by_userId', ['userId']),
+
+  /** Per-learner, per-term report completion fields. Single-record writes only. */
+  reportFields: defineTable({
+    classId: v.id('classes'),
+    termId: v.id('terms'),
+    learnerId: v.id('learners'),
+    userId: v.id('users'),
+    attendance: v.string(),
+    outOf: v.string(),
+    attitudeConduct: v.string(),
+    interest: v.string(),
+    classTeacherRemarks: v.string(),
+    promotedTo: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_classId_termId_learnerId', ['classId', 'termId', 'learnerId'])
+    .index('by_userId', ['userId']),
+
+  /** Head Teacher signature versions. Exactly one is active per class. */
+  headSignatures: defineTable({
+    classId: v.id('classes'),
+    version: v.number(),
+    dataUrl: v.string(),
+    mimeType: v.literal('image/png'),
+    width: v.number(),
+    height: v.number(),
+    sizeBytes: v.number(),
+    active: v.boolean(),
+    uploadedBy: v.id('users'),
+    uploadedAt: v.string(),
+    replacedReason: v.optional(v.string()),
+    schoolAuthorizationConfirmed: v.optional(v.boolean()),
+  })
+    .index('by_classId_active', ['classId', 'active'])
+    .index('by_classId_version', ['classId', 'version']),
+
+  /** Frozen issued reports. No update mutation: corrections are reissues. */
+  issuedReports: defineTable({
+    classId: v.id('classes'),
+    termId: v.id('terms'),
+    learnerId: v.id('learners'),
+    reportId: v.string(),
+    version: v.number(),
+    previousReportId: v.optional(v.string()),
+    state: v.literal('issued'),
+    snapshotJson: v.string(),
+    checksum: v.string(),
+    templateVersion: v.string(),
+    badgeVersion: v.string(),
+    signatureVersion: v.string(),
+    reason: v.optional(v.string()),
+    issuedBy: v.id('users'),
+    issuedAt: v.string(),
+  })
+    .index('by_classId_termId_learnerId', ['classId', 'termId', 'learnerId'])
+    .index('by_classId_issuedAt', ['classId', 'issuedAt'])
+    .index('by_reportId', ['reportId']),
+
+  /**
+   * Immutable PDF artifact for an issued report, stored in bounded chunks.
+   * Artifacts are served only through an authorised Convex query, never a
+   * public URL. No update mutation exists; a reissue gets a new report ID.
+   */
+  issuedReportArtifacts: defineTable({
+    reportId: v.string(),
+    chunkIndex: v.number(),
+    data: v.string(),
+    mimeType: v.literal('application/pdf'),
+    byteLength: v.number(),
+    checksum: v.string(),
+    createdAt: v.string(),
+  })
+    .index('by_reportId', ['reportId'])
+    .index('by_reportId_chunkIndex', ['reportId', 'chunkIndex']),
+
+  /**
+   * School identity for one workspace owner. Deliberately separate from
+   * teacherProfiles: the school is not the teacher's personal account.
+   */
+  schoolProfiles: defineTable({
+    ownerUserId: v.id('users'),
+    schoolName: v.string(),
+    schoolSubheading: v.string(),
+    /** School-level ranking rule. Missing means the original weighted average. */
+    rankingPolicy: v.optional(
+      v.union(v.literal('weighted_average'), v.literal('sum_of_subject_totals')),
+    ),
+    updatedBy: v.id('users'),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  }).index('by_ownerUserId', ['ownerUserId']),
+
+  /** Frozen official Order of Merit issues. Corrections are new versions. */
+  orderOfMeritIssues: defineTable({
+    classId: v.id('classes'),
+    termId: v.id('terms'),
+    issueId: v.string(),
+    version: v.number(),
+    previousIssueId: v.optional(v.string()),
+    state: v.literal('issued'),
+    issueDate: v.string(),
+    snapshotJson: v.string(),
+    checksum: v.string(),
+    templateVersion: v.string(),
+    resultSignature: v.string(),
+    reason: v.optional(v.string()),
+    /** Protected Convex storage artifact: exact PDF bytes for this version. */
+    pdfStorageId: v.optional(v.id('_storage')),
+    pdfChecksum: v.optional(v.string()),
+    pdfSizeBytes: v.optional(v.number()),
+    issuedBy: v.id('users'),
+    issuedAt: v.string(),
+  })
+    .index('by_classId_termId', ['classId', 'termId'])
+    .index('by_issueId', ['issueId']),
 });

@@ -171,6 +171,8 @@ export async function writeAudit(
     entityType: string;
     entityId: string;
     summary: string;
+    changedFields?: string[];
+    detailsJson?: string;
     operationId?: string;
   },
 ): Promise<void> {

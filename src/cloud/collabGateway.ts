@@ -15,6 +15,7 @@ const membersRef = makeFunctionReference<'query'>('invitations:listMembers');
 const bootstrapRef = makeFunctionReference<'mutation'>('users:bootstrap');
 const inviteRef = makeFunctionReference<'mutation'>('invitations:invite');
 const assignRef = makeFunctionReference<'mutation'>('subjects:assignTeacher');
+const reserveAdmissionRef = makeFunctionReference<'mutation'>('admissionNumbers:reserve');
 const noticesRef = makeFunctionReference<'query'>('notifications:listMine');
 const meRef = makeFunctionReference<'query'>('users:me');
 
@@ -167,6 +168,11 @@ export interface CollabGateway {
   finalizeSubject(subjectId: string, note?: string): Promise<void>;
   finalizeOverall(classId: string, note?: string): Promise<void>;
   reopenFinalization(finalizationId: string, note: string): Promise<void>;
+  reserveAdmissionNumbers(
+    prefix: string,
+    dateKey: string,
+    count: number,
+  ): Promise<{ admissionNumbers: string[]; prefix: string; dateKey: string }>;
 }
 
 function classify(error: unknown): Error {
@@ -309,6 +315,18 @@ export function createCollabGateway(): CollabGateway | null {
           finalizationId: finalizationId as never,
           note,
         });
+      } catch (error) {
+        throw classify(error);
+      }
+    },
+    async reserveAdmissionNumbers(prefix, dateKey, count) {
+      authenticate();
+      try {
+        return (await client.mutation(reserveAdmissionRef, {
+          prefix,
+          dateKey,
+          count,
+        })) as { admissionNumbers: string[]; prefix: string; dateKey: string };
       } catch (error) {
         throw classify(error);
       }

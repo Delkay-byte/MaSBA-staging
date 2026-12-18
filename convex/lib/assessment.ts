@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { subjectsForOverall } from './owop';
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -28,13 +29,32 @@ export function rankScores(inputs: { id: string; score: number }[]): Map<string,
   return positions;
 }
 
+/**
+ * True when a numeric value is an exact multiple of 10^-decimals, allowing
+ * only the harmless binary floating-point representation error introduced by
+ * JavaScript numbers (for example 12.3 * 100 = 1230.0000000000002).
+ */
+export function hasAtMostDecimalPlaces(value: number, decimals = 2): boolean {
+  if (!Number.isFinite(value)) return false;
+  const factor = 10 ** decimals;
+  const scaled = value * factor;
+  const nearest = Math.round(scaled);
+  const tolerance = Math.max(1, Math.abs(scaled)) * Number.EPSILON * 16;
+  return Math.abs(scaled - nearest) <= tolerance;
+}
+
+/** Canonical numeric value for an already-valid mark (removes binary noise). */
+export function canonicalMarkValue(value: number, decimals = 2): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
 export function validateMarkValue(value: number | null, max: number, decimals = 2): string | null {
   if (value === null) return null;
   if (!Number.isFinite(value)) return 'Enter a number.';
   if (value < 0) return 'A mark cannot be negative.';
   if (value > max) return `Maximum is ${max}.`;
-  const factor = 10 ** decimals;
-  if (Math.round(value * factor) !== value * factor) {
+  if (!hasAtMostDecimalPlaces(value, decimals)) {
     return `Use at most ${decimals} decimal places.`;
   }
   return null;
@@ -163,6 +183,7 @@ export async function computeSubjectResults(
 export interface ComputedOverallResult {
   learnerId: Id<'learners'>;
   average: number | null;
+  total: number | null;
   complete: boolean;
   missingSubjectIds: string[];
   provisionalPosition: number | null;
@@ -180,6 +201,7 @@ export interface OverallComputation {
 export async function computeOverallResults(
   ctx: Ctx,
   classId: Id<'classes'>,
+  rankingPolicy: 'weighted_average' | 'sum_of_subject_totals' = 'weighted_average',
 ): Promise<OverallComputation> {
   const learners = (
     await ctx.db
@@ -187,12 +209,14 @@ export async function computeOverallResults(
       .withIndex('by_classId', (q) => q.eq('classId', classId))
       .collect()
   ).filter((learner) => learner.status === 'active');
-  const subjects = (
+  const cls = await ctx.db.get(classId);
+  const subjects = subjectsForOverall(
+    cls,
     await ctx.db
       .query('subjects')
       .withIndex('by_classId', (q) => q.eq('classId', classId))
-      .collect()
-  ).filter((subject) => subject.includeInOverall);
+      .collect(),
+  );
 
   const perSubject = new Map<string, Map<string, ComputedSubjectResult>>();
   for (const subject of subjects) {
@@ -208,10 +232,16 @@ export async function computeOverallResults(
   const results: ComputedOverallResult[] = learners.map((learner) => {
     const missingSubjectIds: string[] = [];
     const percentages: number[] = [];
+    let totalSum = 0;
+    let totalCounted = 0;
     for (const subject of subjects) {
       const subjectResult = perSubject.get(subject._id)?.get(learner._id);
       if (!subjectResult?.complete || subjectResult.percentage === null) {
         missingSubjectIds.push(subject._id);
+      }
+      if (subjectResult?.complete && subjectResult.total !== null && subjectResult.total !== undefined) {
+        totalSum += subjectResult.total;
+        totalCounted += 1;
       }
       if (subjectResult?.percentage !== null && subjectResult?.percentage !== undefined) {
         percentages.push(subjectResult.percentage);
@@ -221,9 +251,11 @@ export async function computeOverallResults(
       rankable && percentages.length
         ? percentages.reduce((sum, value) => sum + value, 0) / percentages.length
         : null;
+    const total = rankable && totalCounted === subjects.length ? totalSum : null;
     return {
       learnerId: learner._id,
       average,
+      total,
       complete: subjects.length > 0 && missingSubjectIds.length === 0,
       missingSubjectIds,
       provisionalPosition: null,
@@ -231,14 +263,15 @@ export async function computeOverallResults(
     };
   });
 
+  const rankScore = (result: ComputedOverallResult): number | null =>
+    rankingPolicy === 'sum_of_subject_totals' ? (result.total ?? null) : result.average;
+
   if (rankable) {
     const provisional = rankScores(
       results
-        .filter(
-          (result): result is ComputedOverallResult & { average: number } =>
-            result.average !== null,
-        )
-        .map((result) => ({ id: result.learnerId, score: result.average })),
+        .map((result) => ({ result, score: rankScore(result) }))
+        .filter((entry): entry is { result: ComputedOverallResult; score: number } => entry.score !== null)
+        .map((entry) => ({ id: entry.result.learnerId, score: entry.score })),
     );
     for (const result of results) {
       result.provisionalPosition = provisional.get(result.learnerId) ?? null;
@@ -248,7 +281,7 @@ export async function computeOverallResults(
   const finalReady = rankable && results.length > 0 && results.every((result) => result.complete);
   if (finalReady) {
     const final = rankScores(
-      results.map((result) => ({ id: result.learnerId, score: result.average ?? 0 })),
+      results.map((result) => ({ id: result.learnerId, score: rankScore(result) ?? 0 })),
     );
     for (const result of results) {
       result.finalPosition = final.get(result.learnerId) ?? null;
@@ -318,12 +351,23 @@ export async function recomputeClassResults(
     .withIndex('by_classId', (q) => q.eq('classId', classId))
     .collect();
   for (const row of oldOverall) await ctx.db.delete(row._id);
-  const overall = await computeOverallResults(ctx, classId);
+  const profile = cls
+    ? await ctx.db
+        .query('schoolProfiles')
+        .withIndex('by_ownerUserId', (q) => q.eq('ownerUserId', cls.ownerUserId))
+        .unique()
+    : null;
+  const policy =
+    profile?.rankingPolicy === 'sum_of_subject_totals'
+      ? 'sum_of_subject_totals'
+      : 'weighted_average';
+  const overall = await computeOverallResults(ctx, classId, policy);
   for (const result of overall.results) {
     await ctx.db.insert('overallResults', {
       classId,
       learnerId: result.learnerId,
       average: result.average,
+      total: result.total,
       complete: result.complete,
       missingSubjectIds: result.missingSubjectIds,
       provisionalPosition: result.provisionalPosition,

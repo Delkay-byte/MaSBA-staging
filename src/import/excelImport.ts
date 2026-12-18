@@ -2,14 +2,16 @@ import * as XLSX from 'xlsx';
 import type {
   AssessmentComponent,
   AssessmentScheme,
-  ClassGroup,
   Learner,
   MarkEntry,
   Subject,
   Workspace,
 } from '../domain/types';
 import { markKey } from '../domain/types';
+import { isBasicOneToNine, isOwopSubjectName } from '../domain/owop';
 import { newId, normalizeName, nowIso } from '../domain/ids';
+import { canonicalMarkValue, hasAtMostDecimalPlaces } from '../../convex/lib/assessment';
+import { normalizeAdmissionNumber } from '../domain/admissionNumbers';
 
 export interface ParsedComponent {
   name: string;
@@ -22,6 +24,7 @@ export interface ParsedComponent {
 export interface ParsedMark {
   componentColumnIndex: number;
   componentName: string;
+  /** Original spreadsheet value, kept for correction display. */
   raw: unknown;
   value: number | null;
   issue?: string;
@@ -30,9 +33,19 @@ export interface ParsedMark {
 export interface ParsedLearnerRow {
   rowNumber: number;
   name: string;
+  /** Optional canonical MaSBA learner ID column in compatible workbooks. */
+  learnerId?: string;
+  /** Optional admission number column. */
+  admissionNumber?: string;
   marks: Record<number, ParsedMark>;
   gender: 'boy' | 'girl' | 'unspecified';
   issues: string[];
+}
+
+export interface ParsedExcludedRow {
+  rowNumber: number;
+  label: string;
+  reason: 'summary' | 'note';
 }
 
 export interface ParsedSheet {
@@ -44,7 +57,11 @@ export interface ParsedSheet {
   headerRow: number;
   components: ParsedComponent[];
   genderColumnIndex?: number;
+  learnerIdColumnIndex?: number;
+  admissionColumnIndex?: number;
   learners: ParsedLearnerRow[];
+  /** Non-learner summary/note rows detected below the header. */
+  excludedRows: ParsedExcludedRow[];
   warnings: string[];
   fingerprint: string;
   duplicateOf?: string;
@@ -66,6 +83,39 @@ export interface ImportAnalysis {
   warnings: string[];
 }
 
+export type LearnerMatchMethod = 'id' | 'admission' | 'name' | 'manual';
+
+export interface LearnerCandidate {
+  id: string;
+  fullName: string;
+  admissionNumber?: string;
+}
+
+export interface LearnerRowMatch {
+  rowNumber: number;
+  workbookName: string;
+  learnerId?: string;
+  admissionNumber?: string;
+  status: 'matched' | 'ambiguous' | 'unmatched';
+  matchedLearnerId?: string;
+  matchedName?: string;
+  method?: LearnerMatchMethod;
+  candidates: LearnerCandidate[];
+  reason?: string;
+}
+
+export interface SheetImportPreview {
+  sheetName: string;
+  subjectName: string;
+  matches: LearnerRowMatch[];
+  duplicateRows: { rowNumber: number; duplicateOfRow: number; learnerName: string }[];
+  marksReady: number;
+  marksInvalid: number;
+  newMarks: number;
+  existingMarksUpdated: number;
+  existingSubjectId?: string;
+}
+
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/g; // eslint-disable-line no-control-regex -- spreadsheet cells may contain control characters
 
 export function cleanCell(value: unknown): string {
@@ -75,6 +125,10 @@ export function cleanCell(value: unknown): string {
 
 function headerText(value: unknown): string {
   return cleanCell(value).toUpperCase();
+}
+
+function headerKey(value: unknown): string {
+  return headerText(value).replace(/[^A-Z0-9]/g, '');
 }
 
 function parseMax(header: string): number | null {
@@ -89,6 +143,11 @@ function cleanComponentName(header: string): string {
     .trim();
 }
 
+function findIdentityColumn(headerRow: unknown[], keys: string[]): number | undefined {
+  const index = headerRow.findIndex((cell) => keys.includes(headerKey(cell)));
+  return index === -1 ? undefined : index;
+}
+
 function parseHeaderColumns(row: unknown[]): ParsedComponent[] {
   const components: ParsedComponent[] = [];
   row.forEach((cell, columnIndex) => {
@@ -100,6 +159,14 @@ function parseHeaderColumns(row: unknown[]): ParsedComponent[] {
     if (upper.includes('SCALED')) return;
     if (upper.includes('CONTINUOUS') && upper.includes('ASSESSMENT')) return;
     if (upper.includes('STUDENT NAME')) return;
+    if (upper.includes('ADMISSION')) return;
+    if (
+      upper.includes('LEARNER ID') ||
+      upper.includes('STUDENT ID') ||
+      upper.includes('MASBA ID')
+    ) {
+      return;
+    }
 
     const max = parseMax(upper);
     if (max === null) return;
@@ -135,23 +202,30 @@ export function parseGenderCell(raw: unknown): 'boy' | 'girl' | 'unspecified' {
   return 'unspecified';
 }
 
+function parseNumericValue(value: number): { value: number | null; issue?: string } {
+  if (!Number.isFinite(value)) return { value: null, issue: 'Not a valid number.' };
+  if (!hasAtMostDecimalPlaces(value, 2)) {
+    return { value: null, issue: 'Use at most 2 decimal places.' };
+  }
+  return { value: canonicalMarkValue(value, 2) };
+}
+
 function parseNumber(raw: unknown): { value: number | null; issue?: string } {
   if (raw === null || raw === undefined || raw === '') return { value: null };
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return { value: null, issue: 'Not a valid number.' };
-    if (Math.round(raw * 100) !== raw * 100) {
-      return { value: null, issue: 'Use at most 2 decimal places.' };
-    }
-    return { value: raw };
-  }
+  if (typeof raw === 'number') return parseNumericValue(raw);
   const text = cleanCell(raw);
   if (text === '') return { value: null };
   const numeric = Number(text.replace(',', '.'));
   if (!Number.isFinite(numeric)) return { value: null, issue: `"${text}" is not a number.` };
-  if (Math.round(numeric * 100) !== numeric * 100) {
-    return { value: null, issue: 'Use at most 2 decimal places.' };
-  }
-  return { value: numeric };
+  return parseNumericValue(numeric);
+}
+
+function validateCorrectedValue(value: number | null, max: number): string | undefined {
+  if (value === null) return undefined;
+  if (!Number.isFinite(value)) return 'Not a valid number.';
+  if (value < 0 || value > max) return `Mark ${value} is outside 0–${max}.`;
+  if (!hasAtMostDecimalPlaces(value, 2)) return 'Use at most 2 decimal places.';
+  return undefined;
 }
 
 function fingerprintOf(learners: ParsedLearnerRow[]): string {
@@ -173,6 +247,18 @@ function findMetadata(rows: unknown[][], label: string): string {
     }
   }
   return '';
+}
+
+const SUMMARY_LABEL =
+  /^(total|totals|subtotal|average|avg|mean|class\s+(average|total|summary)|summary)\b/i;
+const NOTE_LABEL =
+  /^(legend|class list|synthetic qa data|notes?|remarks?|end of (sheet|list|data))\b/i;
+const TERMINATING_NOTE = /^(legend|class list)\b/i;
+
+function classifyNonLearnerRow(name: string): 'summary' | 'note' | null {
+  if (SUMMARY_LABEL.test(name)) return 'summary';
+  if (NOTE_LABEL.test(name)) return 'note';
+  return null;
 }
 
 export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string): ImportAnalysis {
@@ -199,6 +285,21 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
     const headerRow = rows[headerRowIndex];
     const components = parseHeaderColumns(headerRow);
     const genderColumnIndex = findGenderColumn(headerRow);
+    const admissionColumnIndex = findIdentityColumn(headerRow, [
+      'ADMISSIONNO',
+      'ADMISSIONNUMBER',
+      'ADMISSIONNUM',
+      'ADMNO',
+      'ADMISSION',
+      'ADMISSIONNUMBERNO',
+    ]);
+    const learnerIdColumnIndex = findIdentityColumn(headerRow, [
+      'LEARNERID',
+      'STUDENTID',
+      'MASBAID',
+      'MASTERID',
+      'CLIENTID',
+    ]);
     if (components.length === 0) {
       warnings.push(`Sheet "${sheetName}" has no assessment columns with maximum marks.`);
       continue;
@@ -208,12 +309,22 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
     }
 
     const learners: ParsedLearnerRow[] = [];
+    const excludedRows: ParsedExcludedRow[] = [];
     let missingGender = 0;
     for (let index = headerRowIndex + 1; index < rows.length; index += 1) {
       const row = rows[index];
       const name = cleanCell(row[0]);
       if (!name) continue;
-      if (/^(legend|class list)/i.test(name)) break;
+      const nonLearner = classifyNonLearnerRow(name);
+      if (nonLearner) {
+        excludedRows.push({
+          rowNumber: index + 1,
+          label: name.length > 120 ? `${name.slice(0, 120)}…` : name,
+          reason: nonLearner,
+        });
+        if (TERMINATING_NOTE.test(name)) break;
+        continue;
+      }
       if (learners.length >= 5000) {
         errors.push(`Sheet "${sheetName}" has more than 5000 learner rows. Import stopped.`);
         break;
@@ -239,7 +350,21 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
       const gender =
         genderColumnIndex === undefined ? 'unspecified' : parseGenderCell(row[genderColumnIndex]);
       if (gender === 'unspecified') missingGender += 1;
-      learners.push({ rowNumber: index + 1, name, marks, gender, issues });
+      const learnerId =
+        learnerIdColumnIndex === undefined ? '' : cleanCell(row[learnerIdColumnIndex]);
+      const admissionNumber =
+        admissionColumnIndex === undefined
+          ? ''
+          : cleanCell(row[admissionColumnIndex]).replace(/\s+/g, ' ').trim();
+      learners.push({
+        rowNumber: index + 1,
+        name,
+        ...(learnerId ? { learnerId } : {}),
+        ...(admissionNumber ? { admissionNumber } : {}),
+        marks,
+        gender,
+        issues,
+      });
     }
 
     if (missingGender > 0) {
@@ -257,14 +382,17 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
       findMetadata(rows, 'Subject') || cleanCell(sheetName).replace(/\s*\d+$/, '') || sheetName;
     sheets.push({
       sheetName,
-      subjectName,
+      subjectName: subjectName.trim(),
       className: findMetadata(rows, 'Class'),
       termName: findMetadata(rows, 'Term'),
       teacherName: findMetadata(rows, 'Teacher Name'),
       headerRow: headerRowIndex + 1,
       components,
       genderColumnIndex,
+      ...(learnerIdColumnIndex !== undefined ? { learnerIdColumnIndex } : {}),
+      ...(admissionColumnIndex !== undefined ? { admissionColumnIndex } : {}),
       learners,
+      excludedRows,
       warnings: [],
       fingerprint: fingerprintOf(learners),
     });
@@ -318,9 +446,7 @@ export function parseWorkbook(buffer: ArrayBuffer | Uint8Array, fileName: string
     const sheetKeys = new Set(sheet.learners.map((l) => normalizeName(l.name)));
     for (const learner of sheet.learners) {
       const key = normalizeName(learner.name);
-      // A name already present on another sheet is a shared master name.
       if ((keySheets.get(key)?.size ?? 0) > 1) continue;
-      // This name is unique to this sheet; look for a close name from another sheet.
       const candidates = [...masterKeys]
         .filter((candidate) => candidate !== key && !keySheets.get(candidate)?.has(sheet.sheetName))
         .map((candidate) => ({ candidate, distance: levenshtein(key, candidate) }))
@@ -374,6 +500,226 @@ export function levenshtein(a: string, b: string): number {
   return previous[b.length];
 }
 
+function toCandidate(learner: Learner): LearnerCandidate {
+  return {
+    id: learner.id,
+    fullName: learner.fullName,
+    ...(learner.admissionNumber ? { admissionNumber: learner.admissionNumber } : {}),
+  };
+}
+
+/**
+ * Matches workbook learner rows against the existing class roster.
+ * Priority: canonical learner ID, admission number, exact full name.
+ * Ambiguous names and unmatched rows require manual confirmation; nothing is
+ * created automatically and row order is never used as identity.
+ */
+export function matchSheetLearners(
+  workspace: Workspace,
+  classId: string,
+  sheet: ParsedSheet,
+  manualAssignments: Record<number, string> = {},
+): LearnerRowMatch[] {
+  const roster = workspace.learners.filter(
+    (learner) => learner.classId === classId && learner.status === 'active',
+  );
+  const byId = new Map(roster.map((learner) => [learner.id, learner] as const));
+  const byMasterId = new Map(
+    roster.map((learner) => [learner.masterId || learner.id, learner] as const),
+  );
+  const byAdmission = new Map<string, Learner>();
+  for (const learner of roster) {
+    if (!learner.admissionNumber) continue;
+    const key = normalizeAdmissionNumber(learner.admissionNumber);
+    if (!byAdmission.has(key)) byAdmission.set(key, learner);
+  }
+  const byName = new Map<string, Learner[]>();
+  for (const learner of roster) {
+    const key = normalizeName(learner.fullName);
+    const rows = byName.get(key) ?? [];
+    rows.push(learner);
+    byName.set(key, rows);
+  }
+
+  return sheet.learners.map((row) => {
+    const base = {
+      rowNumber: row.rowNumber,
+      workbookName: row.name,
+      ...(row.learnerId ? { learnerId: row.learnerId } : {}),
+      ...(row.admissionNumber ? { admissionNumber: row.admissionNumber } : {}),
+    };
+    const manualId = manualAssignments[row.rowNumber];
+    if (manualId) {
+      const learner = byId.get(manualId);
+      if (!learner) {
+        return {
+          ...base,
+          status: 'unmatched' as const,
+          candidates: roster.map(toCandidate),
+          reason: 'The manually selected learner is not on this class roster.',
+        };
+      }
+      return {
+        ...base,
+        status: 'matched' as const,
+        matchedLearnerId: learner.id,
+        matchedName: learner.fullName,
+        method: 'manual' as const,
+        candidates: [toCandidate(learner)],
+      };
+    }
+    if (row.learnerId) {
+      const learner = byId.get(row.learnerId) ?? byMasterId.get(row.learnerId);
+      if (learner) {
+        return {
+          ...base,
+          status: 'matched' as const,
+          matchedLearnerId: learner.id,
+          matchedName: learner.fullName,
+          method: 'id' as const,
+          candidates: [toCandidate(learner)],
+        };
+      }
+    }
+    const admissionKey = row.admissionNumber ? normalizeAdmissionNumber(row.admissionNumber) : '';
+    if (admissionKey) {
+      const learner = byAdmission.get(admissionKey);
+      if (learner) {
+        return {
+          ...base,
+          status: 'matched' as const,
+          matchedLearnerId: learner.id,
+          matchedName: learner.fullName,
+          method: 'admission' as const,
+          candidates: [toCandidate(learner)],
+        };
+      }
+    }
+    const nameKey = normalizeName(row.name);
+    const nameMatches = byName.get(nameKey) ?? [];
+    if (nameMatches.length === 1) {
+      const learner = nameMatches[0]!;
+      return {
+        ...base,
+        status: 'matched' as const,
+        matchedLearnerId: learner.id,
+        matchedName: learner.fullName,
+        method: 'name' as const,
+        candidates: [toCandidate(learner)],
+      };
+    }
+    if (nameMatches.length > 1) {
+      return {
+        ...base,
+        status: 'ambiguous' as const,
+        candidates: nameMatches.map(toCandidate),
+        reason: `More than one learner in this class is named "${row.name}". Choose the correct learner.`,
+      };
+    }
+    const attempted: string[] = [];
+    if (row.learnerId) attempted.push(`learner ID ${row.learnerId}`);
+    if (row.admissionNumber) attempted.push(`admission number ${row.admissionNumber}`);
+    attempted.push(`name ${row.name}`);
+    return {
+      ...base,
+      status: 'unmatched' as const,
+      candidates: roster.map(toCandidate),
+      reason: `No active learner in this class matches ${attempted.join(', ')}.`,
+    };
+  });
+}
+
+export function duplicateMatchedRows(
+  matches: LearnerRowMatch[],
+): { rowNumber: number; duplicateOfRow: number; learnerName: string }[] {
+  const seen = new Map<string, number>();
+  const duplicates: { rowNumber: number; duplicateOfRow: number; learnerName: string }[] = [];
+  for (const match of matches) {
+    if (match.status !== 'matched' || !match.matchedLearnerId) continue;
+    const first = seen.get(match.matchedLearnerId);
+    if (first === undefined) {
+      seen.set(match.matchedLearnerId, match.rowNumber);
+    } else {
+      duplicates.push({
+        rowNumber: match.rowNumber,
+        duplicateOfRow: first,
+        learnerName: match.matchedName ?? match.workbookName,
+      });
+    }
+  }
+  return duplicates;
+}
+
+export function previewSheetImport(
+  workspace: Workspace,
+  classId: string,
+  sheet: ParsedSheet,
+  subjectName: string,
+  manualAssignments: Record<number, string> = {},
+): SheetImportPreview {
+  const matches = matchSheetLearners(workspace, classId, sheet, manualAssignments);
+  const duplicateRows = duplicateMatchedRows(matches);
+  const duplicateRowNumbers = new Set(duplicateRows.map((row) => row.rowNumber));
+  const existingSubject = workspace.subjects.find(
+    (subject) =>
+      subject.classId === classId && normalizeName(subject.name) === normalizeName(subjectName),
+  );
+  const existingScheme = existingSubject
+    ? workspace.schemes.find((scheme) => scheme.id === existingSubject.schemeId)
+    : undefined;
+  const matchByRow = new Map(matches.map((match) => [match.rowNumber, match]));
+  let marksReady = 0;
+  let marksInvalid = 0;
+  let newMarks = 0;
+  let existingMarksUpdated = 0;
+  for (const row of sheet.learners) {
+    const match = matchByRow.get(row.rowNumber);
+    for (const component of sheet.components) {
+      const mark = row.marks[component.columnIndex];
+      if (!mark) continue;
+      if (mark.issue) {
+        marksInvalid += 1;
+        continue;
+      }
+      if (mark.value === null) continue;
+      marksReady += 1;
+      if (
+        existingSubject &&
+        match?.status === 'matched' &&
+        match.matchedLearnerId &&
+        !duplicateRowNumbers.has(row.rowNumber)
+      ) {
+        const schemeComponent = existingScheme?.components.find((item) => {
+          if (item.max !== component.max) return false;
+          if (component.kind === 'exam') return item.kind === 'exam';
+          return normalizeName(item.name) === normalizeName(component.name);
+        });
+        if (schemeComponent) {
+          const key = markKey(existingSubject.id, match.matchedLearnerId, schemeComponent.id);
+          const existing = workspace.marks[key];
+          if (existing && existing.value !== mark.value) existingMarksUpdated += 1;
+          else if (!existing) newMarks += 1;
+        } else {
+          newMarks += 1;
+        }
+      } else if (!existingSubject) {
+        newMarks += 1;
+      }
+    }
+  }
+  return {
+    sheetName: sheet.sheetName,
+    subjectName,
+    matches,
+    duplicateRows,
+    marksReady,
+    marksInvalid,
+    newMarks,
+    existingMarksUpdated,
+    ...(existingSubject ? { existingSubjectId: existingSubject.id } : {}),
+  };
+}
+
 export function correctParsedMark(
   analysis: ImportAnalysis,
   sheetName: string,
@@ -381,24 +727,50 @@ export function correctParsedMark(
   columnIndex: number,
   value: number | null,
 ): ImportAnalysis {
+  return correctParsedMarkText(
+    analysis,
+    sheetName,
+    rowNumber,
+    columnIndex,
+    value === null ? '' : String(value),
+  );
+}
+
+/** Updates a mark from the teacher's correction input, preserving raw text while invalid. */
+export function correctParsedMarkText(
+  analysis: ImportAnalysis,
+  sheetName: string,
+  rowNumber: number,
+  columnIndex: number,
+  text: string,
+): ImportAnalysis {
   return {
     ...analysis,
     sheets: analysis.sheets.map((sheet) => {
       if (sheet.sheetName !== sheetName) return sheet;
+      const component = sheet.components.find((c) => c.columnIndex === columnIndex);
       return {
         ...sheet,
         learners: sheet.learners.map((learner) => {
           if (learner.rowNumber !== rowNumber) return learner;
           const mark = learner.marks[columnIndex];
-          if (!mark) return learner;
-          const component = sheet.components.find((c) => c.columnIndex === columnIndex);
-          const issue =
-            value !== null && component && (value < 0 || value > component.max)
-              ? `Mark ${value} is outside 0–${component.max}.`
-              : undefined;
+          if (!mark || !component) return learner;
+          const trimmed = text.trim();
+          let value: number | null = null;
+          let issue: string | undefined;
+          if (trimmed !== '') {
+            const numeric = Number(trimmed.replace(',', '.'));
+            if (!Number.isFinite(numeric)) {
+              issue = `"${trimmed}" is not a number.`;
+            } else {
+              value = canonicalMarkValue(numeric, 2);
+              issue = validateCorrectedValue(numeric, component.max);
+              if (issue) value = null;
+            }
+          }
           const marks = {
             ...learner.marks,
-            [columnIndex]: { ...mark, value, issue },
+            [columnIndex]: { ...mark, raw: text, value, issue },
           };
           return {
             ...learner,
@@ -417,17 +789,21 @@ export interface SheetResolution {
   sheetName: string;
   include: boolean;
   subjectName: string;
-  /** sheet learner name -> master learner name */
+  /** sheet learner name -> master learner name (legacy compatibility) */
   nameAssignments: Record<string, string>;
+  /** sheet row number -> existing canonical learner ID (preferred). */
+  rowAssignments?: Record<number, string>;
 }
 
 export interface ImportCommitOptions {
   classId?: string;
+  /** @deprecated Marks import no longer creates classes. Kept for call compatibility. */
   className?: string;
+  /** @deprecated Marks import no longer creates classes. Kept for call compatibility. */
   termName?: string;
   teacherName?: string;
   schoolName?: string;
-  /** When true, every learner row must match the existing class roster. */
+  /** @deprecated Every learner row must match the selected existing class roster. */
   requireExistingRoster?: boolean;
   /** Reuse subjects already configured in the target class instead of adding duplicates. */
   reuseExistingSubjects?: boolean;
@@ -447,8 +823,28 @@ export interface ImportCommitResult {
   };
 }
 
+function uniqueSubjectCode(workspace: Workspace, classId: string, name: string): string {
+  const base =
+    name
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() || 'SUB';
+  const used = new Set(
+    workspace.subjects
+      .filter((subject) => subject.classId === classId)
+      .map((subject) => subject.code.toUpperCase()),
+  );
+  if (!used.has(base)) return base;
+  for (let index = 2; index < 100; index += 1) {
+    const candidate = `${base.slice(0, 2)}${String(index).padStart(2, '0')}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 1)}${newId('x').slice(-4).toUpperCase()}`;
+}
+
 /**
- * Commits only after the teacher confirms. The source workbook is never modified.
+ * Commits only after the teacher confirms. The source workbook is never
+ * modified and the target class must already exist with its learners.
  */
 export function commitImport(
   base: Workspace,
@@ -461,120 +857,61 @@ export function commitImport(
   const included = resolutions.filter((r) => r.include);
   if (included.length === 0) throw new Error('Select at least one worksheet to import.');
 
-  const firstSheet = analysis.sheets.find((s) => s.sheetName === included[0].sheetName)!;
-
-  // Academic structure: reuse the active class, or create one.
-  let classId = options.classId ?? workspace.settings.activeClassId ?? undefined;
-  if (!classId) {
-    const yearId = workspace.academicYears[0]?.id ?? newId('year');
-    if (workspace.academicYears.length === 0) {
-      workspace.academicYears.push({
-        id: yearId,
-        name: String(new Date().getFullYear()),
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      });
-    }
-    const termId = newId('term');
-    workspace.terms.push({
-      id: termId,
-      academicYearId: yearId,
-      name: options.termName || firstSheet.termName || 'First Term',
-      sequence: workspace.terms.length + 1,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
-    classId = newId('class');
-    const cls: ClassGroup = {
-      id: classId,
-      termId,
-      name: options.className || firstSheet.className || 'Imported Class',
-      level: firstSheet.className || 'Imported',
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    workspace.classes.push(cls);
-    workspace.settings.activeAcademicYearId = yearId;
-    workspace.settings.activeTermId = termId;
-    workspace.settings.activeClassId = classId;
-  }
-
-  // Master learners: one record per assigned name.
-  const masterByName = new Map<string, Learner>();
-  for (const learner of workspace.learners.filter((l) => l.classId === classId)) {
-    masterByName.set(normalizeName(learner.fullName), learner);
-  }
-  if (options.requireExistingRoster) {
-    const unmatched: string[] = [];
-    for (const resolution of included) {
-      const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
-      for (const row of sheet.learners) {
-        const assigned = resolution.nameAssignments[row.name] ?? row.name;
-        if (!masterByName.has(normalizeName(assigned))) {
-          unmatched.push(`${assigned} (${sheet.sheetName})`);
-        }
-      }
-    }
-    if (unmatched.length > 0) {
-      const preview = [...new Set(unmatched)].slice(0, 8).join(', ');
-      throw new Error(
-        `${unmatched.length} learner row(s) do not match the existing class roster: ${preview}${unmatched.length > 8 ? '…' : ''}. Add learners on the Learners page first. The marks importer does not create new learners automatically.`,
-      );
-    }
-  }
-  const assignmentToLearner = new Map<string, Learner>();
-  const genderByLearner = new Map<string, 'boy' | 'girl'>();
-  const genderConflicts = new Set<string>();
-  for (const resolution of included) {
-    const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
-    for (const row of sheet.learners) {
-      const assigned = resolution.nameAssignments[row.name] ?? row.name;
-      const key = normalizeName(assigned);
-      let learner = masterByName.get(key);
-      if (!learner) {
-        learner = {
-          id: newId('learner'),
-          classId: classId!,
-          fullName: assigned,
-          normalizedName: key,
-          masterId: '',
-          gender: row.gender,
-          status: 'active',
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        };
-        learner.masterId = learner.id;
-        workspace.learners.push(learner);
-        masterByName.set(key, learner);
-      }
-      if (row.gender !== 'unspecified') {
-        const recorded = genderByLearner.get(learner.id);
-        if (recorded && recorded !== row.gender) genderConflicts.add(learner.id);
-        else genderByLearner.set(learner.id, row.gender);
-      }
-      assignmentToLearner.set(`${resolution.sheetName}::${row.rowNumber}`, learner);
-    }
-  }
-  for (const id of genderConflicts) {
-    const learner = workspace.learners.find((item) => item.id === id);
-    if (learner) learner.gender = 'unspecified';
-  }
-  for (const [id, gender] of genderByLearner) {
-    if (genderConflicts.has(id)) continue;
-    const learner = workspace.learners.find((item) => item.id === id);
-    if (learner && (learner.gender === 'unspecified' || !learner.gender)) {
-      learner.gender = gender;
-    }
+  const classId = options.classId ?? workspace.settings.activeClassId ?? workspace.classes[0]?.id;
+  if (!classId || !workspace.classes.some((cls) => cls.id === classId)) {
+    throw new Error(
+      'Choose an existing class first. The marks importer does not create classes or learners; create the class and roster in class setup.',
+    );
   }
 
   let markCount = 0;
+  const importedLearnerIds = new Set<string>();
   const subjectsByName = new Map(
     workspace.subjects
       .filter((subject) => subject.classId === classId)
       .map((subject) => [normalizeName(subject.name), subject] as const),
   );
+  const targetClass = workspace.classes.find((cls) => cls.id === classId);
   for (const resolution of included) {
-    const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName)!;
+    if (
+      targetClass &&
+      isBasicOneToNine(targetClass.level) &&
+      isOwopSubjectName(resolution.subjectName)
+    ) {
+      throw new Error('Our World Our People (OWOP) is not assessed in Basic 1-9.');
+    }
+  }
+  for (const resolution of included) {
+    const sheet = analysis.sheets.find((s) => s.sheetName === resolution.sheetName);
+    if (!sheet) throw new Error(`Worksheet ${resolution.sheetName} was not found in the workbook.`);
+    if (sheet.learners.some((row) => row.issues.length > 0)) {
+      throw new Error(
+        `Worksheet ${sheet.sheetName} still has invalid marks. Correct them before importing.`,
+      );
+    }
+    const matches = matchSheetLearners(workspace, classId, sheet, resolution.rowAssignments ?? {});
+    const unresolved = matches.filter((match) => match.status !== 'matched');
+    if (unresolved.length > 0) {
+      const preview = unresolved
+        .slice(0, 8)
+        .map((match) => `${match.workbookName} (${sheet.sheetName}, row ${match.rowNumber})`)
+        .join(', ');
+      throw new Error(
+        `${unresolved.length} learner row(s) do not match the selected class roster: ${preview}${unresolved.length > 8 ? '…' : ''}. The marks importer does not create new learners automatically. Resolve each row before importing.`,
+      );
+    }
+    const duplicates = duplicateMatchedRows(matches);
+    if (duplicates.length > 0) {
+      const first = duplicates[0]!;
+      throw new Error(
+        `Worksheet ${sheet.sheetName} lists ${first.learnerName} more than once (rows ${first.duplicateOfRow} and ${first.rowNumber}). Each learner may appear only once per subject.`,
+      );
+    }
+    const matchByRow = new Map(matches.map((match) => [match.rowNumber, match]));
+    for (const match of matches) {
+      if (match.matchedLearnerId) importedLearnerIds.add(match.matchedLearnerId);
+    }
+
     const existingSubject = options.reuseExistingSubjects
       ? subjectsByName.get(normalizeName(resolution.subjectName))
       : undefined;
@@ -616,12 +953,11 @@ export function commitImport(
         updatedAt: timestamp,
       };
       workspace.schemes.push(scheme);
-
       subject = {
         id: newId('subject'),
-        classId: classId!,
+        classId,
         name: resolution.subjectName,
-        code: resolution.subjectName.slice(0, 3).toUpperCase(),
+        code: uniqueSubjectCode(workspace, classId, resolution.subjectName),
         schemeId,
         includeInOverall: true,
         assignedToMe: true,
@@ -634,8 +970,9 @@ export function commitImport(
     }
 
     for (const row of sheet.learners) {
-      const learner = assignmentToLearner.get(`${resolution.sheetName}::${row.rowNumber}`);
-      if (!learner) continue;
+      const match = matchByRow.get(row.rowNumber);
+      if (!match?.matchedLearnerId) continue;
+      const learnerId = match.matchedLearnerId;
       sheet.components.forEach((parsed) => {
         const mark = row.marks[parsed.columnIndex];
         if (!mark || mark.value === null) return;
@@ -646,19 +983,16 @@ export function commitImport(
         });
         if (!component) return;
         const entry: MarkEntry = {
-          learnerId: learner.id,
+          learnerId,
           subjectId: subject.id,
           componentId: component.id,
           value: mark.value,
           updatedAt: timestamp,
         };
-        workspace.marks[markKey(subject.id, learner.id, component.id)] = entry;
+        workspace.marks[markKey(subject.id, learnerId, component.id)] = entry;
         markCount += 1;
       });
     }
-    // Keep the subject label for records combined from another teacher, but
-    // never change who is assigned in the cloud. The audit summary records the
-    // actual uploader and the teacher who prepared the workbook.
     if (options.onBehalfOf && !subject.teacherLabel) subject.teacherLabel = options.onBehalfOf;
     subject.updatedAt = timestamp;
   }
@@ -685,10 +1019,17 @@ export function commitImport(
   return {
     workspace,
     summary: {
-      learners: new Set([...assignmentToLearner.values()].map((l) => l.id)).size,
+      learners: importedLearnerIds.size,
       subjects: included.length,
       marks: markCount,
       skippedSheets: resolutions.filter((r) => !r.include).map((r) => r.sheetName),
     },
   };
+}
+
+// Kept for callers that referenced the old helper; row order is never identity.
+export function describeRosterMatch(rowName: string, matched: boolean): string {
+  return matched
+    ? `${rowName} matched an existing learner.`
+    : `${rowName} does not match any learner in this class.`;
 }

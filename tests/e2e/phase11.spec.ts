@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSyntheticWorkbook, SYNTHETIC_LEARNERS } from './workbook';
+import { SYNTHETIC_LEARNERS } from './workbook';
+import { createClassWithRoster, importWorkbook as importMarksWorkbook } from './app';
 
 async function enterApp(page: Page) {
   await page.goto('/');
@@ -10,10 +11,8 @@ async function enterApp(page: Page) {
 }
 
 async function importWorkbook(page: Page) {
-  await page.goto('/#/import');
-  await page.locator('input[type=file]').setInputFiles(createSyntheticWorkbook());
-  await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /Import reviewed data/i }).click();
+  await createClassWithRoster(page);
+  await importMarksWorkbook(page);
   await expect(page).toHaveURL(/#\/marks/);
 }
 
@@ -107,7 +106,7 @@ test('mobile All Sections menu exposes and opens every authorised route', async 
     'Overall performance',
     'Analytics',
     'Intelligence',
-    'Reports',
+    'Official reports',
     'Interventions',
     'Archives',
     'Messages',
@@ -169,20 +168,18 @@ test('a subject can be added after import without changing existing data', async
     .first()
     .inputValue();
   await page.goto('/#/classes');
-  await page
-    .getByRole('button', { name: /Manage subjects for/ })
-    .first()
-    .click();
-  const dialog = page.getByRole('dialog', { name: /Subjects for/ });
+  await page.getByRole('button', { name: 'Add subject to Basic 5' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add subject' });
   await expect(dialog).toBeVisible();
-  const existingSubjects = await dialog.locator('.subject-row').count();
-
-  await dialog.getByLabel('New subject name').fill('Synthetic Science');
-  await dialog.getByLabel('Assessment scheme for new subject').selectOption('');
-  await dialog.getByRole('button', { name: /Add subject/ }).click();
-  await expect(dialog.locator('.subject-row')).toHaveCount(existingSubjects + 1);
-  await expect(dialog).toContainText('Synthetic Science');
-  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.getByLabel('Subject name').fill('Synthetic Science');
+  await dialog.getByRole('button', { name: /^Add subject$/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page
+      .locator('.toast')
+      .filter({ hasText: /Subject added/ })
+      .first(),
+  ).toBeVisible();
 
   // Existing marks and learners are untouched.
   await page.goto('/#/learners');
@@ -214,13 +211,12 @@ test('a subject can be added after import without changing existing data', async
 
   // A duplicate subject is refused with a clear message.
   await page.goto('/#/classes');
-  await page
-    .getByRole('button', { name: /Manage subjects for/ })
-    .first()
-    .click();
-  await dialog.getByLabel('New subject name').fill('synthetic science');
-  await dialog.getByRole('button', { name: /Add subject/ }).click();
-  await expect(page.getByText(/already exists in this class/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Add subject to Basic 5' }).click();
+  const duplicateDialog = page.getByRole('dialog', { name: 'Add subject' });
+  await duplicateDialog.getByLabel('Subject name').fill('synthetic science');
+  await duplicateDialog.getByRole('button', { name: /^Add subject$/ }).click();
+  await expect(duplicateDialog.getByText(/already exists in this class/i)).toBeVisible();
+  await duplicateDialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('typing in a dialog keeps focus in the field', async ({ page }) => {
@@ -300,14 +296,18 @@ test('learner sorting and gender filtering work together', async ({ page }) => {
   const ascending = await page.locator('.table tbody tr .name').allTextContents();
   expect(ascending).toEqual([...ascending].sort((a, b) => a.localeCompare(b)));
 
+  // Roster upload creates alternating genders; the two edits above move one
+  // learner into each group, so the filters must reflect the stored values.
   await page.getByLabel('Filter by gender').selectOption('girl');
-  await expect(page.locator('.table tbody tr')).toHaveCount(1);
-  await expect(page.locator('.table tbody tr').first()).toContainText(SYNTHETIC_LEARNERS[0]);
+  await expect(page.locator('.table tbody tr')).toHaveCount(3);
+  await expect(page.locator('.table tbody tr')).toContainText([SYNTHETIC_LEARNERS[0]!]);
+  await expect(page.locator('.table tbody tr')).not.toContainText([SYNTHETIC_LEARNERS[1]!]);
 
   await page.getByLabel('Filter by gender').selectOption('boy');
-  await expect(page.locator('.table tbody tr')).toHaveCount(1);
-  await expect(page.locator('.table tbody tr').first()).toContainText(SYNTHETIC_LEARNERS[1]);
+  await expect(page.locator('.table tbody tr')).toHaveCount(3);
+  await expect(page.locator('.table tbody tr')).toContainText([SYNTHETIC_LEARNERS[1]!]);
+  await expect(page.locator('.table tbody tr')).not.toContainText([SYNTHETIC_LEARNERS[0]!]);
 
   await page.getByLabel('Filter by gender').selectOption('needs-correction');
-  await expect(page.locator('.table tbody tr')).toHaveCount(SYNTHETIC_LEARNERS.length - 2);
+  await expect(page.locator('.table tbody tr')).toHaveCount(0);
 });

@@ -19,6 +19,13 @@ import {
 import { nowIso } from './lib/defaults';
 import { computeSubjectResults, recomputeClassResults, validateMarkValue } from './lib/assessment';
 import { assertNotFinalized } from './marks';
+import { isBasicOneToNine, isOwopSubjectName, subjectsForOverall } from './lib/owop';
+import {
+  cleanAdmissionNumber,
+  normalizeAdmissionNumber,
+  syncLearnerAdmissionNumber,
+  validateAdmissionNumberFormat,
+} from './lib/admissionNumbers';
 import type { MutationCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 
@@ -55,6 +62,8 @@ const learnerOp = v.object({
   learnerClientId: v.string(),
   fullName: v.optional(v.string()),
   gender: v.optional(v.union(v.literal('boy'), v.literal('girl'), v.literal('unspecified'))),
+  admissionNumber: v.optional(v.string()),
+  baseAdmissionNumber: v.optional(v.union(v.string(), v.null())),
   status: v.optional(v.union(v.literal('active'), v.literal('inactive'), v.literal('transferred'))),
   masterId: v.optional(v.string()),
   baseName: v.string(),
@@ -179,6 +188,10 @@ async function applyMark(
   classDocId: Id<'classes'>,
 ): Promise<{ outcome: Outcome; subject: Doc<'subjects'> }> {
   const subject = await findSubject(ctx, classDocId, op.subjectClientId);
+  const classDoc = await ctx.db.get(classDocId);
+  if (classDoc && isBasicOneToNine(classDoc.level) && isOwopSubjectName(subject.name)) {
+    throw new Error('Our World Our People (OWOP) is not assessed in Basic 1-9.');
+  }
   await assertSubjectPermission(ctx, userId, subject._id, 'enterMarks');
   const learner = await findLearner(ctx, classDocId, op.learnerClientId);
   const scheme = await ctx.db.get(subject.schemeId);
@@ -278,6 +291,18 @@ async function applyLearner(
     };
   }
   if (
+    op.baseAdmissionNumber !== undefined &&
+    (learner.admissionNumber ?? null) !== op.baseAdmissionNumber
+  ) {
+    return {
+      status: 'conflict',
+      serverRevision: learner.revision,
+      changed: false,
+      message:
+        'This learner admission number changed on another device. Review it before retrying.',
+    };
+  }
+  if (
     (op.action === 'remove' || op.action === 'transfer') &&
     classRole(membership.role) !== 'class_teacher'
   ) {
@@ -287,11 +312,20 @@ async function applyLearner(
     fullName?: string;
     gender?: 'boy' | 'girl' | 'unspecified';
     status?: 'active' | 'inactive' | 'transferred';
+    admissionNumber?: string;
     masterId?: string;
+    admissionNumberNormalized?: string;
   } = {};
   if (op.fullName !== undefined) patch.fullName = requireText(op.fullName, 'Learner name', 160);
   if (op.gender !== undefined) patch.gender = op.gender;
   if (op.masterId !== undefined) patch.masterId = requireText(op.masterId, 'Learner ID', 200);
+  if (op.admissionNumber !== undefined) {
+    const formatIssue = validateAdmissionNumberFormat(op.admissionNumber);
+    if (formatIssue) throw new Error(formatIssue);
+    const cleaned = cleanAdmissionNumber(op.admissionNumber);
+    patch.admissionNumber = cleaned;
+    patch.admissionNumberNormalized = normalizeAdmissionNumber(cleaned);
+  }
   if (op.action === 'transfer') patch.status = 'transferred';
   if (op.action === 'remove') patch.status = 'inactive';
   if (op.status !== undefined) patch.status = op.status;
@@ -300,6 +334,17 @@ async function applyLearner(
     updatedAt: nowIso(),
     revision: learner.revision + 1,
   });
+  if (op.admissionNumber !== undefined) {
+    const cls = await ctx.db.get(classDocId);
+    if (!cls) throw new Error('Class not found.');
+    await syncLearnerAdmissionNumber(ctx, {
+      ownerUserId: cls.ownerUserId,
+      classId: cls._id,
+      learnerId: learner._id,
+      masterId: patch.masterId ?? learner.masterId,
+      admissionNumber: patch.admissionNumber as string,
+    });
+  }
   return { status: 'applied', serverRevision: learner.revision + 1, changed: true };
 }
 
@@ -500,6 +545,7 @@ export const classesForMe = query({
         clientId: cls.clientId,
         name: cls.name,
         level: cls.level,
+        owopEnabled: cls.owopEnabled ?? false,
         termName: term?.name ?? '',
         role: membership.role,
         permissions: membership.permissions,
@@ -523,10 +569,14 @@ export const classProgress = query({
         .withIndex('by_classId', (q) => q.eq('classId', args.classId))
         .collect()
     ).filter((learner) => learner.status === 'active');
-    const subjects = await ctx.db
-      .query('subjects')
-      .withIndex('by_classId', (q) => q.eq('classId', args.classId))
-      .collect();
+    const cls = await ctx.db.get(args.classId);
+    const subjects = subjectsForOverall(
+      cls,
+      await ctx.db
+        .query('subjects')
+        .withIndex('by_classId', (q) => q.eq('classId', args.classId))
+        .collect(),
+    );
     const assignments = await ctx.db
       .query('teachingAssignments')
       .withIndex('by_classId', (q) => q.eq('classId', args.classId))

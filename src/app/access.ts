@@ -11,6 +11,8 @@ interface Permissions {
 
 export interface ClassAccess {
   loading: boolean;
+  /** True when the workspace is device-only and has no cloud collaboration. */
+  localOnly: boolean;
   /** True when this class is a shared cloud class with a known membership role. */
   shared: boolean;
   role: Role | null;
@@ -39,22 +41,27 @@ export function useClassAccess(classId: string | null | undefined): ClassAccess 
   const loading = !localOnly && sharedClasses.loading && !cached;
 
   const canEditSubject = (subject: Subject): boolean => {
-    if (localOnly || !shared) {
-      // Device-only classes belong to this teacher. A shared class whose role
-      // has not been seen yet falls back to its last downloaded assignment.
-      if (!localOnly && !shared && subject.assignedToMe === false) return false;
+    if (loading) return false;
+    if (localOnly) return true;
+    if (!shared) {
+      // A device-only class belongs to this teacher. The subject's local
+      // "I teach this" flag is not a cloud permission.
       return true;
     }
     if (role === 'class_teacher') return true;
     if (role === 'viewer') return false;
-    return permissions?.enterMarks !== false && subject.assignedToMe !== false;
+    // Authoritative class permission and authoritative subject assignment
+    // (pulled from the backend) are both required for a Subject Teacher.
+    return permissions?.enterMarks === true && subject.assignedToMe !== false;
   };
 
   const canFinalizeSubject = (subject: Subject): boolean => {
-    if (localOnly || !shared) return true;
+    if (loading) return false;
+    if (localOnly) return true;
+    if (!shared) return true;
     if (role === 'class_teacher') return true;
     if (role === 'viewer') return false;
-    return permissions?.finalize !== false && subject.assignedToMe !== false;
+    return permissions?.finalize === true && subject.assignedToMe !== false;
   };
 
   const editBlockReason = (subject: Subject): string | null => {
@@ -70,6 +77,7 @@ export function useClassAccess(classId: string | null | undefined): ClassAccess 
 
   return {
     loading,
+    localOnly,
     shared,
     role,
     permissions,

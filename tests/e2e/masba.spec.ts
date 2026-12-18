@@ -2,11 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  createLargeSyntheticWorkbook,
-  createSyntheticWorkbook,
-  SYNTHETIC_LEARNERS,
-} from './workbook';
+import { createLargeSyntheticWorkbook, largeSyntheticNames, SYNTHETIC_LEARNERS } from './workbook';
+import { createClassWithRoster, importWorkbook as importMarksWorkbook } from './app';
 
 async function enterApp(page: Page) {
   await page.goto('/');
@@ -17,15 +14,8 @@ async function enterApp(page: Page) {
 }
 
 async function importWorkbook(page: Page) {
-  const workbook = createSyntheticWorkbook();
-  await page
-    .getByRole('link', { name: /Import workbook/i })
-    .first()
-    .click();
-  await page.locator('input[type=file]').setInputFiles(workbook);
-  await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /Import reviewed data/i }).click();
-  await expect(page).toHaveURL(/#\/marks/);
+  await createClassWithRoster(page);
+  await importMarksWorkbook(page);
   await expect(page.locator('.marks-grid tbody tr, .student-list .student-row')).toHaveCount(
     SYNTHETIC_LEARNERS.length,
   );
@@ -128,6 +118,9 @@ test('primary pages pass an automated accessibility scan', async ({ page }, test
     '/#/results',
     '/#/analytics',
     '/#/intelligence',
+    '/#/reports',
+    '/#/sba-import',
+    '/#/roster-import',
     '/#/interventions',
     '/#/settings',
   ]) {
@@ -479,14 +472,15 @@ test('result pages render a printable PDF from synthetic records', async ({ page
 test('large class results print without clipped content', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'Chromium PDF generation is desktop-only.');
   await enterApp(page);
+  const names = largeSyntheticNames(40);
   const workbook = createLargeSyntheticWorkbook();
-  await page
-    .getByRole('link', { name: /Import workbook/i })
-    .first()
-    .click();
+  await createClassWithRoster(page, { names });
+  await page.goto('/#/import');
   await page.locator('input[type=file]').setInputFiles(workbook);
-  await expect(page.getByText('Worksheets', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /Import reviewed data/i }).click();
+  await expect(page.getByText('Summary first', { exact: true })).toBeVisible();
+  const importButton = page.getByRole('button', { name: /Import reviewed marks/i });
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
   await expect(page).toHaveURL(/#\/marks/);
   await page.goto('/#/results');
   await expect(page.getByText('Consolidated class results')).toBeVisible();

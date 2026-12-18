@@ -250,6 +250,27 @@ VITE_GOOGLE_CLIENT_ID=''` for the local-only browser journeys. Result:
 **78 passed, 24 skipped, 0 failed** across the desktop and mobile projects
 (102 tests).
 
+## 8a. Staging publication
+
+| Item                                  | Value                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Built source commit                   | `23b7c9fa928ec8e8f8750001f2daa592f389021c`                                                                                                                   |
+| Staging repo `main` deployment commit | `3f541874baf27cde3412edfe9fc48bc8cd61d93e`                                                                                                                   |
+| Pages workflow run                    | `50070588834` — success (https://github.com/Delkay-byte/MaSBA-staging/actions/runs/50070588834)                                                              |
+| Live bundle                           | `/MaSBA-staging/assets/index-DsilFTIH.js`                                                                                                                    |
+| Release label                         | `staging-23b7c9fa`                                                                                                                                           |
+| Live URL                              | https://delkay-byte.github.io/MaSBA-staging/                                                                                                                 |
+| Live check                            | Fresh headless browser loaded the staging welcome screen with 0 page errors and 0 failed requests; index, JS, CSS, manifest and service worker returned 200. |
+
+Note: the first deployment attempt (`3d6fa44`, run `50070034297`) was superseded
+because Git Bash converted the leading slash of `VITE_BASE_PATH`, producing wrong
+asset URLs. Rebuilding with `MSYS_NO_PATHCONV=1` fixed the live base path; the
+corrected deployment commit is `3f54187`.
+
+The live bundle contains only the development Convex host
+`fast-meerkat-264.convex.cloud`, includes `staging-23b7c9fa`, and contains no
+`prod:` reference, deploy keys, account emails or synthetic learner names.
+
 ## 9. Screenshots and before/after comparison
 
 - After screenshots (Class Teacher dashboard, local synthetic workspace):

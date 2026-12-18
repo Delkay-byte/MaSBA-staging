@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Allow an isolated port when another worktree is running its own E2E suite.
+const e2ePort = process.env.MASBA_E2E_PORT ?? '48123';
+const baseURL = `http://127.0.0.1:${e2ePort}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 45_000,
@@ -9,14 +13,17 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:48123',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'off',
   },
   webServer: {
-    command: 'npm run build && npm run preview -- --port 48123 --strictPort --host 127.0.0.1',
-    url: 'http://127.0.0.1:48123',
+    // Run Vite directly instead of through `npm run preview`: on Windows the
+    // npm wrapper can leave the child preview process alive after Playwright
+    // stops the web server, serving a stale build on the next run.
+    command: `npm run build && node node_modules/vite/bin/vite.js preview --port ${e2ePort} --strictPort --host 127.0.0.1`,
+    url: baseURL,
     reuseExistingServer: false,
     timeout: 240_000,
   },

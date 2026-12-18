@@ -6,6 +6,7 @@ import {
   subjectById,
 } from './assessment';
 import { mean, median } from './ranking';
+import { subjectsForCurrentCurriculum } from './owop';
 
 function numbers(values: (number | null | undefined)[]): number[] {
   return values.filter(
@@ -88,7 +89,7 @@ export function genderAnalysis(workspace: Workspace, classId: string) {
       { average: result.average, complete: result.complete },
     ]),
   );
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const supportThreshold = workspace.settings.supportThreshold;
   const boys = learners.filter((learner) => learner.gender === 'boy');
   const girls = learners.filter((learner) => learner.gender === 'girl');
@@ -186,7 +187,7 @@ export function learnerProfile(workspace: Workspace, classId: string, learnerId:
   const overall = computeOverallResults(workspace, classId).results.find(
     (result) => result.learnerId === learnerId,
   );
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const rows: SubjectProfileRow[] = subjects.map((subject) => {
     const results = computeSubjectResults(workspace, subject.id);
     const row = results.find((result) => result.learnerId === learnerId);
@@ -282,7 +283,7 @@ export function learnerProfile(workspace: Workspace, classId: string, learnerId:
 }
 
 export function classSubjectAnalysis(workspace: Workspace, classId: string) {
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const rows = subjects.map((subject) => {
     const results = computeSubjectResults(workspace, subject.id);
     const complete = results.filter((result) => result.complete);
@@ -350,18 +351,16 @@ export function performanceTrends(workspace: Workspace, classId: string) {
         average: result.average,
         position: result.finalPosition ?? result.provisionalPosition,
         subjects: Object.fromEntries(
-          workspace.subjects
-            .filter((subject) => subject.classId === cls.id)
-            .map((subject) => [
-              subject.id,
-              {
-                name: subject.name,
-                percentage:
-                  computeSubjectResults(workspace, subject.id).find(
-                    (row) => row.learnerId === match.id,
-                  )?.percentage ?? null,
-              },
-            ]),
+          subjectsForCurrentCurriculum(workspace, cls.id).map((subject) => [
+            subject.id,
+            {
+              name: subject.name,
+              percentage:
+                computeSubjectResults(workspace, subject.id).find(
+                  (row) => row.learnerId === match.id,
+                )?.percentage ?? null,
+            },
+          ]),
         ),
       });
     }
@@ -415,7 +414,7 @@ export function atRiskLearners(workspace: Workspace, classId: string) {
   const learners = classLearners(workspace, classId);
   const overall = computeOverallResults(workspace, classId);
   const overallByLearner = new Map(overall.results.map((result) => [result.learnerId, result]));
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const subjectResults = new Map(
     subjects.map((subject) => [subject.id, computeSubjectResults(workspace, subject.id)]),
   );
@@ -508,7 +507,7 @@ export function atRiskLearners(workspace: Workspace, classId: string) {
 }
 
 export function assessmentQuality(workspace: Workspace, classId: string) {
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const rows = subjects.map((subject) => {
     const results = computeSubjectResults(workspace, subject.id);
     const complete = results.filter((result) => result.complete);

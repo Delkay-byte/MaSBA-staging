@@ -1,12 +1,16 @@
 import { useMemo } from 'react';
 import { activeLearners, computeOverallResults, computeSubjectResults } from '../domain/assessment';
+import { subjectsForCurrentCurriculum } from '../domain/owop';
 import type { AcademicYear, ClassGroup, Subject, Term } from '../domain/types';
 import { useWorkspaceState } from './hooks';
 export interface ActiveContext {
   year: AcademicYear | null;
   term: Term | null;
   cls: ClassGroup | null;
+  /** Current assessed subjects (OWOP excluded by curriculum policy). */
   subjects: Subject[];
+  /** All stored subjects including historical rows, for explicit admin views. */
+  allSubjects: Subject[];
   learners: ReturnType<typeof activeLearners>;
   overall: ReturnType<typeof computeOverallResults> | null;
 }
@@ -24,10 +28,11 @@ export function useActiveContext(): ActiveContext {
       ? (workspace.academicYears.find((y) => y.id === term.academicYearId) ?? null)
       : (workspace.academicYears.find((y) => y.id === workspace.settings.activeAcademicYearId) ??
         null);
-    const subjects = cls ? workspace.subjects.filter((s) => s.classId === cls.id) : [];
+    const allSubjects = cls ? workspace.subjects.filter((s) => s.classId === cls.id) : [];
+    const subjects = cls ? subjectsForCurrentCurriculum(workspace, cls.id) : [];
     const learners = cls ? activeLearners(workspace, cls.id) : [];
     const overall = cls ? computeOverallResults(workspace, cls.id) : null;
-    return { year, term, cls, subjects, learners, overall };
+    return { year, term, cls, subjects, allSubjects, learners, overall };
   }, [workspace]);
 }
 export function useSubjectResults(subjectId: string | null) {

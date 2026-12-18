@@ -19,6 +19,8 @@ import { OtherSubjectsPage } from './pages/OtherSubjectsPage';
 import { OverallPerformancePage } from './pages/OverallPerformancePage';
 import { SubjectTeachersPage } from './pages/SubjectTeachersPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { SbaWorkbookPage } from './pages/SbaWorkbookPage';
+import { RosterImportPage } from './pages/RosterImportPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { LearnersPage } from './pages/LearnersPage';
 import { MarksEntryPage } from './pages/MarksEntryPage';
@@ -126,6 +128,8 @@ function AppRoutes() {
           <Route path="overall-performance" element={<OverallPerformancePage />} />
           <Route path="subject-teachers" element={<SubjectTeachersPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="sba-import" element={<SbaWorkbookPage />} />
+          <Route path="roster-import" element={<RosterImportPage />} />
           <Route path="classes" element={<ClassesPage />} />
           <Route path="learners" element={<LearnersPage />} />
           <Route path="marks" element={<MarksEntryPage />} />

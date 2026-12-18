@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 
+const modalStack: string[] = [];
+
 export function Card({
   children,
   className = '',
@@ -156,8 +158,13 @@ export function Modal({
 
   useEffect(() => {
     if (!open) return;
+    modalStack.push(titleId);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
+      if (event.key !== 'Escape') return;
+      if (modalStack[modalStack.length - 1] === titleId) {
+        event.preventDefault();
+        onCloseRef.current();
+      }
     };
     document.addEventListener('keydown', onKey);
     // Prefer the first field in the dialog body over the header close button.
@@ -169,8 +176,12 @@ export function Modal({
         'button, [href], [tabindex]:not([tabindex="-1"])',
       );
     focusable?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+    return () => {
+      const index = modalStack.lastIndexOf(titleId);
+      if (index !== -1) modalStack.splice(index, 1);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, titleId]);
 
   if (!open) return null;
   return (

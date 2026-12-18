@@ -8,6 +8,13 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { classRole } from './authz';
+import {
+  cleanAdmissionNumber,
+  deleteLearnerAdmissionRows,
+  normalizeAdmissionNumber,
+  syncLearnerAdmissionNumber,
+  validateAdmissionNumberFormat,
+} from './admissionNumbers';
 
 export interface WTimestamps {
   createdAt: string;
@@ -28,12 +35,14 @@ export interface WClass extends WTimestamps {
   termId: string;
   name: string;
   level: string;
+  owopEnabled?: boolean;
 }
 export interface WLearner extends WTimestamps {
   id: string;
   classId: string;
   fullName: string;
   normalizedName: string;
+  admissionNumber?: string;
   masterId?: string;
   gender?: 'boy' | 'girl' | 'unspecified';
   status: 'active' | 'inactive' | 'transferred';
@@ -282,6 +291,7 @@ export function parseWorkspace(json: string): WorkspacePayload {
       termId: str(row, 'termId', 'class', { max: 200 }),
       name: str(row, 'name', 'class', { max: 200 }),
       level: str(row, 'level', 'class', { max: 200 }),
+      owopEnabled: typeof row.owopEnabled === 'boolean' ? row.owopEnabled : undefined,
       createdAt: iso(row, 'createdAt', 'class'),
       updatedAt: iso(row, 'updatedAt', 'class'),
     };
@@ -290,15 +300,24 @@ export function parseWorkspace(json: string): WorkspacePayload {
     const row = obj(item, `learners[${index}]`);
     const gender = str(row, 'gender', 'learner', { optional: true, max: 20 });
     const status = str(row, 'status', 'learner', { max: 20 });
+    const admissionNumber = str(row, 'admissionNumber', 'learner', {
+      optional: true,
+      max: 40,
+    });
     if (!['boy', 'girl', 'unspecified'].includes(gender || 'unspecified')) {
       bad('learner gender must be boy, girl or unspecified.');
     }
     if (!['active', 'inactive', 'transferred'].includes(status)) bad('learner status is invalid.');
+    if (admissionNumber) {
+      const issue = validateAdmissionNumberFormat(admissionNumber);
+      if (issue) bad(`learner admission number is invalid: ${issue}`);
+    }
     return {
       id: str(row, 'id', 'learner', { max: 200 }),
       classId: str(row, 'classId', 'learner', { max: 200 }),
       fullName: str(row, 'fullName', 'learner', { max: 160 }),
       normalizedName: str(row, 'normalizedName', 'learner', { optional: true, max: 160 }),
+      admissionNumber: admissionNumber ? cleanAdmissionNumber(admissionNumber) : undefined,
       masterId: str(row, 'masterId', 'learner', { optional: true, max: 200 }) || undefined,
       gender: (gender || 'unspecified') as WLearner['gender'],
       status: status as WLearner['status'],
@@ -633,6 +652,7 @@ export async function applyWorkspace(
   }
 
   const classIdByClient = new Map<string, Id<'classes'>>();
+  const classOwnerByClient = new Map<string, Id<'users'>>();
   const termIdByClient = new Map<string, Id<'terms'>>();
   const yearIdByClient = new Map<string, Id<'academicYears'>>();
 
@@ -706,11 +726,13 @@ export async function applyWorkspace(
       await ctx.db.patch(existing._id, {
         name: cls.name,
         level: cls.level,
+        owopEnabled: cls.owopEnabled,
         termId,
         updatedAt: cls.updatedAt,
         revision: existing.revision + 1,
       });
       classIdByClient.set(cls.id, existing._id);
+      classOwnerByClient.set(cls.id, existing.ownerUserId);
     } else {
       classIdByClient.set(
         cls.id,
@@ -720,11 +742,13 @@ export async function applyWorkspace(
           termId,
           name: cls.name,
           level: cls.level,
+          ...(cls.owopEnabled !== undefined ? { owopEnabled: cls.owopEnabled } : {}),
           createdAt: cls.createdAt,
           updatedAt: cls.updatedAt,
           revision: 1,
         }),
       );
+      classOwnerByClient.set(cls.id, userId);
     }
     const classId = classIdByClient.get(cls.id)!;
     const membership = await ctx.db
@@ -798,6 +822,7 @@ export async function applyWorkspace(
     const schemeIdByClient = new Map<string, Id<'assessmentSchemes'>>();
     const componentIdByClient = new Map<string, Id<'assessmentComponents'>>();
 
+    const ownerUserId = classOwnerByClient.get(classRaw.id) ?? userId;
     for (const learner of learners) {
       const existing = await ctx.db
         .query('learners')
@@ -805,34 +830,53 @@ export async function applyWorkspace(
           q.eq('classId', classId).eq('clientId', learner.id),
         )
         .unique();
+      const masterId = learner.masterId ?? learner.id;
+      const admissionFields =
+        learner.admissionNumber !== undefined
+          ? {
+              admissionNumber: cleanAdmissionNumber(learner.admissionNumber),
+              admissionNumberNormalized: normalizeAdmissionNumber(learner.admissionNumber),
+            }
+          : {};
+      let learnerId: Id<'learners'>;
       if (existing) {
         await ctx.db.patch(existing._id, {
           fullName: learner.fullName,
           normalizedName: learner.normalizedName,
-          masterId: learner.masterId ?? learner.id,
+          masterId,
+          ...admissionFields,
           gender: learner.gender ?? 'unspecified',
           status: learner.status,
           updatedAt: learner.updatedAt,
           revision: existing.revision + 1,
         });
-        learnerIdByClient.set(learner.id, existing._id);
+        learnerId = existing._id;
+        learnerIdByClient.set(learner.id, learnerId);
       } else {
-        learnerIdByClient.set(
-          learner.id,
-          await ctx.db.insert('learners', {
-            classId,
-            clientId: learner.id,
-            masterId: learner.masterId ?? learner.id,
-            fullName: learner.fullName,
-            normalizedName: learner.normalizedName,
-            gender: learner.gender ?? 'unspecified',
-            status: learner.status,
-            createdBy: userId,
-            createdAt: learner.createdAt,
-            updatedAt: learner.updatedAt,
-            revision: 1,
-          }),
-        );
+        learnerId = await ctx.db.insert('learners', {
+          classId,
+          clientId: learner.id,
+          masterId,
+          fullName: learner.fullName,
+          normalizedName: learner.normalizedName,
+          ...admissionFields,
+          gender: learner.gender ?? 'unspecified',
+          status: learner.status,
+          createdBy: userId,
+          createdAt: learner.createdAt,
+          updatedAt: learner.updatedAt,
+          revision: 1,
+        });
+        learnerIdByClient.set(learner.id, learnerId);
+      }
+      if (learner.admissionNumber !== undefined || !existing) {
+        await syncLearnerAdmissionNumber(ctx, {
+          ownerUserId,
+          classId,
+          learnerId,
+          masterId,
+          admissionNumber: learner.admissionNumber,
+        });
       }
       learnerCount += 1;
     }
@@ -860,6 +904,7 @@ export async function applyWorkspace(
         .collect()) {
         await ctx.db.delete(result._id);
       }
+      await deleteLearnerAdmissionRows(ctx, learner._id);
       await ctx.db.delete(learner._id);
     }
 
@@ -1316,6 +1361,7 @@ async function deleteClassCascade(ctx: MutationCtx, classId: Id<'classes'>) {
       .collect()) {
       await ctx.db.delete(result._id);
     }
+    await deleteLearnerAdmissionRows(ctx, learner._id);
     await ctx.db.delete(learner._id);
   }
   for (const row of await ctx.db
@@ -1432,6 +1478,7 @@ export async function buildWorkspace(
         fullName: learner.fullName,
         normalizedName: learner.normalizedName,
         masterId: learner.masterId,
+        ...(learner.admissionNumber ? { admissionNumber: learner.admissionNumber } : {}),
         gender: learner.gender,
         status: learner.status,
         createdAt: learner.createdAt,

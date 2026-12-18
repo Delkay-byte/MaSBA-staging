@@ -24,6 +24,41 @@ export const SYNTHETIC_LEARNERS = [
   'KWAME NKRUMAH',
 ];
 
+export function largeSyntheticNames(count = 40): string[] {
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      `SYNTHETIC ${['ABOAGYE', 'MENSAH', 'OWUSU', 'ASANTE'][index % 4]} ${['KWABENA', 'ADWOA', 'KOFI', 'EFUA'][index % 4]} LONG-NAME-${index + 1}`,
+  );
+}
+
+/** Creates a standalone student roster workbook (not a marks workbook). */
+export function createSyntheticRosterWorkbook(
+  names: string[] = SYNTHETIC_LEARNERS,
+  options: { admissions?: boolean } = {},
+): string {
+  const directory = path.join(process.cwd(), 'test-results', 'fixtures');
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, 'synthetic-roster.xlsx');
+  const rows = [
+    ['Synthetic Student Roster'],
+    [],
+    ['Learner Name', 'Gender', 'Admission Number'],
+    ...names.map((name, index) => [
+      name,
+      index % 2 === 0 ? 'Boy' : 'Girl',
+      options.admissions === false ? '' : `SYN-2026-${String(index + 1).padStart(3, '0')}`,
+    ]),
+  ];
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols'] = [{ wch: 30 }, { wch: 10 }, { wch: 18 }];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Roster');
+  const bytes = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  fs.writeFileSync(file, bytes);
+  return file;
+}
+
 function subjectSheet(subject: string, rows: (string | number | null)[][]): XLSX.WorkSheet {
   return XLSX.utils.aoa_to_sheet([
     [`SYNTHETIC SCHOOL - ${subject}`],
@@ -48,11 +83,7 @@ export function createLargeSyntheticWorkbook(count = 40): string {
   const directory = path.join(process.cwd(), 'test-results', 'fixtures');
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'synthetic-large-class.xlsx');
-  const names = Array.from(
-    { length: count },
-    (_, index) =>
-      `SYNTHETIC ${['ABOAGYE', 'MENSAH', 'OWUSU', 'ASANTE'][index % 4]} ${['KWABENA', 'ADWOA', 'KOFI', 'EFUA'][index % 4]} LONG-NAME-${index + 1}`,
-  );
+  const names = largeSyntheticNames(count);
   const workbook = XLSX.utils.book_new();
   const rows = (offset: number) =>
     names.map((name, index) => [

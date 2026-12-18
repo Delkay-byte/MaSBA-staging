@@ -272,6 +272,7 @@ export interface PullPage {
       termId: string;
       name: string;
       level: string;
+      owopEnabled?: boolean;
       createdAt: string;
       updatedAt: string;
     }[];
@@ -281,6 +282,7 @@ export interface PullPage {
     classId: string;
     fullName: string;
     normalizedName: string;
+    admissionNumber?: string;
     masterId: string;
     gender: string;
     status: string;
@@ -414,6 +416,7 @@ async function structurePage(
         termId: term.clientId,
         name: cls.name,
         level: cls.level,
+        ...(cls.owopEnabled !== undefined ? { owopEnabled: cls.owopEnabled } : {}),
         createdAt: cls.createdAt,
         updatedAt: cls.updatedAt,
       });
@@ -517,7 +520,9 @@ export async function readPage(
         classId: cls.clientId,
         fullName: learner.fullName,
         normalizedName: learner.normalizedName,
+        ...(learner.admissionNumber ? { admissionNumber: learner.admissionNumber } : {}),
         masterId: learner.masterId,
+        ...(learner.admissionNumber ? { admissionNumber: learner.admissionNumber } : {}),
         gender: learner.gender,
         status: learner.status,
         createdAt: learner.createdAt,

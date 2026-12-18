@@ -1,5 +1,6 @@
 import { test, type Page } from '@playwright/test';
-import { createSyntheticWorkbook, SYNTHETIC_LEARNERS } from './workbook';
+import { SYNTHETIC_LEARNERS } from './workbook';
+import { createClassWithRoster, importWorkbook as importMarksWorkbook } from './app';
 
 /**
  * Evidence images are written to a per-run folder, never straight into `docs/`.
@@ -21,9 +22,8 @@ async function enterApp(page: Page) {
 }
 
 async function importWorkbook(page: Page) {
-  await page.goto('/#/import');
-  await page.locator('input[type=file]').setInputFiles(createSyntheticWorkbook());
-  await page.getByRole('button', { name: /Import reviewed data/i }).click();
+  await createClassWithRoster(page);
+  await importMarksWorkbook(page);
   await page.waitForURL(/#\/marks/);
 }
 

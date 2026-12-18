@@ -2674,3 +2674,240 @@ h3 {
     width: auto;
   }
 }
+
+/* Official A4 report sheet — screen preview and print. */
+.report-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 10mm 12mm;
+  box-sizing: border-box;
+  background: #fff;
+  color: #111;
+  font-family: 'Times New Roman', Georgia, serif;
+  font-size: 8.8pt;
+  line-height: 1.25;
+}
+.report-sheet * {
+  box-sizing: border-box;
+}
+.report-sheet-head {
+  display: block;
+  position: relative;
+  min-height: 18.3mm;
+  padding-left: 22mm;
+  margin-bottom: 2.5mm;
+}
+.report-badge {
+  position: absolute;
+  left: 2mm;
+  top: 0;
+  display: block;
+  width: 19.7mm;
+  height: 18.3mm;
+  object-fit: contain;
+}
+.report-school {
+  margin: 0;
+  text-align: center;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 8.8pt;
+  line-height: 1.25;
+}
+.report-school p {
+  margin: 0 0 1mm;
+}
+.report-level {
+  margin: 2mm 0 3mm;
+  text-align: center;
+  font-size: 10pt;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.report-identity {
+  margin-bottom: 3mm;
+}
+.report-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 5mm;
+  margin-bottom: 2mm;
+  flex-wrap: wrap;
+}
+.report-line-term {
+  font-size: 7.8pt;
+}
+.report-table,
+.report-rubric {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.report-table th,
+.report-table td,
+.report-rubric th,
+.report-rubric td {
+  border: 1px solid #222;
+  padding: 1mm 0.9mm;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.report-table th,
+.report-rubric th {
+  text-align: center;
+  font-weight: 700;
+  font-size: 7.2pt;
+  line-height: 1.15;
+}
+.report-table th:nth-child(1) {
+  width: 22%;
+}
+.report-table th:nth-child(2) {
+  width: 11%;
+}
+.report-table th:nth-child(3) {
+  width: 10%;
+}
+.report-table th:nth-child(4) {
+  width: 10%;
+}
+.report-table th:nth-child(5) {
+  width: 8.5%;
+}
+.report-table th:nth-child(6) {
+  width: 12.5%;
+}
+.report-table th:nth-child(7) {
+  width: 26%;
+}
+.report-subject {
+  font-weight: 600;
+}
+.report-incomplete td {
+  color: #555;
+}
+.report-remark {
+  font-size: 7.1pt;
+}
+.report-total-row td {
+  font-weight: 700;
+}
+.report-manual {
+  margin-top: 3.5mm;
+}
+.report-manual p,
+.report-manual-line {
+  margin: 1.6mm 0;
+}
+.report-manual-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  flex-wrap: wrap;
+}
+.report-signature {
+  margin: 3mm 0 2.5mm;
+  display: flex;
+  align-items: flex-end;
+  gap: 4mm;
+  flex-wrap: wrap;
+}
+.report-signature img {
+  width: 45mm;
+  max-height: 16mm;
+  object-fit: contain;
+  object-position: left bottom;
+}
+.report-signature-warning {
+  color: #a00;
+  font-weight: 700;
+}
+.report-rubric th:nth-child(1) {
+  width: 8%;
+}
+.report-rubric th:nth-child(2) {
+  width: 13%;
+}
+.report-rubric th:nth-child(3) {
+  width: 24%;
+}
+.report-rubric th:nth-child(4) {
+  width: 55%;
+}
+.report-rubric td {
+  font-size: 7pt;
+  text-align: left;
+}
+.report-preview-scroll {
+  overflow: auto;
+  max-height: 78vh;
+  background: #e9e9e9;
+  padding: 12px;
+}
+.report-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.report-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+  body:has(.report-sheet) {
+    width: 210mm;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+  /* Remove the application and modal chrome from print layout entirely:
+     visibility:hidden still reserves space and repeats a fixed modal on every
+     page. Keep only the ancestor chain of the report sheet in normal flow. */
+  body:has(.report-sheet) *:not(.report-sheet):not(.report-sheet *):not(:has(.report-sheet)) {
+    display: none !important;
+  }
+  body:has(.report-sheet) *:has(.report-sheet) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  .report-sheet {
+    position: static;
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0;
+    padding: 10mm 12mm;
+    box-shadow: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-table tr,
+  .report-rubric tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .report-table thead,
+  .report-rubric thead {
+    display: table-header-group;
+  }
+}

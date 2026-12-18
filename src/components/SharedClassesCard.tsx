@@ -161,7 +161,7 @@ export function SharedClassesCard() {
         actions={
           <span className="row">
             <Badge tone={collabState.conflictCount ? 'danger' : 'default'}>
-              {collabState.pendingCount} queued collaboration changes Â· {collabState.conflictCount}{' '}
+              {collabState.pendingCount} queued collaboration changes · {collabState.conflictCount}{' '}
               conflict
             </Badge>
             <Badge tone={googleAuthStatus === 'signed-in' ? 'success' : 'warning'}>
@@ -225,12 +225,12 @@ export function SharedClassesCard() {
             Queued on this device: {queueSummary.total} (
             {Object.entries(queueSummary.byType)
               .map(([type, count]) => `${count} ${type}`)
-              .join(' Â· ')}
+              .join(' · ')}
             )
           </span>
           <span>
-            Needs attention: {queueSummary.needsAttention} Â· Duplicate IDs:{' '}
-            {queueSummary.duplicates} Â· Incomplete: {queueSummary.invalid}. Nothing is deleted;
+            Needs attention: {queueSummary.needsAttention} · Duplicate IDs:{' '}
+            {queueSummary.duplicates} · Incomplete: {queueSummary.invalid}. Nothing is deleted;
             conflicts and problems stay listed below.
           </span>
         </div>
@@ -241,7 +241,7 @@ export function SharedClassesCard() {
           {invitations.map((invitation) => (
             <div className="card flat row-between" key={invitation._id}>
               <span className="small">
-                {invitation.className} Â· invited by {invitation.inviterName} Â· {invitation.role}
+                {invitation.className} · invited by {invitation.inviterName} · {invitation.role}
               </span>
               <button
                 className="btn btn-sm btn-primary"
@@ -264,7 +264,7 @@ export function SharedClassesCard() {
             <div className="card flat" key={cls.classId}>
               <div className="row-between">
                 <span className="small">
-                  {cls.name} Â· {cls.termName} Â· <Badge>{cls.role}</Badge>
+                  {cls.name} · {cls.termName} · <Badge>{cls.role}</Badge>
                 </span>
                 <button
                   className="btn btn-sm"
@@ -296,7 +296,7 @@ export function SharedClassesCard() {
                       <span>
                         {member.name} <span className="muted">{member.email}</span>{' '}
                         <Badge tone={member.status === 'active' ? 'success' : 'warning'}>
-                          {member.role} Â· {member.status}
+                          {member.role} · {member.status}
                         </Badge>
                       </span>
                       {cls.role === 'class_teacher' &&

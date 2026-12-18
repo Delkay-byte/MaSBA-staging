@@ -54,7 +54,9 @@ const CLASS_TEACHER_NAV: NavGroup[] = [
       { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
       { to: '/analytics', label: 'Analytics', icon: BarChart3 },
       { to: '/intelligence', label: 'Intelligence', icon: Brain },
-      { to: '/reports', label: 'Reports', icon: FileText },
+      { to: '/reports', label: 'Official reports', icon: FileText },
+      { to: '/sba-import', label: 'SBA workbook', icon: Table2 },
+      { to: '/roster-import', label: 'Roster import', icon: Users },
     ],
   },
   {
@@ -78,6 +80,7 @@ const SUBJECT_TEACHER_NAV: NavGroup[] = [
       { to: '/marks', label: 'Marks Entry', icon: Table2 },
       { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
       { to: '/other-subjects', label: 'View other subjects', icon: Eye },
+      { to: '/reports', label: 'Official reports', icon: FileText },
     ],
   },
   {
@@ -97,6 +100,7 @@ const VIEWER_NAV: NavGroup[] = [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/other-subjects', label: 'View other subjects', icon: Eye },
       { to: '/overall-performance', label: 'Overall performance', icon: BarChart3 },
+      { to: '/reports', label: 'Official reports', icon: FileText },
     ],
   },
   {
@@ -122,7 +126,9 @@ const TITLES: Record<string, string> = {
   '/other-subjects': 'View other subjects',
   '/overall-performance': 'Overall performance',
   '/subject-teachers': 'Subject Teachers',
-  '/reports': 'Reports',
+  '/reports': 'Official reports',
+  '/sba-import': 'SBA workbook',
+  '/roster-import': 'Roster import',
   '/classes': 'My class',
   '/learners': 'Learners',
   '/marks': 'Marks Entry',

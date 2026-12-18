@@ -1,0 +1,41 @@
+{
+  "metrics": {
+    "sheet": {
+      "widthPx": 793.6875,
+      "heightPx": 1122.515625,
+      "widthMm": 209.996484375,
+      "heightMm": 296.99892578124997
+    },
+    "badge": {
+      "widthPx": 74.453125,
+      "heightPx": 69.15625,
+      "widthMm": 19.699055989583332,
+      "heightMm": 18.297591145833334,
+      "naturalWidth": 1025,
+      "naturalHeight": 1025
+    },
+    "table": {
+      "scrollWidth": 703,
+      "clientWidth": 703,
+      "width": 703
+    },
+    "headers": [
+      "SUBJECTS",
+      "EXAMS SCORE (50%)",
+      "CLASS & HOME WORK SCORE (50%)",
+      "TOTAL SCORE (100%)",
+      "GRADE",
+      "POSITION IN THE SUBJECT",
+      "REMARKS"
+    ],
+    "overflow": false
+  },
+  "pdfInfo": {
+    "bytes": 2098759,
+    "pageCount": 1,
+    "mediaBoxes": ["0 0 595.91998 842.88"],
+    "header": "%PDF-1.4"
+  },
+  "tabletOverflow": false,
+  "mobileOverflow": false
+}

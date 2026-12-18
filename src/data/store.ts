@@ -1,6 +1,10 @@
 import type { Workspace } from '../domain/types';
 import type { OutboxOperation } from '../offline/types';
 import { mergeRemoteWorkspace } from '../offline/pullProtocol';
+import {
+  purgeStaleSyntheticLocalData,
+  stripRemovedSyntheticClasses,
+} from '../offline/staleSyntheticCleanup';
 import { createEmptyWorkspace } from './seed';
 import { LocalRepository } from './localRepository';
 import {
@@ -98,7 +102,19 @@ export class WorkspaceStore {
   async init(): Promise<void> {
     try {
       const loaded = await this.repo.load();
-      const workspace = loaded ?? createEmptyWorkspace();
+      let workspace = loaded ?? createEmptyWorkspace();
+      let cleanedStoredCopy = false;
+      if (loaded) {
+        const stripped = stripRemovedSyntheticClasses(loaded);
+        if (stripped.changed) {
+          workspace = stripped.workspace;
+          cleanedStoredCopy = true;
+        }
+      }
+      if (cleanedStoredCopy) {
+        await this.localCache.replace?.(workspace);
+      }
+      await purgeStaleSyntheticLocalData();
       this.setState({
         workspace,
         baseRevision: workspace.revision,
@@ -106,7 +122,19 @@ export class WorkspaceStore {
         loaded: true,
       });
 
-      const pending = await this.localCache.readPending();
+      let pending = await this.localCache.readPending();
+      if (pending) {
+        const strippedPending = stripRemovedSyntheticClasses(pending.workspace);
+        if (strippedPending.changed) {
+          pending = { ...pending, workspace: strippedPending.workspace };
+          if (sameWorkspaceContent(pending.workspace, workspace)) {
+            await this.localCache.clearPending();
+            pending = undefined;
+          } else {
+            await this.localCache.cachePending(pending);
+          }
+        }
+      }
       if (pending) {
         if (pending.baseRevision === workspace.revision) {
           this.setState({

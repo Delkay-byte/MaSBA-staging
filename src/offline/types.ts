@@ -30,6 +30,8 @@ export interface LearnerCollabOperation {
   learnerClientId: string;
   fullName?: string;
   gender?: 'boy' | 'girl' | 'unspecified';
+  admissionNumber?: string;
+  baseAdmissionNumber?: string | null;
   status?: 'active' | 'inactive' | 'transferred';
   masterId?: string;
   baseName: string;

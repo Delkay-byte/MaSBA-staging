@@ -1,6 +1,7 @@
 import type { ClassProgress } from '../cloud/collabGateway';
 import type { Subject, Workspace } from './types';
 import { computeSubjectResults, subjectCompletion } from './assessment';
+import { subjectsForCurrentCurriculum } from './owop';
 import {
   activeSubjectFinalization,
   deriveSubjectState,
@@ -92,7 +93,7 @@ function assignedTeachers(subject: Subject, progress: ClassProgress | null) {
 
 export function buildSubjectOverviews(input: SubjectOverviewInput): SubjectOverview[] {
   const { workspace, classId, role, progress, currentUserId, shared } = input;
-  const subjects = workspace.subjects.filter((subject) => subject.classId === classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, classId);
   const progressByClientId = new Map(
     (progress?.subjects ?? []).map((row) => [row.clientId, row] as const),
   );

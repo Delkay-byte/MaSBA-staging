@@ -1,35 +1,55 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Pencil, Plus, Search, Users } from 'lucide-react';
+import { Download, Pencil, Plus, Search, Upload, Users } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, Card, EmptyState, Field, Modal } from '../components/ui';
+import { AddLearnerModal } from '../components/AddLearnerModal';
+import { RosterImportModal } from '../components/RosterImportModal';
 import { useActiveContext } from '../app/selectors';
-import { addLearner, updateLearner } from '../data/actions';
+import { updateLearner, updateSettings } from '../data/actions';
 import { computeOverallResults, computeSubjectResults } from '../domain/assessment';
+import { subjectsForCurrentCurriculum } from '../domain/owop';
 import type { Learner } from '../domain/types';
 import { formatNumber, initials, positionLabel } from '../lib/format';
 import { downloadTextFile, safeFilename, toCsv } from '../domain/csv';
-import { useWorkspaceState, useWorkspaceStore } from '../app/hooks';
-import { useToast } from '../app/hooks';
+import { useSync, useToast, useWorkspaceState, useWorkspaceStore } from '../app/hooks';
+import { useGoogleAuthStatus } from '../cloud/useGoogleAuthStatus';
+import { createCollabGateway } from '../cloud/collabGateway';
+import { resolveGeneratedAdmissionNumbers } from '../cloud/admissionReservation';
+import {
+  cleanAdmissionNumber,
+  findAdmissionConflict,
+  previewGeneratedAdmissionNumber,
+  validateAdmissionNumberFormat,
+  type AdmissionMode,
+} from '../domain/admissionNumbers';
+
 type SortMode = 'name-az' | 'name-za' | 'position' | 'roster';
 type GenderFilter = 'all' | 'boy' | 'girl' | 'needs-correction';
+
 export function LearnersPage() {
   const { workspace } = useWorkspaceState();
   const store = useWorkspaceStore();
   const toast = useToast();
+  const { collabState } = useSync();
+  const googleAuthStatus = useGoogleAuthStatus();
   const context = useActiveContext();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | Learner['status']>('active');
   const [sort, setSort] = useState<SortMode>('name-az');
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('all');
-  const [newGender, setNewGender] = useState<'boy' | 'girl'>('boy');
   const [adding, setAdding] = useState(false);
+  const [uploadingRoster, setUploadingRoster] = useState(false);
   const [editing, setEditing] = useState<Learner | null>(null);
   const [viewing, setViewing] = useState<Learner | null>(null);
-  const [name, setName] = useState('');
   const [editName, setEditName] = useState('');
   const [editStatus, setEditStatus] = useState<Learner['status']>('active');
   const [editGender, setEditGender] = useState<'boy' | 'girl' | 'unspecified'>('unspecified');
+  const [editAdmissionMode, setEditAdmissionMode] = useState<AdmissionMode>('auto');
+  const [editManualAdmission, setEditManualAdmission] = useState('');
+  const [editSchoolName, setEditSchoolName] = useState('');
+  const [editError, setEditError] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
   const overall = useMemo(
     () => (context.cls ? computeOverallResults(workspace, context.cls.id) : null),
     [workspace, context.cls],
@@ -54,6 +74,9 @@ export function LearnersPage() {
     }
     return map;
   }, [overall]);
+  const signedIn = googleAuthStatus === 'signed-in' && collabState.status !== 'local-only';
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+
   if (!context.cls) {
     return (
       <>
@@ -71,7 +94,9 @@ export function LearnersPage() {
       </>
     );
   }
-  const allLearners = workspace.learners.filter((l) => l.classId === context.cls!.id);
+  const classId = context.cls.id;
+  const className = context.cls.name;
+  const allLearners = workspace.learners.filter((l) => l.classId === classId);
   const rosterIndex = new Map(allLearners.map((learner, index) => [learner.id, index]));
   const filtered = allLearners
     .filter((learner) => (status === 'all' ? true : learner.status === status))
@@ -82,7 +107,14 @@ export function LearnersPage() {
       }
       return learner.gender === genderFilter;
     })
-    .filter((learner) => learner.fullName.toLowerCase().includes(query.toLowerCase().trim()))
+    .filter((learner) => {
+      const term = query.toLowerCase().trim();
+      if (!term) return true;
+      return (
+        learner.fullName.toLowerCase().includes(term) ||
+        (learner.admissionNumber ?? '').toLowerCase().includes(term)
+      );
+    })
     .sort((a, b) => {
       if (sort === 'name-az') return a.fullName.localeCompare(b.fullName);
       if (sort === 'name-za') return b.fullName.localeCompare(a.fullName);
@@ -91,41 +123,161 @@ export function LearnersPage() {
       const pb = positionById.get(b.id)?.provisional ?? Number.MAX_SAFE_INTEGER;
       return pa - pb || a.fullName.localeCompare(b.fullName);
     });
-  const add = () => {
-    if (!name.trim()) {
-      toast('Enter the learner name.', 'warning');
-      return;
-    }
-    store.update((current) => addLearner(current, context.cls!.id, name.trim(), newGender));
-    toast('Learner added.', 'success');
-    setName('');
-    setNewGender('boy');
-    setAdding(false);
+
+  const openEdit = (learner: Learner) => {
+    setEditing(learner);
+    setEditName(learner.fullName);
+    setEditStatus(learner.status);
+    setEditGender(learner.gender ?? 'unspecified');
+    setEditAdmissionMode('auto');
+    setEditManualAdmission('');
+    setEditSchoolName(workspace.settings.schoolName);
+    setEditError('');
+    setEditBusy(false);
   };
-  const saveEdit = () => {
+
+  const editEffectiveSchool = (editSchoolName || workspace.settings.schoolName || '').trim();
+  const editProvisionalPreview = signedIn && !online;
+  const editGeneratedPreview =
+    editing && !editing.admissionNumber && editAdmissionMode === 'auto' && editEffectiveSchool
+      ? previewGeneratedAdmissionNumber(workspace, editEffectiveSchool, {
+          provisional: editProvisionalPreview,
+        })
+      : null;
+  const editManualIssue = (() => {
+    if (!editing || editing.admissionNumber || editAdmissionMode !== 'manual') return null;
+    const trimmed = editManualAdmission.trim();
+    if (!trimmed) return 'Enter an admission number.';
+    const formatIssue = validateAdmissionNumberFormat(trimmed);
+    if (formatIssue) return formatIssue;
+    const conflict = findAdmissionConflict(workspace, trimmed, {
+      excludeLearnerId: editing.id,
+      masterId: editing.masterId || editing.id,
+      classId: editing.classId,
+    });
+    if (conflict) {
+      return `Admission number ${cleanAdmissionNumber(trimmed)} is already used by ${conflict.fullName}.`;
+    }
+    return null;
+  })();
+
+  const saveEdit = async () => {
     if (!editing) return;
     if (!editName.trim()) {
       toast('A learner needs a name.', 'warning');
       return;
     }
-    store.update((current) =>
-      updateLearner(current, editing.id, {
-        fullName: editName,
-        status: editStatus,
-        gender: editGender,
-      }),
-    );
-    toast('Learner updated.', 'success');
-    setEditing(null);
+    setEditError('');
+    let newAdmissionNumber: string | undefined;
+    if (!editing.admissionNumber) {
+      if (editAdmissionMode === 'manual') {
+        if (editManualIssue) {
+          setEditError(editManualIssue);
+          return;
+        }
+        newAdmissionNumber = cleanAdmissionNumber(editManualAdmission);
+      } else {
+        if (!editEffectiveSchool) {
+          setEditError(
+            'Configure the school name before generating an admission number automatically.',
+          );
+          return;
+        }
+        const gateway = signedIn && online ? createCollabGateway() : null;
+        if (gateway) {
+          setEditBusy(true);
+          try {
+            const resolved = await resolveGeneratedAdmissionNumbers(
+              workspace,
+              editEffectiveSchool,
+              1,
+              {
+                signedIn: true,
+                online: true,
+                reserve: (prefix, dateKey, count) =>
+                  gateway.reserveAdmissionNumbers(prefix, dateKey, count),
+              },
+            );
+            if (!resolved.ok) {
+              setEditError(resolved.error);
+              setEditBusy(false);
+              return;
+            }
+            newAdmissionNumber = resolved.admissionNumbers[0]!;
+          } catch (caught) {
+            setEditError(
+              caught instanceof Error ? caught.message : 'Could not generate the number.',
+            );
+            setEditBusy(false);
+            return;
+          }
+        } else {
+          if (!editGeneratedPreview?.ok) {
+            setEditError(
+              editGeneratedPreview?.error ??
+                'Could not preview a unique admission number. Check the school name and try again.',
+            );
+            return;
+          }
+          newAdmissionNumber = editGeneratedPreview.admissionNumber;
+          if (editGeneratedPreview.provisional) {
+            toast(
+              `Assigned provisional admission number ${newAdmissionNumber}. It stays stable after reconnect.`,
+              'warning',
+            );
+          }
+        }
+      }
+    }
+    try {
+      store.update((current) => {
+        let next = current;
+        if (
+          newAdmissionNumber &&
+          editEffectiveSchool &&
+          next.settings.schoolName !== editEffectiveSchool
+        ) {
+          next = updateSettings(next, { schoolName: editEffectiveSchool });
+        }
+        return updateLearner(next, editing.id, {
+          fullName: editName,
+          status: editStatus,
+          gender: editGender,
+          ...(newAdmissionNumber ? { admissionNumber: newAdmissionNumber } : {}),
+        });
+      });
+      await store.flush();
+      toast(
+        newAdmissionNumber
+          ? `Learner updated with admission number ${newAdmissionNumber}.`
+          : 'Learner updated.',
+        'success',
+      );
+      setEditBusy(false);
+      setEditing(null);
+    } catch (caught) {
+      setEditError(caught instanceof Error ? caught.message : 'Could not update the learner.');
+      setEditBusy(false);
+    }
   };
+
   const exportRoster = () => {
     const csv = toCsv(
-      ['Learner ID', 'Full name', 'Gender', 'Status', 'Overall average', 'Provisional position'],
+      [
+        'Learner ID',
+        'Full name',
+        'Admission number',
+        'Gender',
+        'Status',
+        'Overall average',
+        'Provisional position',
+      ],
       allLearners.map((learner) => {
         const position = positionById.get(learner.id);
         return [
           learner.id,
           learner.fullName,
+          learner.admissionNumber ?? '',
           learner.gender === 'boy' || learner.gender === 'girl'
             ? learner.gender
             : 'needs-correction',
@@ -135,17 +287,22 @@ export function LearnersPage() {
         ];
       }),
     );
-    downloadTextFile(`${safeFilename(`MaSBA roster ${context.cls!.name}`)}.csv`, csv);
+    downloadTextFile(`${safeFilename(`MaSBA roster ${className}`)}.csv`, csv);
   };
+
   return (
     <>
       <PageHeader
         title="Learners"
-        subtitle={`${allLearners.length} learner record(s) in ${context.cls.name}. Names are not identity: each learner keeps a permanent ID.`}
+        subtitle={`${allLearners.length} learner record(s) in ${className}. Names are not identity: each learner keeps a permanent ID.`}
         actions={
           <>
             <button className="btn" onClick={exportRoster} type="button">
               <Download size={15} /> Export roster
+            </button>
+            <button className="btn" onClick={() => setUploadingRoster(true)} type="button">
+              <Upload size={15} /> Upload roster
+              <span className="small muted">(optional)</span>
             </button>
             <button
               className="btn btn-primary"
@@ -169,7 +326,7 @@ export function LearnersPage() {
               <input
                 className="input"
                 style={{ paddingLeft: 32 }}
-                placeholder="Search learners"
+                placeholder="Search learners or admission number"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 aria-label="Search learners"
@@ -226,6 +383,7 @@ export function LearnersPage() {
               <thead>
                 <tr>
                   <th>Learner</th>
+                  <th>Admission no.</th>
                   <th>Status</th>
                   <th>Gender</th>
                   <th className="num">Average</th>
@@ -252,6 +410,13 @@ export function LearnersPage() {
                             <div className="faint small mono">{learner.id}</div>
                           </span>
                         </div>
+                      </td>
+                      <td>
+                        {learner.admissionNumber ? (
+                          <span className="mono small">{learner.admissionNumber}</span>
+                        ) : (
+                          <Badge tone="warning">Missing</Badge>
+                        )}
                       </td>
                       <td>
                         <Badge
@@ -305,12 +470,7 @@ export function LearnersPage() {
                           </button>
                           <button
                             className="icon-btn"
-                            onClick={() => {
-                              setEditing(learner);
-                              setEditName(learner.fullName);
-                              setEditStatus(learner.status);
-                              setEditGender(learner.gender ?? 'unspecified');
-                            }}
+                            onClick={() => openEdit(learner)}
                             aria-label={`Edit ${learner.fullName}`}
                             title="Edit learner"
                             type="button"
@@ -327,56 +487,18 @@ export function LearnersPage() {
           </div>
         )}
       </Card>
-      <Modal
+      <AddLearnerModal
         open={adding}
-        title="Add learner"
-        description={`Add a learner to ${context.cls.name}.`}
+        classId={classId}
+        className={className}
         onClose={() => setAdding(false)}
-        footer={
-          <>
-            <button className="btn btn-ghost" onClick={() => setAdding(false)} type="button">
-              Cancel
-            </button>
-            <button className="btn btn-primary" onClick={add} type="button">
-              Add
-            </button>
-          </>
-        }
-      >
-        <Field label="Full name">
-          <input
-            className="input"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') add();
-            }}
-            autoFocus
-          />
-        </Field>
-        <Field label="Gender" hint="Required. Used only for descriptive group analysis.">
-          <div className="row" role="radiogroup" aria-label="Gender">
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="radio"
-                name="new-learner-gender"
-                checked={newGender === 'boy'}
-                onChange={() => setNewGender('boy')}
-              />
-              Boy
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="radio"
-                name="new-learner-gender"
-                checked={newGender === 'girl'}
-                onChange={() => setNewGender('girl')}
-              />
-              Girl
-            </label>
-          </div>
-        </Field>
-      </Modal>
+      />
+      <RosterImportModal
+        open={uploadingRoster}
+        classId={classId}
+        className={className}
+        onClose={() => setUploadingRoster(false)}
+      />
       <Modal
         open={editing !== null}
         title="Edit learner"
@@ -386,8 +508,13 @@ export function LearnersPage() {
             <button className="btn btn-ghost" onClick={() => setEditing(null)} type="button">
               Cancel
             </button>
-            <button className="btn btn-primary" onClick={saveEdit} type="button">
-              Save
+            <button
+              className="btn btn-primary"
+              onClick={() => void saveEdit()}
+              disabled={editBusy}
+              type="button"
+            >
+              {editBusy ? 'Saving…' : 'Save'}
             </button>
           </>
         }
@@ -429,11 +556,102 @@ export function LearnersPage() {
             <option value="girl">Girl</option>
           </select>
         </Field>
+        {editing ? (
+          editing.admissionNumber ? (
+            <div className="card flat" style={{ padding: 12 }}>
+              <strong className="small">Admission number</strong>
+              <p className="mono" style={{ margin: '4px 0 0' }}>
+                {editing.admissionNumber}
+              </p>
+              <p className="hint">
+                Admission numbers stay stable after creation and are not regenerated on edit.
+              </p>
+            </div>
+          ) : (
+            <div
+              className="card flat"
+              style={{ padding: 12 }}
+              data-testid="assign-admission-section"
+            >
+              <strong className="small">Admission number missing</strong>
+              <p className="hint">
+                Assign one now. Existing learner records and historical marks are preserved.
+              </p>
+              <div className="stack-sm" role="radiogroup" aria-label="Assign admission number">
+                <label className="row" style={{ gap: 8 }}>
+                  <input
+                    type="radio"
+                    name="edit-admission-mode"
+                    checked={editAdmissionMode === 'auto'}
+                    onChange={() => setEditAdmissionMode('auto')}
+                  />
+                  <span>Generate automatically (recommended)</span>
+                </label>
+                <label className="row" style={{ gap: 8 }}>
+                  <input
+                    type="radio"
+                    name="edit-admission-mode"
+                    checked={editAdmissionMode === 'manual'}
+                    onChange={() => setEditAdmissionMode('manual')}
+                  />
+                  <span>Enter manually</span>
+                </label>
+              </div>
+              {editAdmissionMode === 'auto' ? (
+                <div className="stack-sm" style={{ marginTop: 10 }}>
+                  {!workspace.settings.schoolName && !editSchoolName.trim() ? (
+                    <div className="attention-callout" role="status">
+                      <div>
+                        <strong>School name needed for automatic numbers.</strong>
+                        <input
+                          className="input mt-2"
+                          placeholder="For example Kings College School"
+                          aria-label="School name for admission number"
+                          value={editSchoolName}
+                          onChange={(event) => setEditSchoolName(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  {editGeneratedPreview ? (
+                    editGeneratedPreview.ok ? (
+                      <p className="small" data-testid="edit-generated-admission-preview">
+                        Generated number: <strong>{editGeneratedPreview.admissionNumber}</strong>
+                      </p>
+                    ) : (
+                      <p className="error-text small">{editGeneratedPreview.error}</p>
+                    )
+                  ) : (
+                    <p className="hint">Enter the school name to preview the generated number.</p>
+                  )}
+                </div>
+              ) : (
+                <div style={{ marginTop: 10 }}>
+                  <Field
+                    label="Admission number"
+                    error={editManualAdmission ? (editManualIssue ?? undefined) : undefined}
+                  >
+                    <input
+                      className={`input ${editManualAdmission && editManualIssue ? 'invalid' : ''}`}
+                      value={editManualAdmission}
+                      onChange={(event) => setEditManualAdmission(event.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
+          )
+        ) : null}
+        {editError ? (
+          <p className="error-text" role="alert">
+            {editError}
+          </p>
+        ) : null}
       </Modal>
       <Modal
         open={viewing !== null}
         title={viewing ? viewing.fullName : 'Learner'}
-        description={viewing ? `${context.cls.name} · ${viewing.id}` : undefined}
+        description={viewing ? `${className} · ${viewing.id}` : undefined}
         onClose={() => setViewing(null)}
         wide
       >
@@ -442,9 +660,10 @@ export function LearnersPage() {
     </>
   );
 }
+
 function LearnerDetails({ learner }: { learner: Learner }) {
   const { workspace } = useWorkspaceState();
-  const subjects = workspace.subjects.filter((s) => s.classId === learner.classId);
+  const subjects = subjectsForCurrentCurriculum(workspace, learner.classId);
   const overall = computeOverallResults(workspace, learner.classId);
   const learnerOverall = overall.results.find((r) => r.learnerId === learner.id);
   return (
@@ -452,7 +671,8 @@ function LearnerDetails({ learner }: { learner: Learner }) {
       <div className="row-between">
         <Badge>{learner.status}</Badge>
         <span className="small muted">
-          Overall average {formatNumber(learnerOverall?.average)} ·{' '}
+          Admission number: {learner.admissionNumber ?? 'missing'} · Overall average{' '}
+          {formatNumber(learnerOverall?.average)} ·{' '}
           {positionLabel(
             learnerOverall?.finalPosition ?? learnerOverall?.provisionalPosition ?? null,
             learnerOverall?.finalPosition !== null && learnerOverall?.finalPosition !== undefined,

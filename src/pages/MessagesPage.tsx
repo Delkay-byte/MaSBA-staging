@@ -166,7 +166,7 @@ export function MessagesPage() {
               >
                 <strong>{cls.name}</strong>
                 <span className="muted small">
-                  {cls.termName} Â· {cls.role}
+                  {cls.termName} · {cls.role}
                 </span>
               </button>
             ))}
@@ -179,7 +179,7 @@ export function MessagesPage() {
               {messages.map((message) => (
                 <div className={`chat-bubble ${message.mine ? 'mine' : ''}`} key={message.id}>
                   <span className="chat-meta">
-                    {message.mine ? 'You' : message.senderName} Â·{' '}
+                    {message.mine ? 'You' : message.senderName} ·{' '}
                     {new Date(message.createdAt).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -196,7 +196,7 @@ export function MessagesPage() {
               {pending.map((local) => (
                 <div className="chat-bubble mine" key={local.localId}>
                   <span className="chat-meta">
-                    You Â·{' '}
+                    You ·{' '}
                     {new Date(local.createdAt).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',

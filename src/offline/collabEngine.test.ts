@@ -51,6 +51,11 @@ function gateway(
     finalizeSubject: vi.fn(async () => undefined),
     finalizeOverall: vi.fn(async () => undefined),
     reopenFinalization: vi.fn(async () => undefined),
+    reserveAdmissionNumbers: vi.fn(async () => ({
+      admissionNumbers: ['KCS-20261217-0001'],
+      prefix: 'KCS',
+      dateKey: '20261217',
+    })),
   };
 }
 
